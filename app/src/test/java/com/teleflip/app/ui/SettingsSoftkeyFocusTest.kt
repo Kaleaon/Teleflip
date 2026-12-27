@@ -599,7 +599,7 @@ class SettingsSoftkeyFocusTest {
             assertTrue(btnSync.text.toString().contains("ON"))
             val toastText = StatusMessageDispatcher.latestDispatchedMessageForTesting()
             assertNotNull("Disconnected failure must show error toast", toastText)
-            assertTrue("Error toast should mention Client not connected: $toastText", toastText!!.contains("Client not connected"))
+            assertTrue("Error toast should mention Client not connected: $toastText", toastText.orEmpty().contains("Client not connected"))
             assertTrue("Error must return focus to btn_delete_synced_contacts", btnDelete.hasFocus())
         } finally {
             TelegramManager.resetInstanceForTesting()

@@ -854,7 +854,7 @@ private fun configureScopedSearchHeader(
     btnFilterSender: View,
 ) {
     if (scopedChat != null) {
-        tvSearchTitle.text = "🔍 Search in ${scopedChat.title}"
+        tvSearchTitle.text = tvSearchTitle.context.getString(R.string.ui_searchdialog_search_in, scopedChat.title)
         layoutTabs.visibility = View.GONE
         layoutFilters.visibility = View.VISIBLE
         btnFilterSender.visibility = if (scopedChat.chatType != ChatType.DIRECT) View.VISIBLE else View.GONE
@@ -932,14 +932,14 @@ private fun updateSearchFilterChips(
     btnFilterDate: TextView,
     btnFilterSender: TextView,
 ) {
-    btnFilterType.text = "Type: ${dialog.currentAttachmentFilter.chipLabel}"
+    btnFilterType.text = btnFilterType.context.getString(R.string.ui_searchdialog_type, dialog.currentAttachmentFilter.chipLabel)
     AccessibilitySemantics.applyFilterChipRole(
         view = btnFilterType,
         active = dialog.currentAttachmentFilter != SearchFilterPolicy.AttachmentFilter.ALL,
         label = "Attachment filter: ${dialog.currentAttachmentFilter.spokenLabel}",
     )
 
-    btnFilterDate.text = "Date: ${dialog.currentDateBounds.chipLabel}"
+    btnFilterDate.text = btnFilterDate.context.getString(R.string.ui_searchdialog_date, dialog.currentDateBounds.chipLabel)
     AccessibilitySemantics.applyFilterChipRole(
         view = btnFilterDate,
         active = dialog.currentDateBounds.isActive,
@@ -947,7 +947,7 @@ private fun updateSearchFilterChips(
     )
 
     val senderLabel = dialog.currentSenderName?.takeIf { it.isNotBlank() } ?: "Any"
-    btnFilterSender.text = "Sender: $senderLabel"
+    btnFilterSender.text = btnFilterSender.context.getString(R.string.ui_searchdialog_sender, senderLabel)
     AccessibilitySemantics.applyFilterChipRole(
         view = btnFilterSender,
         active = dialog.currentSenderUserId != null,

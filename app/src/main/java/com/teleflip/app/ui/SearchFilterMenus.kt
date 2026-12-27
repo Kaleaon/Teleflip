@@ -3,9 +3,11 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import com.teleflip.app.R
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.JumpToDatePolicy
 import com.teleflip.app.model.SearchFilterPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import java.util.TimeZone
 
@@ -22,7 +24,7 @@ internal object SearchFilterMenus {
         val options =
             SearchFilterPolicy.AttachmentFilter.values().mapIndexed { idx, filter ->
                 val prefix = if (filter == current) "✓ " else ""
-                MenuOption(idx + 1, "$prefix${filter.menuLabel}") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_search_filter_menus_option, prefix, filter.menuLabel)) {
                     onSelected(filter)
                 }
             }
@@ -40,7 +42,7 @@ internal object SearchFilterMenus {
             val isCurrent = !current.isActive && preset == SearchFilterPolicy.DatePreset.ANY
             val prefix = if (isCurrent) "✓ " else ""
             options.add(
-                MenuOption(options.size + 1, "$prefix${preset.label}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_search_filter_menus_option, prefix, preset.label)) {
                     val bounds =
                         SearchFilterPolicy.dateBoundsForPreset(
                             preset,
@@ -52,7 +54,7 @@ internal object SearchFilterMenus {
             )
         }
         options.add(
-            MenuOption(options.size + 1, "📅 Filter by date (YYYYMMDD)...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_search_filter_menus_filter_by_date_yyyymmdd)) {
                 KeypadTextDialog(context, "Filter date (YYYYMMDD)", numeric = true) { value ->
                     val bounds =
                         SearchFilterPolicy.singleDayBounds(
@@ -74,7 +76,7 @@ internal object SearchFilterMenus {
         )
         if (onJumpToDate != null) {
             options.add(
-                MenuOption(options.size + 1, "⏩ Jump to date (YYYYMMDD)...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_search_filter_menus_jump_to_date_yyyymmdd)) {
                     KeypadTextDialog(context, "Jump to date (YYYYMMDD)", numeric = true) { value ->
                         val epochSec =
                             JumpToDatePolicy.parseDateInput(
@@ -119,7 +121,7 @@ internal object SearchFilterMenus {
         val options = mutableListOf<MenuOption>()
         val anyPrefix = if (currentSenderId == null) "✓ " else ""
         options.add(
-            MenuOption(1, "${anyPrefix}Any sender") {
+            MenuOption(1, UiText.resource(R.string.menu_search_filter_menus_any_sender, anyPrefix)) {
                 onSelected(null, null)
             },
         )

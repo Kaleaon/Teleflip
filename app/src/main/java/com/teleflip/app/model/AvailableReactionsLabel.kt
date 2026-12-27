@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's available reactions.
  * `TdApi.Chat.availableReactions` and
@@ -15,18 +17,18 @@ package com.teleflip.app.model
  */
 object AvailableReactionsLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(availableReactionsState: Int): String? =
+    fun metaSuffix(availableReactionsState: Int): UiText? =
         when (availableReactionsState) {
-            1 -> " · reactions limited"
-            2 -> " · no reactions"
+            1 -> UiText.resource(R.string.label_available_reactions_reactions_limited)
+            2 -> UiText.resource(R.string.label_available_reactions_no_reactions)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(availableReactionsState: Int): String? =
+    fun contentDescription(availableReactionsState: Int): UiText? =
         when (availableReactionsState) {
-            1 -> "reactions limited to a set"
-            2 -> "reactions turned off"
+            1 -> UiText.resource(R.string.label_available_reactions_reactions_limited_to_a_set)
+            2 -> UiText.resource(R.string.label_available_reactions_reactions_turned_off)
             else -> null
         }
 }

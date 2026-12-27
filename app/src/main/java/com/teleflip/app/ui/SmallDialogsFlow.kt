@@ -2,11 +2,13 @@ package com.teleflip.app.ui
 
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuickReplyPolicy
 import com.teleflip.app.model.QuoteChunk
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.QuickReplyRepository
 import com.teleflip.app.telegram.TelegramManager
 import java.util.Locale
@@ -48,7 +50,7 @@ class SmallDialogsFlow(
         val options =
             if (quicks.isEmpty()) {
                 listOf(
-                    MenuOption(1, "➕ Add Quick Reply") {
+                    MenuOption(1, UiText.resource(R.string.menu_small_dialogs_flow_add_quick_reply)) {
                         showAddQuickReplyDialog(chat)
                     },
                 )
@@ -116,7 +118,7 @@ class SmallDialogsFlow(
         val quicks = QuickReplyRepository.load(activity)
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "➕ Add Quick Reply") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_small_dialogs_flow_add_quick_reply)) {
                 if (quicks.size >= QuickReplyPolicy.MAX_QUICK_REPLIES) {
                     actions.notify("Maximum of ${QuickReplyPolicy.MAX_QUICK_REPLIES} quick replies reached", true)
                     showManageQuickRepliesMenu(chat)
@@ -133,7 +135,7 @@ class SmallDialogsFlow(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "🔄 Reset to Defaults", isDestructive = true) {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_small_dialogs_flow_reset_to_defaults), isDestructive = true) {
                 showResetQuickRepliesConfirmation(chat)
             },
         )
@@ -179,13 +181,13 @@ class SmallDialogsFlow(
     ) {
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "✏️ Edit Phrase") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_small_dialogs_flow_edit_phrase)) {
                 showEditQuickReplyDialog(chat, index, phrase)
             },
         )
         if (index > 0) {
             options.add(
-                MenuOption(options.size + 1, "⬆️ Move Up") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_small_dialogs_flow_move_up)) {
                     QuickReplyRepository.moveUp(activity, index)
                     showManageQuickRepliesMenu(chat)
                 },
@@ -193,14 +195,14 @@ class SmallDialogsFlow(
         }
         if (index < totalCount - 1) {
             options.add(
-                MenuOption(options.size + 1, "⬇️ Move Down") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_small_dialogs_flow_move_down)) {
                     QuickReplyRepository.moveDown(activity, index)
                     showManageQuickRepliesMenu(chat)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "🗑️ Delete", isDestructive = true) {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_small_dialogs_flow_delete), isDestructive = true) {
                 showDeleteQuickReplyConfirmation(chat, index, phrase)
             },
         )

@@ -8,19 +8,19 @@ class PollDescriptionLabelTest {
     @Test
     fun descriptionIsTrimmedAndShown() {
         assertEquals("Pick one.", PollDescriptionLabel.normalize("  Pick one.  "))
-        assertEquals("Pick one.", PollDescriptionLabel.line(" Pick one. "))
+        assertEquals("Pick one.", PollDescriptionLabel.line(" Pick one. ").resolveForTest())
     }
 
     @Test
     fun innerLineBreaksAreKept() {
-        assertEquals("First\nSecond", PollDescriptionLabel.line("First\nSecond"))
+        assertEquals("First\nSecond", PollDescriptionLabel.line("First\nSecond").resolveForTest())
     }
 
     @Test
     fun noDescriptionRendersNothing() {
         assertEquals("", PollDescriptionLabel.normalize(null))
         assertEquals("", PollDescriptionLabel.normalize("   "))
-        assertNull(PollDescriptionLabel.line(""))
+        assertNull(PollDescriptionLabel.line("").resolveForTest())
     }
 
     @Test

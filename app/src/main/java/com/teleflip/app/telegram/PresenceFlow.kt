@@ -147,7 +147,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status), isMemberStatus(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -179,7 +179,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status), isMemberStatus(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -218,6 +218,7 @@ class PresenceFlow(
         supergroupCreatedDate: Int,
         myRoleState: Int,
         myMemberUntilDate: Int,
+        isMember: Boolean,
         publicUsername: String,
         hasCollectibleUsername: Boolean,
         hasDisabledUsername: Boolean,
@@ -233,6 +234,7 @@ class PresenceFlow(
                         existing.verificationWarningState != verificationWarningState ||
                         existing.restrictionState != restrictionState ||
                         existing.paidMessageStarCount != paidMessageStarCount
+                val membershipChanged = existing.isMember != isMember
                 val meta = existing.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY
                 val secondaryChanged =
                     hasSupergroupFlagChange(
@@ -247,7 +249,7 @@ class PresenceFlow(
                             hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
                             activeStoryState,
                         )
-                if (coreChanged || secondaryChanged) {
+                if (coreChanged || membershipChanged || secondaryChanged) {
                     val nextSecondary =
                         if (secondaryChanged) {
                             meta.copy(
@@ -287,6 +289,7 @@ class PresenceFlow(
                             verificationWarningState = verificationWarningState,
                             restrictionState = restrictionState,
                             paidMessageStarCount = paidMessageStarCount,
+                            isMember = isMember,
                             secondaryMetadata = nextSecondary,
                         )
                     changed = true
@@ -317,6 +320,7 @@ class PresenceFlow(
                 isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        val isMember = isMemberStatus(basicGroup.status)
         onChatAdminPinRights(chatId, extractAdminPinRights(basicGroup.status))
         val basicGroupState =
             BasicGroupStateLabel.stateOf(
@@ -325,9 +329,9 @@ class PresenceFlow(
             )
         val myMemberUntilDate = MemberUntilLabel.untilOf(basicGroup.status)
         val changedPending =
-            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, basicGroupState, myMemberUntilDate)
+            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, isMember, basicGroupState, myMemberUntilDate)
         val changedLive =
-            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, basicGroupState, myMemberUntilDate)
+            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, isMember, basicGroupState, myMemberUntilDate)
         if (changedPending || changedLive) {
             scheduleChatListFlush(false)
         }
@@ -348,6 +352,13 @@ class PresenceFlow(
                     canEditMessages = status.rights?.canEditMessages == true,
                 )
             else -> ChatAdminPinRights()
+        }
+
+    private fun isMemberStatus(status: TdApi.ChatMemberStatus?): Boolean =
+        when (status) {
+            is TdApi.ChatMemberStatusLeft -> false
+            is TdApi.ChatMemberStatusRestricted -> status.isMember
+            else -> true
         }
 
     /**
@@ -719,22 +730,30 @@ private fun applyBasicGroupStateTo(
     chatId: Long,
     memberCount: Int,
     myRoleState: Int,
+    isMember: Boolean,
     basicGroupState: Int,
     myMemberUntilDate: Int,
 ): Boolean {
     var changed = false
     synchronized(chatsById) {
         chatsById[chatId]?.let { existing ->
-            if (hasBasicGroupStateChange(existing, memberCount, myRoleState, myMemberUntilDate, basicGroupState)) {
-                chatsById[chatId] =
-                    existing.withSecondaryMetadata {
-                        it.copy(
-                            memberCount = memberCount,
-                            myRoleState = myRoleState,
-                            myMemberUntilDate = myMemberUntilDate,
-                            basicGroupState = basicGroupState,
-                        )
+            val secondaryChanged = hasBasicGroupStateChange(existing, memberCount, myRoleState, myMemberUntilDate, basicGroupState)
+            val membershipChanged = existing.isMember != isMember
+            if (secondaryChanged || membershipChanged) {
+                val updated =
+                    if (secondaryChanged) {
+                        existing.withSecondaryMetadata {
+                            it.copy(
+                                memberCount = memberCount,
+                                myRoleState = myRoleState,
+                                myMemberUntilDate = myMemberUntilDate,
+                                basicGroupState = basicGroupState,
+                            )
+                        }
+                    } else {
+                        existing
                     }
+                chatsById[chatId] = if (membershipChanged) updated.copy(isMember = isMember) else updated
                 changed = true
             }
         }

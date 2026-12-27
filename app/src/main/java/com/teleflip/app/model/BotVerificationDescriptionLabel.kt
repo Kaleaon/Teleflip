@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot verification's
  * custom description (slice 494).
@@ -24,11 +26,13 @@ object BotVerificationDescriptionLabel {
     fun normalize(description: String?): String = description?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botVerificationDescription: String): String? = contentDescription(botVerificationDescription)?.let { " \u00b7 $it" }
+    fun metaSuffix(botVerificationDescription: String): UiText? {
+        return contentDescription(botVerificationDescription)?.let { UiText.resource(R.string.label_meta_suffix, it) }
+    }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botVerificationDescription: String): String? =
+    fun contentDescription(botVerificationDescription: String): UiText? =
         normalize(botVerificationDescription)
             .takeIf { it.isNotEmpty() }
-            ?.let { "verification description: $it" }
+            ?.let { UiText.resource(R.string.label_bot_verification_description_verification_description, it) }
 }

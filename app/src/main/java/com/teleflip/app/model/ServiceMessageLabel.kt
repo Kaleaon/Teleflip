@@ -2,75 +2,60 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
-/*
- * Service-message labels (parity §3.4, Dec 16 2026): a set of
- * common TDLib service contents had no branch in
- * MessageExtractFlow.extractMessageText, so each rendered as the
- * bare "[Message]" placeholder — auto-delete changes, theme and
- * background changes, group upgrades, expired self-destruct media,
- * video-chat start/end/schedule, and friends were
- * indistinguishable in the conversation, the chat list, and
- * notifications. This pure core owns the parameterized wording;
- * MessageExtractFlow supplies the TDLib fields. Pure: no Android
- * or TDLib classes, plain-JUnit testable.
- */
+import com.teleflip.app.R
+
 object ServiceMessageLabel {
-    /**
-     * Auto-delete timer change. A non-positive period means the
-     * timer was turned off; whole days/weeks/months read as such,
-     * anything else falls back to hours/minutes/seconds so the
-     * label never claims a rounder period than was set.
-     */
-    fun autoDeleteLabel(periodSeconds: Int): String {
-        if (periodSeconds <= 0) return "⏱️ [Auto-delete turned off]"
+    fun autoDeleteLabel(periodSeconds: Int): UiText {
+        if (periodSeconds <= 0) return UiText.resource(R.string.label_sm_auto_delete_off)
         val period =
             when {
-                periodSeconds % MONTH_SECONDS == 0 -> plural(periodSeconds / MONTH_SECONDS, "month")
-                periodSeconds % WEEK_SECONDS == 0 -> plural(periodSeconds / WEEK_SECONDS, "week")
-                periodSeconds % DAY_SECONDS == 0 -> plural(periodSeconds / DAY_SECONDS, "day")
-                periodSeconds % HOUR_SECONDS == 0 -> plural(periodSeconds / HOUR_SECONDS, "hour")
-                periodSeconds % MINUTE_SECONDS == 0 -> plural(periodSeconds / MINUTE_SECONDS, "minute")
-                else -> plural(periodSeconds, "second")
+                periodSeconds % MONTH_SECONDS == 0 ->
+                    plural(periodSeconds / MONTH_SECONDS, R.plurals.label_duration_months)
+                periodSeconds % WEEK_SECONDS == 0 ->
+                    plural(periodSeconds / WEEK_SECONDS, R.plurals.label_duration_weeks)
+                periodSeconds % DAY_SECONDS == 0 ->
+                    plural(periodSeconds / DAY_SECONDS, R.plurals.label_duration_days)
+                periodSeconds % HOUR_SECONDS == 0 ->
+                    plural(periodSeconds / HOUR_SECONDS, R.plurals.label_duration_hours)
+                periodSeconds % MINUTE_SECONDS == 0 ->
+                    plural(periodSeconds / MINUTE_SECONDS, R.plurals.label_duration_minutes)
+                else -> plural(periodSeconds, R.plurals.label_duration_seconds)
             }
-        return "⏱️ [Auto-delete set to $period]"
+        return UiText.resource(R.string.label_sm_auto_delete_set, period)
     }
 
-    /** Forum topic hidden/shown toggle (the General topic). */
-    fun forumTopicHiddenLabel(isHidden: Boolean): String = if (isHidden) "🧵 [Topic hidden]" else "🧵 [Topic shown]"
+    fun forumTopicHiddenLabel(isHidden: Boolean): UiText = UiText.resource(if (isHidden) R.string.label_sm_topic_hidden else R.string.label_sm_topic_shown)
 
-    /** Protected-content (no forwarding/saving) toggle. */
-    fun protectedContentLabel(isProtected: Boolean): String =
-        if (isProtected) {
-            "🔒 [Protected content turned on]"
+    fun protectedContentLabel(isProtected: Boolean): UiText {
+        val resId = if (isProtected) R.string.label_sm_protected_on else R.string.label_sm_protected_off
+        return UiText.resource(resId)
+    }
+
+    fun gameScoreLabel(score: Int): UiText =
+        if (score >= 0) {
+            UiText.resource(R.string.label_sm_game_score, score)
         } else {
-            "🔓 [Protected content turned off]"
+            UiText.resource(R.string.label_sm_game_score_none)
         }
 
-    /** Game score service message; a negative score is not a score. */
-    fun gameScoreLabel(score: Int): String = if (score >= 0) "🎮 [Game score: $score]" else "🎮 [Game score]"
-
-    /**
-     * Video chat ended. A non-positive duration means TDLib did
-     * not report one, so no length is claimed.
-     */
-    fun videoChatEndedLabel(durationSeconds: Int): String {
-        if (durationSeconds <= 0) return "📹 [Video chat ended]"
+    fun videoChatEndedLabel(durationSeconds: Int): UiText {
+        if (durationSeconds <= 0) return UiText.resource(R.string.label_sm_video_chat_ended)
         val hours = durationSeconds / HOUR_SECONDS
         val minutes = (durationSeconds % HOUR_SECONDS) / MINUTE_SECONDS
         val seconds = durationSeconds % MINUTE_SECONDS
         val length =
             when {
-                hours > 0 -> "${hours}h ${minutes}m"
-                minutes > 0 -> "${minutes}m ${seconds}s"
-                else -> "${seconds}s"
+                hours > 0 -> UiText.resource(R.string.label_mc_dur_hm, hours, minutes)
+                minutes > 0 -> UiText.resource(R.string.label_mc_dur_ms, minutes, seconds)
+                else -> UiText.resource(R.string.label_mc_dur_s, seconds)
             }
-        return "📹 [Video chat ended • $length]"
+        return UiText.resource(R.string.label_sm_video_chat_ended_dur, length)
     }
 
     private fun plural(
         count: Int,
-        unit: String,
-    ): String = if (count == 1) "1 $unit" else "$count ${unit}s"
+        pluralRes: Int,
+    ): UiText = UiText.plural(pluralRes, count, count)
 
     private const val MINUTE_SECONDS: Int = 60
     private const val HOUR_SECONDS: Int = 60 * MINUTE_SECONDS

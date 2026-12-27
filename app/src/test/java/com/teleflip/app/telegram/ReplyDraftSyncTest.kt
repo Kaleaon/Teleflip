@@ -3,6 +3,7 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.resolveForTest
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
@@ -19,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ReplyDraftSyncTest {
     @Test
     fun testMessageExtractFlowPreservesMentionNameUserId() {
-        val extractFlow = MessageExtractFlow()
+        val extractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() })
         val content =
             TdApi.MessageText(
                 TdApi.FormattedText(

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a business start
  * page (slice 473). TDLib carries it
@@ -35,35 +37,59 @@ package com.teleflip.app.model
  */
 object BusinessStartPageLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasBusinessStartPage: Boolean): String? = if (hasBusinessStartPage) " · business start page" else null
+    fun metaSuffix(hasBusinessStartPage: Boolean): UiText? =
+        if (hasBusinessStartPage) {
+            UiText.resource(R.string.label_business_start_page_business_start_page)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasBusinessStartPage: Boolean): String? = if (hasBusinessStartPage) "business start page" else null
+    fun contentDescription(hasBusinessStartPage: Boolean): UiText? =
+        if (hasBusinessStartPage) {
+            UiText.resource(R.string.label_business_start_page_business_start_page_2)
+        } else {
+            null
+        }
 
     /** Stored title: trimmed, one line. */
     fun normalize(title: String?): String = title?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
 
     /** Meta-line suffix for the page title, or null. */
-    fun titleMetaSuffix(businessStartPageTitle: String): String? = titleContentDescription(businessStartPageTitle)?.let { " \u00b7 $it" }
+    fun titleMetaSuffix(businessStartPageTitle: String): UiText? {
+        return titleContentDescription(businessStartPageTitle)?.let { UiText.resource(R.string.label_meta_suffix, it) }
+    }
 
     /** Spoken form for the page title, or null when silent. */
-    fun titleContentDescription(businessStartPageTitle: String): String? =
+    fun titleContentDescription(businessStartPageTitle: String): UiText? =
         normalize(businessStartPageTitle)
             .takeIf { it.isNotEmpty() }
-            ?.let { "start page title: $it" }
+            ?.let { UiText.resource(R.string.label_business_start_page_start_page_title, it) }
 
     /** Meta-line suffix for the page message, or null. */
-    fun messageMetaSuffix(businessStartPageMessage: String): String? = messageContentDescription(businessStartPageMessage)?.let { " \u00b7 $it" }
+    fun messageMetaSuffix(businessStartPageMessage: String): UiText? {
+        return messageContentDescription(businessStartPageMessage)?.let { UiText.resource(R.string.label_meta_suffix, it) }
+    }
 
     /** Meta-line suffix when the page carries a sticker, or null. */
-    fun stickerMetaSuffix(hasStartPageSticker: Boolean): String? = if (hasStartPageSticker) " \u00b7 start page sticker" else null
+    fun stickerMetaSuffix(hasStartPageSticker: Boolean): UiText? =
+        if (hasStartPageSticker) {
+            UiText.resource(R.string.label_business_start_page_start_page_sticker)
+        } else {
+            null
+        }
 
     /** Spoken form for the page sticker, or null when silent. */
-    fun stickerContentDescription(hasStartPageSticker: Boolean): String? = if (hasStartPageSticker) "start page sticker" else null
+    fun stickerContentDescription(hasStartPageSticker: Boolean): UiText? =
+        if (hasStartPageSticker) {
+            UiText.resource(R.string.label_business_start_page_start_page_sticker_2)
+        } else {
+            null
+        }
 
     /** Spoken form for the page message, or null when silent. */
-    fun messageContentDescription(businessStartPageMessage: String): String? =
+    fun messageContentDescription(businessStartPageMessage: String): UiText? =
         normalize(businessStartPageMessage)
             .takeIf { it.isNotEmpty() }
-            ?.let { "start page message: $it" }
+            ?.let { UiText.resource(R.string.label_business_start_page_start_page_message, it) }
 }

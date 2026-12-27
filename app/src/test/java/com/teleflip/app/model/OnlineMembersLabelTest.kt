@@ -9,11 +9,11 @@ class OnlineMembersLabelTest {
     fun oneOnlineIsSingular() {
         assertEquals(
             " \u00b7 1 online",
-            OnlineMembersLabel.metaSuffix(1),
+            OnlineMembersLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "1 member online",
-            OnlineMembersLabel.contentDescription(1),
+            OnlineMembersLabel.contentDescription(1).resolveForTest(),
         )
     }
 
@@ -21,19 +21,19 @@ class OnlineMembersLabelTest {
     fun manyOnlineAreCounted() {
         assertEquals(
             " \u00b7 12 online",
-            OnlineMembersLabel.metaSuffix(12),
+            OnlineMembersLabel.metaSuffix(12).resolveForTest(),
         )
         assertEquals(
             "12 members online",
-            OnlineMembersLabel.contentDescription(12),
+            OnlineMembersLabel.contentDescription(12).resolveForTest(),
         )
     }
 
     @Test
     fun noneReportedRendersNothing() {
-        assertNull(OnlineMembersLabel.metaSuffix(0))
-        assertNull(OnlineMembersLabel.contentDescription(0))
-        assertNull(OnlineMembersLabel.metaSuffix(-1))
-        assertNull(OnlineMembersLabel.contentDescription(-1))
+        assertNull(OnlineMembersLabel.metaSuffix(0).resolveForTest())
+        assertNull(OnlineMembersLabel.contentDescription(0).resolveForTest())
+        assertNull(OnlineMembersLabel.metaSuffix(-1).resolveForTest())
+        assertNull(OnlineMembersLabel.contentDescription(-1).resolveForTest())
     }
 }

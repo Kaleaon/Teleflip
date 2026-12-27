@@ -22,6 +22,7 @@ import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.QuoteReplyPolicy
 import com.teleflip.app.model.ReportChatPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.TelegramManager
 
@@ -133,17 +134,17 @@ class MessageOptionsDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Speed 1.0x") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_1_0x)) {
                 hosts.media.setVoiceSpeed(msg, 1.0f)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Speed 1.5x") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_1_5x)) {
                 hosts.media.setVoiceSpeed(msg, 1.5f)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "Speed 2.0x") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_2_0x)) {
                 hosts.media.setVoiceSpeed(msg, 2.0f)
             },
         )
@@ -160,7 +161,7 @@ class MessageOptionsDialogs(
 
         if (msg.status == MessageStatus.FAILED) {
             options.add(
-                MenuOption(options.size + 1, "Resend Message") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_resend_message)) {
                     hosts.compose.resendMessage(msg)
                 },
             )
@@ -180,19 +181,19 @@ class MessageOptionsDialogs(
         )
         if (activeChat != null && isSavedMessages && savedMessagesDialogs != null) {
             options.add(
-                MenuOption(options.size + 1, "✏️ Set / Rename Tag Label...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_set_rename_tag_label)) {
                     savedMessagesDialogs.invoke().showSavedMessageTagLabelPicker(activeChat, msg)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "↩ Reply to Message") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_reply_to_message)) {
                 hosts.compose.startReply(msg)
             },
         )
         if (QuoteReplyPolicy.canQuoteMessage(msg)) {
             options.add(
-                MenuOption(options.size + 1, "❝ Quote Part & Reply") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_quote_part_reply)) {
                     showQuoteChunkPicker(msg)
                 },
             )
@@ -204,7 +205,7 @@ class MessageOptionsDialogs(
             hosts.compose.currentChat()?.chatType in setOf(ChatType.GROUP, ChatType.CHANNEL)
         ) {
             options.add(
-                MenuOption(options.size + 1, "💬 Message ${msg.senderName}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_message, msg.senderName)) {
                     telegramManager.openDirectChat(msg.senderUserId) { directChat, error ->
                         if (directChat != null) {
                             hosts.compose.openConversation(directChat)
@@ -217,7 +218,7 @@ class MessageOptionsDialogs(
         }
         if (msg.replyToMessageId != 0L) {
             options.add(
-                MenuOption(options.size + 1, "⤴ Jump to Quoted Message") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_jump_to_quoted_message)) {
                     hosts.compose.jumpToQuotedMessage(msg.replyToMessageId)
                 },
             )
@@ -226,19 +227,19 @@ class MessageOptionsDialogs(
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(
-                    MenuOption(options.size + 1, "✏️ Edit Message") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_edit_message)) {
                         hosts.compose.startEditing(msg)
                     },
                 )
             } else if (hosts.compose.isCaptionableMedia(msg)) {
                 options.add(
-                    MenuOption(options.size + 1, "✏️ Edit Caption") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_edit_caption)) {
                         hosts.compose.startEditing(msg)
                     },
                 )
                 if (!isProtectedViewOnce) {
                     options.add(
-                        MenuOption(options.size + 1, "🔄 Replace Media") {
+                        MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_replace_media)) {
                             hosts.compose.startReplacingMedia(msg)
                         },
                     )
@@ -261,7 +262,7 @@ class MessageOptionsDialogs(
         addCopyOptions(options, msg, codeEntities)
         if (activeChat != null && activeChat.id == msg.chatId) {
             options.add(
-                MenuOption(options.size + 1, "Select Messages") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_select_messages)) {
                     featureMenus.selectMessages(activeChat, initialSelectedIds = setOf(msg.id))
                 },
             )
@@ -284,7 +285,7 @@ class MessageOptionsDialogs(
         addTextAssistOptions(activity, options, msg, assistVisibility, hosts.assist)
         if (!isProtectedViewOnce) {
             options.add(
-                MenuOption(options.size + 1, "↪ Forward Message") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_forward_message)) {
                     forwardSaveDialogs.showForwardDialog(msg)
                 },
             )
@@ -301,7 +302,7 @@ class MessageOptionsDialogs(
                 setOf(MediaType.PHOTO, MediaType.VIDEO, MediaType.ANIMATION, MediaType.STICKER)
         if (isMediaSpoilerHidden) {
             options.add(
-                MenuOption(options.size + 1, "Reveal spoiler media") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_reveal_spoiler_media)) {
                     hosts.media.revealMediaSpoiler(msg)
                 },
             )
@@ -322,7 +323,7 @@ class MessageOptionsDialogs(
         }
         if (msg.storyId != 0 && msg.storySenderChatId != 0L) {
             options.add(
-                MenuOption(options.size + 1, "📖 View Story") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_view_story)) {
                     hosts.media.openSharedStory(msg)
                 },
             )
@@ -330,13 +331,13 @@ class MessageOptionsDialogs(
         if (msg.mediaType == MediaType.PAID_MEDIA) {
             if (msg.isPaidMediaLocked) {
                 options.add(
-                    MenuOption(options.size + 1, "🔓 Unlock Content (⭐ ${msg.starCount} Stars)") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_unlock_content_stars, msg.starCount)) {
                         hosts.media.handlePaidMedia(msg)
                     },
                 )
             } else {
                 options.add(
-                    MenuOption(options.size + 1, "🔍 View Full-Screen / Play Media") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_view_full_screen_play_media)) {
                         hosts.media.openMediaViewer(msg)
                     },
                 )
@@ -357,21 +358,21 @@ class MessageOptionsDialogs(
         }
         if (msg.mediaType == MediaType.PAYMENT_RECEIPT) {
             options.add(
-                MenuOption(options.size + 1, "🧾 View Payment Receipt") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_view_payment_receipt)) {
                     featureMenus.payments.showReceipt(msg)
                 },
             )
         }
         if (msg.mediaType == MediaType.PREMIUM_GIFT_CODE) {
             options.add(
-                MenuOption(options.size + 1, "🎁 Inspect / Redeem Gift Code") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_inspect_redeem_gift_code)) {
                     featureMenus.giftCodes.openFromMessage(msg)
                 },
             )
         }
         if (msg.mediaType == MediaType.STAR_GIFT) {
             options.add(
-                MenuOption(options.size + 1, "🎁 Inspect / Manage Star Gift") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_inspect_manage_star_gift)) {
                     featureMenus.starGifts.openFromMessage(msg)
                 },
             )
@@ -399,21 +400,21 @@ class MessageOptionsDialogs(
         }
         if (msg.mediaType == MediaType.POLL) {
             options.add(
-                MenuOption(options.size + 1, "📊 Vote / Manage Poll") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_vote_manage_poll)) {
                     hosts.media.showPollVote(msg)
                 },
             )
         }
         if (msg.mediaType == MediaType.CHECKLIST) {
             options.add(
-                MenuOption(options.size + 1, "☑️ Open / Manage Checklist") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_manage_checklist)) {
                     hosts.showChecklistMenu(msg)
                 },
             )
         }
         if (msg.mediaType == MediaType.STICKER) {
             options.add(
-                MenuOption(options.size + 1, "⭐ Save Sticker") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_save_sticker)) {
                     telegramManager.saveSticker(
                         fileId = msg.mediaFileId,
                         emoji = msg.stickerEmoji,
@@ -428,7 +429,7 @@ class MessageOptionsDialogs(
             )
             if (msg.stickerSetId != 0L) {
                 options.add(
-                    MenuOption(options.size + 1, "📦 View Sticker Pack") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_view_sticker_pack)) {
                         featureMenus.stickerPacks.openBySetId(msg.stickerSetId)
                     },
                 )
@@ -436,7 +437,7 @@ class MessageOptionsDialogs(
         }
         if (msg.mediaType == MediaType.ANIMATION) {
             options.add(
-                MenuOption(options.size + 1, "💾 Save GIF") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_save_gif)) {
                     telegramManager.saveGif(
                         fileId = msg.mediaFileId,
                         duration = msg.durationSeconds,
@@ -453,13 +454,13 @@ class MessageOptionsDialogs(
         if (!isProtectedViewOnce) {
             if (msg.mediaType !in setOf(MediaType.NONE, MediaType.CONTACT, MediaType.INVOICE, MediaType.PAYMENT_RECEIPT, MediaType.PREMIUM_GIFT_CODE)) {
                 options.add(
-                    MenuOption(options.size + 1, "💾 Save Media to Device") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_save_media_to_device)) {
                         forwardSaveDialogs.saveMessageToDevice(msg)
                     },
                 )
             } else if (msg.text.isNotBlank()) {
                 options.add(
-                    MenuOption(options.size + 1, "💾 Save Text to File") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_save_text_to_file)) {
                         forwardSaveDialogs.saveMessageToDevice(msg)
                     },
                 )
@@ -468,12 +469,12 @@ class MessageOptionsDialogs(
 
         if (msg.mediaType == MediaType.LOCATION) {
             options.add(
-                MenuOption(options.size + 1, "Open in Organic Maps") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_organic_maps)) {
                     LocationHelper.openInOrganicMaps(activity, msg.latitude, msg.longitude)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "Copy Google Maps Link") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_copy_google_maps_link)) {
                     LocationHelper.copyGoogleMapsLink(activity, msg.latitude, msg.longitude)
                 },
             )
@@ -484,7 +485,7 @@ class MessageOptionsDialogs(
                 addVoicePlaybackOptions(options, msg, "Play Voice Note")
             }
             options.add(
-                MenuOption(options.size + 1, "🔤 Transcribe Voice Note") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_transcribe_voice_note)) {
                     hosts.media.transcribeVoice(msg)
                 },
             )
@@ -492,45 +493,45 @@ class MessageOptionsDialogs(
 
         if (extractedEntities.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "Items in this message") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_items_in_this_message)) {
                     featureMenus.entities(msg)
                 },
             )
         }
         if (msg.formatting.orEmpty().any { it.kind == "spoiler" }) {
             options.add(
-                MenuOption(options.size + 1, "Reveal spoilers") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_reveal_spoilers)) {
                     featureMenus.reveal(msg)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "Save to Saved Messages") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_save_to_saved_messages)) {
                 featureMenus.save(msg)
             },
         )
         if (hosts.compose.currentChat()?.chatType in setOf(ChatType.GROUP, ChatType.CHANNEL)) {
             options.add(
-                MenuOption(options.size + 1, "Replies / comments") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_replies_comments)) {
                     featureMenus.replies(msg)
                 },
             )
         }
         if (canShowReadInfo(msg)) {
             options.add(
-                MenuOption(options.size + 1, "Seen by / Read Info") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_seen_by_read_info)) {
                     featureMenus.readInfo.show(msg)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "Copy message link") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_copy_message_link)) {
                 featureMenus.link(msg)
             },
         )
         if (assistVisibility.showTranslate) {
             options.add(
-                MenuOption(options.size + 1, "Translate message") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_translate_message)) {
                     when (assistVisibility.translateAction) {
                         McpMessageAssistMenuPolicy.TranslateAction.TELEGRAM_DIRECT -> featureMenus.translate(msg)
                         McpMessageAssistMenuPolicy.TranslateAction.PICKER ->
@@ -543,14 +544,14 @@ class MessageOptionsDialogs(
         }
         if (msg.hasBotButtons) {
             options.add(
-                MenuOption(options.size + 1, "Bot buttons") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_bot_buttons)) {
                     featureMenus.buttons(msg)
                 },
             )
         }
         if (msg.mediaType == MediaType.CONTACT) {
             options.add(
-                MenuOption(options.size + 1, "Open contact") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_contact)) {
                     featureMenus.contact(msg)
                 },
             )
@@ -564,7 +565,7 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(
                     options.size + 1,
-                    "Edit caption",
+                    UiText.resource(R.string.menu_message_options_dialogs_edit_caption_2),
                 ) {
                     featureMenus.caption(msg)
                 },
@@ -581,7 +582,7 @@ class MessageOptionsDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "Delete Message") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_delete_message)) {
                 featureMenus.delete(msg)
             },
         )
@@ -606,7 +607,7 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(
                     id = options.size + 1,
-                    title = "Copy Text",
+                    title = UiText.resource(R.string.menu_message_options_dialogs_copy_text),
                     subtitle = if (codeEntities.isNotEmpty() || hasCopyPart) "Full message" else "",
                 ) {
                     copyTextToClipboard(activity, "Telegram Message", msg.text.ifBlank { msg.mediaCaption }, notify, "Copied to clipboard")
@@ -615,7 +616,11 @@ class MessageOptionsDialogs(
         }
         if (codeEntities.isNotEmpty()) {
             options.add(
-                MenuOption(id = options.size + 1, title = "Copy Code", subtitle = codeOptionSubtitle(codeEntities)) {
+                MenuOption(
+                    id = options.size + 1,
+                    title = UiText.resource(R.string.menu_message_options_dialogs_copy_code),
+                    subtitle = codeOptionSubtitle(codeEntities),
+                ) {
                     if (codeEntities.size == 1) {
                         copyTextToClipboard(activity, "Telegram Code", codeEntities[0].value, notify, "Copied code to clipboard")
                     } else {
@@ -626,7 +631,11 @@ class MessageOptionsDialogs(
         }
         if (hasCopyPart) {
             options.add(
-                MenuOption(id = options.size + 1, title = "Copy Part", subtitle = "Choose a line or sentence") {
+                MenuOption(
+                    id = options.size + 1,
+                    title = UiText.resource(R.string.menu_message_options_dialogs_copy_part),
+                    subtitle = "Choose a line or sentence",
+                ) {
                     showCopyChunkPicker(activity, copyChunks, notify) { showMessageOptionsMenu(msg) }
                 },
             )
@@ -677,37 +686,50 @@ class MessageOptionsDialogs(
     }
 
     private fun showPinMessageOptionsDialog(msg: MessageModel) {
-        val options =
-            listOf(
-                MenuOption(1, "🔔 Pin and Notify Members") {
-                    telegramManager.togglePinMessage(
-                        chatId = msg.chatId,
-                        messageId = msg.id,
-                        currentPinned = false,
-                        disableNotification = false,
-                    ) { isNowPinned ->
-                        notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
-                    }
-                },
-                MenuOption(2, "🔕 Pin Silently") {
-                    telegramManager.togglePinMessage(
-                        chatId = msg.chatId,
-                        messageId = msg.id,
-                        currentPinned = false,
-                        disableNotification = true,
-                    ) { isNowPinned ->
-                        notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
-                    }
-                },
-            )
-        OptionsMenuDialog(activity, "Pin Message", options).show()
+        showPinMessageOptions(activity, telegramManager, msg, notify)
     }
 
-    private fun canShowReadInfo(msg: MessageModel): Boolean {
-        val chatType = hosts.compose.currentChat()?.chatType
-        val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
-        return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
-    }
+    private fun canShowReadInfo(msg: MessageModel): Boolean = canShowMessageReadInfo(msg, hosts.compose.currentChat()?.chatType)
+}
+
+private fun showPinMessageOptions(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    msg: MessageModel,
+    notify: (String, Boolean) -> Unit,
+) {
+    val options =
+        listOf(
+            MenuOption(1, UiText.resource(R.string.menu_message_options_dialogs_pin_and_notify_members)) {
+                telegramManager.togglePinMessage(
+                    chatId = msg.chatId,
+                    messageId = msg.id,
+                    currentPinned = false,
+                    disableNotification = false,
+                ) { isNowPinned ->
+                    notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
+                }
+            },
+            MenuOption(2, UiText.resource(R.string.menu_message_options_dialogs_pin_silently)) {
+                telegramManager.togglePinMessage(
+                    chatId = msg.chatId,
+                    messageId = msg.id,
+                    currentPinned = false,
+                    disableNotification = true,
+                ) { isNowPinned ->
+                    notify(if (isNowPinned) "Message pinned" else "Message unpinned", false)
+                }
+            },
+        )
+    OptionsMenuDialog(activity, "Pin Message", options).show()
+}
+
+private fun canShowMessageReadInfo(
+    msg: MessageModel,
+    chatType: ChatType?,
+): Boolean {
+    val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
+    return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
 }
 
 private fun addTextAssistOptions(

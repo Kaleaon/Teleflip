@@ -10,9 +10,11 @@ import coil.Coil
 import coil.request.Disposable
 import coil.request.ImageRequest
 import coil.size.Scale
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatThemePolicy
 import com.teleflip.app.model.ChatWallpaperPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.WallpaperOption
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
@@ -63,25 +65,25 @@ class ChatFolderAppearanceDialogs(
         val syncedFolders = telegramManager.chatFolders.value
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(1, "📁 All Folder Chats") {
+            MenuOption(1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_all_folder_chats)) {
                 host.selectAllFolderChats()
             },
         )
         syncedFolders.forEach { folder ->
             val selectedPrefix = if (host.isFolderSelected(folder.id)) "✓ " else ""
             options.add(
-                MenuOption(options.size + 1, "$selectedPrefix📁 ${folder.title}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_option, selectedPrefix, folder.title)) {
                     host.selectFolder(folder.id, folder.title)
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "➕ Create New Folder...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_create_new_folder)) {
                 host.showChatFoldersManager(startInCreateMode = true, openerView = openerView)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_manage_folders)) {
                 host.showChatFoldersManager(openerView = openerView)
             },
         )
@@ -102,7 +104,7 @@ class ChatFolderAppearanceDialogs(
                 )
             val prefix = if (isMember) "✓ " else ""
             options.add(
-                MenuOption(options.size + 1, "$prefix📁 ${folder.title}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_option, prefix, folder.title)) {
                     val include = !isMember
                     telegramManager.toggleChatInFolder(chat.id, folder.id, include = include) { ok, err ->
                         if (ok) {
@@ -116,7 +118,7 @@ class ChatFolderAppearanceDialogs(
             )
         }
         options.add(
-            MenuOption(options.size + 1, "➕ Create New Folder...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_create_new_folder)) {
                 host.showChatFoldersManager(
                     startInCreateMode = true,
                     initialIncludedChatId = chat.id,
@@ -125,7 +127,7 @@ class ChatFolderAppearanceDialogs(
             },
         )
         options.add(
-            MenuOption(options.size + 1, "⚙️ Manage Folders...") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_manage_folders)) {
                 host.showChatFoldersManager(openerView = openerView)
             },
         )
@@ -163,7 +165,7 @@ class ChatFolderAppearanceDialogs(
             }
             if (currentId != 0L) {
                 options.add(
-                    MenuOption(options.size + 1, "🚫 No wallpaper (palette colour)") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_no_wallpaper_palette_colour)) {
                         telegramManager.clearChatWallpaper(chat.id) { ok ->
                             notify(
                                 if (ok) "Wallpaper removed" else "Could not remove wallpaper",
@@ -210,7 +212,7 @@ class ChatFolderAppearanceDialogs(
         }
         if (current != null) {
             options.add(
-                MenuOption(options.size + 1, "🚫 No theme (${ChatThemePolicy.currentLabel(current)})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_folder_appearance_dialogs_no_theme, ChatThemePolicy.currentLabel(current))) {
                     telegramManager.setChatTheme(chat.id, null) { ok ->
                         notify(
                             if (ok) "Chat theme removed" else "Could not remove chat theme",

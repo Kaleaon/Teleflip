@@ -10,8 +10,8 @@ import org.junit.Test
 class BotWebAppColorsLabelTest {
     @Test
     fun botWithCustomColorsShowsSuffixAndSpokenForm() {
-        assertEquals(" · custom bot web app colors", BotWebAppColorsLabel.metaSuffix(true))
-        assertEquals("custom bot web app colors", BotWebAppColorsLabel.contentDescription(true))
+        assertEquals(" · custom bot web app colors", BotWebAppColorsLabel.metaSuffix(true).resolveForTest())
+        assertEquals("custom bot web app colors", BotWebAppColorsLabel.contentDescription(true).resolveForTest())
         val info = TdApi.BotInfo()
         info.webAppBackgroundLightColor = -1
         info.webAppBackgroundDarkColor = -1
@@ -22,8 +22,8 @@ class BotWebAppColorsLabelTest {
 
     @Test
     fun unknownOrAllDefaultsRendersNothing() {
-        assertNull(BotWebAppColorsLabel.metaSuffix(false))
-        assertNull(BotWebAppColorsLabel.contentDescription(false))
+        assertNull(BotWebAppColorsLabel.metaSuffix(false).resolveForTest())
+        assertNull(BotWebAppColorsLabel.contentDescription(false).resolveForTest())
         assertFalse(BotWebAppColorsLabel.hasCustomColors(null))
         val info = TdApi.BotInfo()
         info.webAppBackgroundLightColor = -1

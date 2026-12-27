@@ -77,8 +77,8 @@ class ChatExportProgressDialog : BaseDialog {
             val tvEngineStatus = findViewById<TextView>(R.id.tv_export_status)
             val btnCancel = findViewById<Button>(R.id.btn_cancel_export)
 
-            tvChatName?.text = "Chat: $chatTitle (${currentFormat.label})"
-            tvEngineStatus?.text = "Exported 0 messages..."
+            tvChatName?.let { it.text = it.context.getString(R.string.ui_chatexportprogressdialog_chat, chatTitle, currentFormat.label) }
+            tvEngineStatus?.setText(R.string.ui_chatexportprogressdialog_exported_0_messages)
 
             btnCancel?.setOnClickListener {
                 cancelExportAndDismiss()
@@ -97,7 +97,7 @@ class ChatExportProgressDialog : BaseDialog {
                     chatTitle = chatTitle,
                     format = currentFormat,
                     onProgress = { count ->
-                        tvEngineStatus?.text = "Exported $count messages..."
+                        tvEngineStatus?.let { it.text = it.context.getString(R.string.ui_chatexportprogressdialog_exported_messages, count) }
                     },
                     onComplete = { result ->
                         if (isShowing) {
@@ -181,10 +181,22 @@ class ChatExportProgressDialog : BaseDialog {
                     progressBar?.isIndeterminate = false
                     val pct = ((progress.mediaDownloaded.toDouble() / progress.totalMedia.toDouble()) * 100).toInt().coerceIn(0, 100)
                     progressBar?.progress = pct
-                    tvDetail?.text = "Media: ${progress.mediaDownloaded}/${progress.totalMedia} ($pct%) • Messages: ${progress.totalMessages}"
+                    tvDetail?.let {
+                        it.text =
+                            it.context.getString(
+                                R.string.ui_chatexportprogressdialog_media_messages, progress.mediaDownloaded,
+                                progress.totalMedia, pct, progress.totalMessages,
+                            )
+                    }
                 } else if (progress.stage == ExportStage.FETCHING_CLOUD_HISTORY) {
                     progressBar?.isIndeterminate = true
-                    tvDetail?.text = "Retrieved ${progress.messagesProcessed} messages from cloud..."
+                    tvDetail?.let {
+                        it.text =
+                            it.context.getString(
+                                R.string.ui_chatexportprogressdialog_retrieved_messages_from_cloud,
+                                progress.messagesProcessed,
+                            )
+                    }
                 } else if (progress.stage == ExportStage.GENERATING_FILES) {
                     if (progress.totalMessages > 0) {
                         progressBar?.isIndeterminate = false
@@ -193,16 +205,28 @@ class ChatExportProgressDialog : BaseDialog {
                                 .toInt()
                                 .coerceIn(0, 100)
                         progressBar?.progress = pct
-                        tvDetail?.text = "Written ${progress.messagesProcessed}/${progress.totalMessages} messages ($pct%)"
+                        tvDetail?.let {
+                            it.text =
+                                it.context.getString(
+                                    R.string.ui_chatexportprogressdialog_written_messages, progress.messagesProcessed,
+                                    progress.totalMessages, pct,
+                                )
+                        }
                     } else {
                         progressBar?.isIndeterminate = true
-                        tvDetail?.text = "Writing HTML, TXT, and JSON files..."
+                        tvDetail?.setText(R.string.ui_chatexportprogressdialog_writing_html_txt_and_json_files)
                     }
                 } else if (progress.stage == ExportStage.COMPLETED) {
                     progressBar?.isIndeterminate = false
                     progressBar?.progress = 100
                     val destName = progress.exportDir?.name ?: ""
-                    tvDetail?.text = "Saved to $destName (${progress.totalMessages} msgs, ${progress.mediaDownloaded} media)"
+                    tvDetail?.let {
+                        it.text =
+                            it.context.getString(
+                                R.string.ui_chatexportprogressdialog_saved_to_msgs_media, destName,
+                                progress.totalMessages, progress.mediaDownloaded,
+                            )
+                    }
                 }
             }
 

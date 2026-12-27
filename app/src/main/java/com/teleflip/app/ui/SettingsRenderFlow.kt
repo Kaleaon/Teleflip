@@ -24,6 +24,7 @@ import com.teleflip.app.mcp.control.McpControlState
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.TranslationLanguagePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
@@ -164,9 +165,10 @@ class SettingsRenderFlow(
                     if (profile != null) {
                         val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
                         val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
-                        tvUser?.text = "Account: $name$phone"
+                        tvUser?.let { it.text = it.context.getString(R.string.ui_settingsrenderflow_account, name, phone) }
                         val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
-                        tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
+                        val bio = profile.bio.ifBlank { activity.getString(R.string.ui_none) }
+                        tvStatus?.text = activity.getString(R.string.ui_settings_bio, handle, bio)
                         btnProfilePhoto?.text =
                             ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
                         btnChangePhone?.text =
@@ -187,8 +189,9 @@ class SettingsRenderFlow(
         @SuppressLint("MissingInflatedId")
         val doSave = {
             actionsA.commitActiveInputEngines()
-            val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
-            val etHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
+            val devContainer = view.findViewById<View>(SettingsCategory.DEVELOPER_API.containerId)
+            val etId = devContainer?.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
+            val etHash = devContainer?.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
             val idStr = etId?.text?.toString()?.trim().orEmpty()
             val hashStr = etHash?.text?.toString()?.trim().orEmpty()
             if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
@@ -421,7 +424,7 @@ class SettingsRenderFlow(
         // soft-key only, no radio list. Stores the next palette and
         // recreates so setTheme() picks it up; onCreate re-opens
         // Settings (EXTRA_REOPEN_SETTINGS) so Joe stays put.
-        btnTheme?.text = "🎨 Theme: ${ThemePalettes.labelFor(ThemeApplier.currentPaletteId(activity))}"
+        btnTheme?.text = str(R.string.ui_settingsrenderflow_theme, ThemePalettes.labelFor(ThemeApplier.currentPaletteId(activity)))
         btnTheme?.setOnClickListener {
             val next = ThemePalettes.next(ThemeApplier.currentPaletteId(activity))
             ThemeApplier.storePalette(activity, next.id)
@@ -433,8 +436,7 @@ class SettingsRenderFlow(
         // ThemeApplier resolves the effective palette (Auto darkens
         // a light palette 8 PM-7 AM). The manual palette choice is
         // never rewritten, so Off restores it exactly.
-        btnNightMode?.text =
-            "🌙 Night Mode: ${NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity))}"
+        btnNightMode?.text = str(R.string.ui_settings_night_mode, NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity)))
         btnNightMode?.setOnClickListener {
             val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
             ThemeApplier.storeNightMode(activity, next.id)
@@ -444,8 +446,7 @@ class SettingsRenderFlow(
         // Font size (parity B6): cycle button like Theme — stores
         // the next size and recreates so attachBaseContext re-wraps
         // at the new scale; Settings re-opens after the recreate.
-        btnFontSize?.text =
-            "🔤 Font Size: ${FontSizePolicy.labelFor(FontSizeApplier.currentOptionId(activity))}"
+        btnFontSize?.text = str(R.string.ui_settings_font_size, FontSizePolicy.labelFor(FontSizeApplier.currentOptionId(activity)))
         btnFontSize?.setOnClickListener {
             val next = FontSizePolicy.next(FontSizeApplier.currentOptionId(activity))
             FontSizeApplier.storeOption(activity, next.id)
@@ -462,7 +463,13 @@ class SettingsRenderFlow(
         )
 
         fun updateKeypadTimeoutLabel() {
-            btnKeypadTimeout?.text = "⏱ Multi-tap Timeout: ${keypadTimeoutLabel(stateA.telegramManager().keypadTimeoutMs)}"
+            btnKeypadTimeout?.let {
+                it.text =
+                    it.context.getString(
+                        R.string.ui_settingsrenderflow_multi_tap_timeout,
+                        keypadTimeoutLabel(stateA.telegramManager().keypadTimeoutMs),
+                    )
+            }
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
@@ -530,13 +537,14 @@ class SettingsRenderFlow(
                         } else {
                             "Internal Storage"
                         }
-                    btnStorageLocation?.text = "💾 Storage: $storageLabel"
+                    btnStorageLocation?.text = str(R.string.ui_settingsrenderflow_storage, storageLabel)
                     btnAutoDownload?.text =
                         if (snapshot.sdBlocked) "📥 Auto-Download: Paused (SD)" else "📥 Auto-Download: ${snapshot.autoDownloadSummary}"
-                    btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
-                    btnMediaCacheLimit?.text = "📦 Media Cache Limit: ${MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes)}"
-                    btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
-                    btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"
+                    btnKeepMedia?.text = str(R.string.ui_settingsrenderflow_keep_media, snapshot.keepMedia.label)
+                    btnMediaCacheLimit?.text = str(R.string.ui_settings_media_cache_limit, MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes))
+                    btnChatCacheSize?.text = str(R.string.ui_settingsrenderflow_chat_cache_size, ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes))
+                    val saveState = str(if (snapshot.saveEnabled) R.string.ui_on else R.string.ui_off)
+                    btnSaveToGallery?.text = str(R.string.ui_settings_save_to_downloads, saveState)
                     applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
                 }
         }
@@ -609,7 +617,7 @@ class SettingsRenderFlow(
 
         // 1.0.7 self-update: manual check from Settings. The label shows
         // the installed version so Joe can see what he is running.
-        btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
+        btnCheckUpdates?.text = activity.getString(R.string.ui_settingsrenderflow_check_for_updates_v, BuildConfig.VERSION_NAME)
         btnCheckUpdates?.setOnClickListener { dialogsB.selfUpdateReportFlow().runManualUpdateCheck() }
 
         btnAskQuestion?.setOnClickListener { actionsA.showAskQuestionDialog() }
@@ -644,6 +652,11 @@ class SettingsRenderFlow(
         }
         btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
     }
+
+    private fun str(
+        resId: Int,
+        vararg args: Any,
+    ): String = activity.getString(resId, *args)
 
     private fun bindDeveloperCategory(
         container: View,
@@ -684,7 +697,7 @@ class SettingsRenderFlow(
             binding.settingsInputEngines[field.id] = engine
         }
 
-        etId?.setText(stateA.telegramManager().apiId.toString())
+        etId?.setText(activity.getString(R.string.ui_number_format, stateA.telegramManager().apiId))
         etHash?.setText(stateA.telegramManager().apiHash)
         btnSave?.setOnClickListener { doSave() }
 
@@ -752,7 +765,7 @@ class SettingsRenderFlow(
         val menuOptions =
             KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
                 val check = if (ms == activeTimeout) "✓ " else ""
-                MenuOption(idx + 1, "$check⏱ $label") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option, check, label)) {
                     stateA.telegramManager().keypadTimeoutMs = ms
                     binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
                     onChanged()
@@ -949,7 +962,7 @@ private fun bindAccountTtlButton(
             activity.runOnUiThread {
                 if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
                 currentTtlDays = ttl.days
-                btnAccountTtl.text = "⏳ Account Auto-Delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+                btnAccountTtl.text = btnAccountTtl.context.getString(R.string.ui_settingsrenderflow_account_auto_delete, PrivacyRulePolicy.formatTtl(ttl.days))
             }
         }
     }
@@ -959,7 +972,11 @@ private fun bindAccountTtlButton(
             onUpdated = { updatedDays ->
                 currentTtlDays = updatedDays
                 if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnAccountTtl.text = "⏳ Account Auto-Delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                    btnAccountTtl.text =
+                        btnAccountTtl.context.getString(
+                            R.string.ui_settingsrenderflow_account_auto_delete,
+                            PrivacyRulePolicy.formatTtl(updatedDays),
+                        )
                     btnAccountTtl.post { btnAccountTtl.requestFocus() }
                 }
             },
@@ -992,7 +1009,11 @@ private fun bindUndoTimeoutButton(
     if (btnUndoTimeout == null) return
 
     fun updateLabel() {
-        btnUndoTimeout.text = "↩ Undo Timeout: ${undoTimeoutLabel(telegramManager.undoTimeoutSeconds)}"
+        btnUndoTimeout.text =
+            btnUndoTimeout.context.getString(
+                R.string.ui_settingsrenderflow_undo_timeout,
+                undoTimeoutLabel(telegramManager.undoTimeoutSeconds),
+            )
     }
     updateLabel()
     btnUndoTimeout.setOnClickListener {
@@ -1013,7 +1034,7 @@ private fun showUndoTimeoutDialog(
     val menuOptions =
         UNDO_TIMEOUT_OPTIONS.mapIndexed { idx, (seconds, label) ->
             val check = if (seconds == activeSeconds) "✓ " else ""
-            MenuOption(idx + 1, "$check↩ $label") {
+            MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option_2, check, label)) {
                 telegramManager.undoTimeoutSeconds = seconds
                 onChanged()
                 showToast("Undo timeout set to $label", false)
@@ -1062,7 +1083,15 @@ private fun showTranslationLanguageDialog(
     TranslationLanguagePolicy.COMMON_LANGUAGES.forEachIndexed { idx, lang ->
         val check = if (lang.code.equals(activeCode, ignoreCase = true)) "✓ " else ""
         options.add(
-            MenuOption(idx + 1, "$check${lang.displayName} (${TranslationLanguagePolicy.badgeCode(lang.code)})") {
+            MenuOption(
+                idx + 1,
+                UiText.resource(
+                    R.string.menu_settings_render_flow_option_3,
+                    check,
+                    lang.displayName,
+                    TranslationLanguagePolicy.badgeCode(lang.code),
+                ),
+            ) {
                 telegramManager.translationTargetLanguage = lang.code
                 onChanged()
                 showToast("Translation language set to ${TranslationLanguagePolicy.displayLabel(lang.code)}", false)
@@ -1071,7 +1100,7 @@ private fun showTranslationLanguageDialog(
         )
     }
     options.add(
-        MenuOption(options.size + 1, "✏️ Custom language code...") {
+        MenuOption(options.size + 1, UiText.resource(R.string.menu_settings_render_flow_custom_language_code)) {
             KeypadTextDialog(
                 context = activity,
                 title = "Target language code (en, es, fr…)",
@@ -1109,7 +1138,7 @@ private fun bindQuickReactionButton(
 
     fun updateLabel(emoji: String) {
         val displayEmoji = emoji.ifBlank { com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_EMOJI }
-        btnQuickReaction.text = "⚡ Quick Reaction: $displayEmoji"
+        btnQuickReaction.text = btnQuickReaction.context.getString(R.string.ui_settingsrenderflow_quick_reaction, displayEmoji)
     }
     updateLabel(telegramManager.defaultReactionEmoji.value)
     binding.defaultReactionJob?.cancel()
@@ -1142,7 +1171,7 @@ private fun showQuickReactionDialog(
     val menuOptions =
         com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_CHOICES.mapIndexed { idx, (emoji, label) ->
             val check = if (emoji == activeEmoji) "✓ " else ""
-            MenuOption(idx + 1, "$check$label") {
+            MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option_4, check, label)) {
                 telegramManager.setDefaultReactionType(emoji) { ok, err ->
                     onChanged(telegramManager.defaultReactionEmoji.value)
                     if (ok) {

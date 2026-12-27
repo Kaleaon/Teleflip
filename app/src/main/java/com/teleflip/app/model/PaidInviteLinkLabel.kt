@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -27,8 +28,13 @@ object PaidInviteLinkLabel {
     fun isPaid(link: TdApi.ChatInviteLink?): Boolean = PrimaryInviteLinkLabel.present(link) && link?.subscriptionPricing != null
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasPaidInviteLink: Boolean): String? = if (hasPaidInviteLink) " \u00b7 paid invite link" else null
+    fun metaSuffix(hasPaidInviteLink: Boolean): UiText? = if (hasPaidInviteLink) UiText.resource(R.string.label_paid_invite_link_paid_invite_link) else null
 
     /** Spoken form for accessibility, or null when absent. */
-    fun contentDescription(hasPaidInviteLink: Boolean): String? = if (hasPaidInviteLink) "has paid invite link" else null
+    fun contentDescription(hasPaidInviteLink: Boolean): UiText? =
+        if (hasPaidInviteLink) {
+            UiText.resource(R.string.label_paid_invite_link_has_paid_invite_link)
+        } else {
+            null
+        }
 }

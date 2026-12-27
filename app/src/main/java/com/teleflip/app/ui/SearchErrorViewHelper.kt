@@ -91,7 +91,7 @@ internal class SearchErrorViewHelper(
         layoutError.visibility = View.GONE
         layoutEmpty.visibility = View.GONE
         val description = "${reason.partialBannerText}. Press OK to retry."
-        bannerPartialError.text = "⚠ ${reason.partialBannerText}"
+        bannerPartialError.text = bannerPartialError.context.getString(R.string.ui_searcherrorviewhelper_text, reason.partialBannerText)
         if (bannerPartialError.contentDescription?.toString() == description) {
             bannerPartialError.contentDescription = ""
         }

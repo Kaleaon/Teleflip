@@ -9,18 +9,18 @@ class MyRoleLabelTest {
     fun creatorAndAdminShowSuffixAndSpokenHint() {
         assertEquals(2, MyRoleLabel.stateOf(isCreator = true, isAdministrator = false))
         assertEquals(1, MyRoleLabel.stateOf(isCreator = false, isAdministrator = true))
-        assertEquals(" \u00b7 you are the creator", MyRoleLabel.metaSuffix(2))
-        assertEquals("you are the creator", MyRoleLabel.contentDescription(2))
-        assertEquals(" \u00b7 you are an admin", MyRoleLabel.metaSuffix(1))
-        assertEquals("you are an admin", MyRoleLabel.contentDescription(1))
+        assertEquals(" \u00b7 you are the creator", MyRoleLabel.metaSuffix(2).resolveForTest())
+        assertEquals("you are the creator", MyRoleLabel.contentDescription(2).resolveForTest())
+        assertEquals(" \u00b7 you are an admin", MyRoleLabel.metaSuffix(1).resolveForTest())
+        assertEquals("you are an admin", MyRoleLabel.contentDescription(1).resolveForTest())
     }
 
     @Test
     fun plainMemberRendersNothing() {
         assertEquals(0, MyRoleLabel.stateOf(isCreator = false, isAdministrator = false))
-        assertNull(MyRoleLabel.metaSuffix(0))
-        assertNull(MyRoleLabel.contentDescription(0))
-        assertNull(MyRoleLabel.metaSuffix(3))
-        assertNull(MyRoleLabel.contentDescription(-1))
+        assertNull(MyRoleLabel.metaSuffix(0).resolveForTest())
+        assertNull(MyRoleLabel.contentDescription(0).resolveForTest())
+        assertNull(MyRoleLabel.metaSuffix(3).resolveForTest())
+        assertNull(MyRoleLabel.contentDescription(-1).resolveForTest())
     }
 }

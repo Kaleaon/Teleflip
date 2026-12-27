@@ -15,7 +15,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:scaleType="centerCrop"
-        android:contentDescription="GIF thumbnail" />
+        android:contentDescription="@string/layout_item_gif_grid_gif_thumbnail" />
 
     <TextView
         android:id="@+id/tv_gif_caption"
