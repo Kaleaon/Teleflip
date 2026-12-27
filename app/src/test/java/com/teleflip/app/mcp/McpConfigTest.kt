@@ -693,10 +693,6 @@ class McpConfigTest {
             McpConfig.normalizeServerUrl("https://xn--4db6e.example"),
         )
         assertEquals(
-            "https://xn--a-bqc.example",
-            McpConfig.normalizeServerUrl("https://a\u0661.example"),
-        )
-        assertEquals(
             "https://xn--a-jyc.example",
             McpConfig.normalizeServerUrl("https://a\u06F1.example"),
         )
@@ -861,6 +857,7 @@ class McpConfigTest {
             "https://xn--4dbc64b.example",
             McpConfig.normalizeServerUrl("https://xn--4dbc64b.example"),
         )
+        assertBidiLabelHosts()
     }
 
     @Test
@@ -892,4 +889,49 @@ class McpConfigTest {
         assertFalse(McpConfig.isConfigured(McpConfig("not a url", "", true)))
         assertFalse(McpConfig.isConfigured(McpConfig("", "", true)))
     }
+}
+
+private fun assertBidiLabelHosts() {
+    // A label carrying a right-to-left letter or an
+    // Arabic-Indic digit is a BiDi label (RFC 5893):
+    // its first character must be a strong letter,
+    // left-to-right or right-to-left, and a
+    // left-to-right label may not carry Arabic-Indic
+    // digits at all. A digit-first Hebrew or Arabic
+    // label, an Arabic-Indic digit beside a Latin
+    // letter in either order, and a label of
+    // Arabic-Indic digits alone are not registrable
+    // names. The platform conversion punycodes some
+    // typed spellings and the punycode spellings
+    // decode canonically, so they saved and only
+    // failed at connect. A digit-first
+    // label with no right-to-left character, and a
+    // right-to-left label carrying one digit kind,
+    // keep working.
+    assertNull(McpConfig.normalizeServerUrl("https://a\u0661.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://\u0661a.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://1\u05D0.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--a-bqc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--a-9pc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--1-0hc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--4db30a.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--1-1mc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--9hbc.example"))
+    assertNull(McpConfig.normalizeServerUrl("https://xn--1-bqc.example"))
+    assertEquals(
+        "https://xn--1-bga.example",
+        McpConfig.normalizeServerUrl("https://1\u00E9.example"),
+    )
+    assertEquals(
+        "https://xn--1-bga.example",
+        McpConfig.normalizeServerUrl("https://xn--1-bga.example"),
+    )
+    assertEquals(
+        "https://xn--1-zhc.example",
+        McpConfig.normalizeServerUrl("https://xn--1-zhc.example"),
+    )
+    assertEquals(
+        "https://xn--4db40a.example",
+        McpConfig.normalizeServerUrl("https://xn--4db40a.example"),
+    )
 }

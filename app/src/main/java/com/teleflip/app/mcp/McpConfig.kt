@@ -422,7 +422,16 @@ private fun labelCodePoints(label: String): List<Int> {
 // decodes canonically and saved. A right-to-left
 // label mixing European digits with Arabic-Indic
 // digits (RFC 5893) is judged here for the same
-// reason; either digit kind alone is a name. A lone
+// reason; either digit kind alone is a name. A label
+// carrying a right-to-left letter or an Arabic-Indic
+// digit is a BiDi label (RFC 5893): its first
+// character must be a strong letter, left-to-right
+// or right-to-left, and a left-to-right label may
+// not carry Arabic-Indic digits, so a digit-first
+// right-to-left label and an Arabic-Indic digit
+// beside a Latin letter are judged here too; a
+// digit-first label with no right-to-left character
+// is no BiDi label and stays a name. A lone
 // surrogate carries no direction; the conversion
 // refuses it later either way.
 private fun hasValidContextJ(codePoints: List<Int>): Boolean {
@@ -430,20 +439,7 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
         codePoints
             .filter { it !in 0xD800..0xDFFF }
             .map { Character.getDirectionality(it) }
-    val hasLeftToRight =
-        directions.any { it == Character.DIRECTIONALITY_LEFT_TO_RIGHT }
-    val hasRightToLeft =
-        directions.any {
-            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
-                it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
-        }
-    if (hasLeftToRight && hasRightToLeft) return false
-    if (hasRightToLeft &&
-        directions.any { it == Character.DIRECTIONALITY_EUROPEAN_NUMBER } &&
-        directions.any { it == Character.DIRECTIONALITY_ARABIC_NUMBER }
-    ) {
-        return false
-    }
+    if (!hasValidBidiLabel(directions)) return false
     val japaneseScripts =
         setOf(
             Character.UnicodeScript.HIRAGANA,
@@ -453,6 +449,35 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
     val hasJapanese = codePoints.any { scriptOf(it) in japaneseScripts }
     if (mixesArabicDigits(codePoints)) return false
     return codePoints.indices.all { isValidContextJAt(codePoints, it, hasJapanese) }
+}
+
+// The BiDi label rules named above, judged on the
+// label's character directions alone.
+private fun hasValidBidiLabel(directions: List<Byte>): Boolean {
+    val hasLeftToRight =
+        directions.any { it == Character.DIRECTIONALITY_LEFT_TO_RIGHT }
+    val hasRightToLeft =
+        directions.any {
+            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+                it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+        }
+    if (hasLeftToRight && hasRightToLeft) return false
+    val hasArabicNumber =
+        directions.any { it == Character.DIRECTIONALITY_ARABIC_NUMBER }
+    if (hasRightToLeft &&
+        directions.any { it == Character.DIRECTIONALITY_EUROPEAN_NUMBER } &&
+        hasArabicNumber
+    ) {
+        return false
+    }
+    if (!hasRightToLeft && !hasArabicNumber) return true
+    val first = directions.firstOrNull()
+    val firstIsStrong =
+        first == Character.DIRECTIONALITY_LEFT_TO_RIGHT ||
+            first == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+            first == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+    if (!firstIsStrong) return false
+    return first != Character.DIRECTIONALITY_LEFT_TO_RIGHT || !hasArabicNumber
 }
 
 // One code point's CONTEXTJ context, judged at its
