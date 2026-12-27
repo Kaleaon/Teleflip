@@ -952,6 +952,72 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUnloadableAuthorityIsSearchNotBrokenUrl() {
+        // A port the loader cannot parse — out of range, or
+        // not digits at all — makes the whole address
+        // unloadable, dotted host or explicit scheme or not:
+        // it is a search, exactly as the dotless spelling
+        // already was, not a URL that only fails at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%3A99999",
+            BrowserUrl.normalize("example.com:99999"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fexample.com%3A99999%2F",
+            BrowserUrl.normalize("https://example.com:99999/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2Fexample.com%3Aabc",
+            BrowserUrl.normalize("//example.com:abc"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40example.com%3A80a",
+            BrowserUrl.normalize("user@example.com:80a"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.com%3A99999999999999999999",
+            BrowserUrl.normalize("example.com:99999999999999999999"),
+        )
+        // An authority with no host in it is unloadable the
+        // same way, however address-like the rest looks.
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F%3Fq%3D1",
+            BrowserUrl.normalize("https://?q=1"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fuser%40%3A8080%2F",
+            BrowserUrl.normalize("https://user@:8080/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2Fexample.com",
+            BrowserUrl.normalize("/example.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F.%2F",
+            BrowserUrl.normalize("https://./"),
+        )
+        // A real port at the edge of the range, an empty
+        // port colon, and a colon in the path or query are
+        // addresses and content, not this.
+        assertEquals(
+            "https://example.com:65535",
+            BrowserUrl.normalize("example.com:65535"),
+        )
+        assertEquals(
+            "https://example.com/path",
+            BrowserUrl.normalize("example.com:/path"),
+        )
+        assertEquals(
+            "https://example.com/a:b?t=12:30",
+            BrowserUrl.normalize("example.com/a:b?t=12:30"),
+        )
+        assertEquals(
+            "http://[::ffff:7f00:1]:8000",
+            BrowserUrl.normalize("[::ffff:127.0.0.1]:8000"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

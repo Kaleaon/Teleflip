@@ -111,6 +111,13 @@ import java.text.Normalizer
  *   (`https://user name@example.com/`); a space in or before
  *   the host itself is a search, however address-like the
  *   rest looks
+ * - an authority the loader cannot parse — no host in it
+ *   (`https://?q=1`, `https://user@:8080/`, `/example.com`)
+ *   or a port that is not a port (`example.com:99999`,
+ *   `example.com:abc`) — is a search, dotted host and
+ *   explicit scheme notwithstanding, exactly as the dotless
+ *   spelling already was; a colon in the path or query is
+ *   content, and an empty port colon is no port
  * - an empty query or fragment is no query or fragment: a bare
  *   trailing `?`, `#` or `?#` drops (`example.com/page?#` is
  *   `example.com/page`), each marker on its own, so the same
@@ -136,6 +143,7 @@ object BrowserUrl {
             return search(joined, engine)
         }
         val text = decodeBareHost(joined)
+        if (hasUnloadableAuthority(text)) return search(text, engine)
         repairSchemeSlashes(text)?.let { return canonicalSchemeAndHost(it) }
         if (hasSchemePrefix(text)) return canonicalSchemeAndHost(text)
         schemeRelative(text, engine)?.let { return it }
@@ -342,12 +350,52 @@ private fun hasContentSpacesOnly(text: String): Boolean {
         (authorityEnd < rest.length || hostStart > 0)
 }
 
+/**
+ * Whether the authority — after any scheme or
+ * scheme-relative marker, credentials aside — is one the
+ * loader cannot parse: no host in it (empty, or label
+ * separators alone, which canonicalisation would strip to
+ * nothing), or a port part that is not an empty colon or a
+ * number in range. Such text is a search, not a URL that
+ * only fails at load; whether a parseable authority then
+ * loads or searches is the usual judgement's to make.
+ */
+private fun hasUnloadableAuthority(text: String): Boolean {
+    val rest = text.substring(addressPrefixLength(text))
+    val authorityEnd =
+        rest.indexOfFirst { it == '/' || it == '\\' || it == '?' || it == '#' }
+            .let { if (it < 0) rest.length else it }
+    val authority = rest.substring(0, authorityEnd)
+    val hostPort = authority.substring(authority.lastIndexOf('@') + 1)
+    val hostEnd =
+        if (hostPort.startsWith("[")) {
+            hostPort.indexOf(']').let { if (it < 0) hostPort.length else it + 1 }
+        } else {
+            hostPort.indexOf(':').let { if (it < 0) hostPort.length else it }
+        }
+    val host = hostPort.substring(0, hostEnd)
+    if (host.isEmpty() || host.all { it in LABEL_SEPARATORS }) return true
+    return hasUnloadablePort(hostPort.substring(hostEnd))
+}
+
+/** A port part (`""`, `:digits`) the loader cannot parse. */
+private fun hasUnloadablePort(portPart: String): Boolean {
+    if (portPart.isEmpty() || portPart == ":") return false
+    if (!portPart.startsWith(":")) return true
+    val digits = portPart.drop(1).trimStart('0')
+    return digits.any { !it.isDigit() } || digits.length > 5 ||
+        (digits.toIntOrNull() ?: 0) > 65535
+}
+
 private val schemeRepairPrefix = Regex("""^(https?):[/\\]*""", RegexOption.IGNORE_CASE)
 
 /** Length of the scheme or scheme-relative marker, if any. */
 private fun addressPrefixLength(text: String): Int {
-    if (hasSchemePrefix(text)) return text.indexOf("://") + 3
+    // The http/https marker first: its slashes may be
+    // missing, single, tripled or backslashed, and the
+    // authority starts after however many were typed.
     schemeRepairPrefix.find(text)?.let { return it.value.length }
+    if (hasSchemePrefix(text)) return text.indexOf("://") + 3
     return leadingSlashCount(text)
 }
 
