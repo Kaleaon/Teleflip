@@ -392,6 +392,43 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUnicodePathQueryFragmentAndUserinfoArePercentEncoded() {
+        // The loader percent-encodes non-ASCII as UTF-8 before the
+        // request, so the typed form and the encoded form are one
+        // page: the stored form must be the encoded one, or
+        // history/bookmarks duplicate it.
+        assertEquals(
+            "https://example.com/caf%C3%A9",
+            BrowserUrl.normalize("example.com/café"),
+        )
+        assertEquals(
+            "https://example.com/page?q=caf%C3%A9#caf%C3%A9",
+            BrowserUrl.normalize("example.com/page?q=café#café"),
+        )
+        // A character outside the BMP is one code point, encoded
+        // as its four UTF-8 bytes, not as two surrogate halves.
+        assertEquals(
+            "https://example.com/%F0%9F%A6%9D",
+            BrowserUrl.normalize("example.com/🦝"),
+        )
+        // Userinfo is content the same way, and its percent
+        // encoding canonicalises like the path's.
+        assertEquals(
+            "https://caf%C3%A9@example.com/",
+            BrowserUrl.normalize("https://café@example.com/"),
+        )
+        assertEquals(
+            "https://~user@example.com/",
+            BrowserUrl.normalize("https://%7euser@example.com/"),
+        )
+        // ASCII content is untouched.
+        assertEquals(
+            "https://example.com/plain-._~!$&'()*+,;=:@",
+            BrowserUrl.normalize("example.com/plain-._~!$&'()*+,;=:@"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

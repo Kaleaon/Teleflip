@@ -39,7 +39,11 @@ import java.net.URLEncoder
  * - percent-encoding has one stored form: an encoded unreserved
  *   character (`%7e`) is the character itself (`~`) and hex digits
  *   are uppercase (`%2f` -> `%2F`, still encoded — a reserved
- *   character is data, not syntax); a stray `%` stays as typed
+ *   character is data, not syntax); a stray `%` stays as typed.
+ *   Non-ASCII typed in the path, query, fragment or userinfo is
+ *   stored as the UTF-8 percent-encoding the loader sends
+ *   (`café` is `caf%C3%A9`), so the typed and encoded spellings
+ *   of one page do not duplicate in history or bookmarks
  * - a numeric IPv4 host in the loader's other spellings (octal
  *   `0177.0.0.1`, hex `0x7f.0.0.1`, short `127.1`) is stored as
  *   the dotted quad it resolves to, and a loopback spelling
@@ -142,8 +146,15 @@ object BrowserUrl {
         val authority = rest.substring(0, authorityEnd)
         val suffix = rest.substring(authorityEnd)
         val userinfoEnd = authority.lastIndexOf('@')
-        val userinfo = if (userinfoEnd >= 0) authority.substring(0, userinfoEnd + 1) else ""
-        val hostPort = authority.substring(userinfo.length)
+        val userinfo =
+            if (userinfoEnd >= 0) {
+                normalizePercentEncoding(authority.substring(0, userinfoEnd)) + "@"
+            } else {
+                ""
+            }
+        // Slice the host from the typed authority, not by the
+        // canonical userinfo's length: encoding can change it.
+        val hostPort = authority.substring(userinfoEnd + 1)
         val hostEnd =
             if (hostPort.startsWith("[")) {
                 hostPort.indexOf(']').let { if (it < 0) hostPort.length else it + 1 }
@@ -367,34 +378,60 @@ private fun canonicalPath(suffix: String): String {
  * character decodes to the character itself, a reserved one
  * stays encoded with uppercase hex, and a `%` not followed by
  * two hex digits is content and passes through as typed.
+ * Non-ASCII content takes the UTF-8 percent-encoding the loader
+ * sends, one code point at a time (a surrogate pair is one
+ * character, not two halves); an unpaired surrogate is not a
+ * character and passes through as typed.
  */
 private fun normalizePercentEncoding(text: String): String {
-    if ('%' !in text) return text
+    if (text.none { it == '%' || it.code > 127 }) return text
     val out = StringBuilder(text.length)
     var i = 0
     while (i < text.length) {
+        val codePoint = Character.codePointAt(text, i)
         val hex = if (text[i] == '%' && i + 2 < text.length) text.substring(i + 1, i + 3) else ""
         val value = hex.toIntOrNull(16)
-        if (value == null) {
-            out.append(text[i])
-            i++
-        } else {
-            val decoded = value.toChar()
-            // ASCII unreserved only: a byte of a UTF-8 sequence
-            // (%C3%A9) is not a character on its own.
-            val unreserved =
-                decoded in 'A'..'Z' || decoded in 'a'..'z' || decoded in '0'..'9' ||
-                    decoded in "-._~"
-            if (unreserved) {
-                out.append(decoded)
-            } else {
-                out.append('%').append(hex.uppercase())
+        when {
+            codePoint > 127 && codePoint !in 0xD800..0xDFFF -> {
+                appendUtf8PercentEncoded(out, codePoint)
+                i += Character.charCount(codePoint)
             }
-            i += 3
+            value == null -> {
+                out.append(text[i])
+                i++
+            }
+            else -> {
+                val decoded = value.toChar()
+                if (isUnreservedAscii(decoded)) {
+                    out.append(decoded)
+                } else {
+                    out.append('%').append(hex.uppercase())
+                }
+                i += 3
+            }
         }
     }
     return out.toString()
 }
+
+/** One code point as its UTF-8 bytes, each `%XX` uppercase. */
+private fun appendUtf8PercentEncoded(
+    out: StringBuilder,
+    codePoint: Int,
+) {
+    val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+    for (byte in bytes) {
+        out.append('%').append("%02X".format(byte.toInt() and 0xFF))
+    }
+}
+
+/**
+ * ASCII unreserved only: a byte of a UTF-8 sequence (`%C3%A9`)
+ * is not a character on its own.
+ */
+private fun isUnreservedAscii(decoded: Char): Boolean =
+    decoded in 'A'..'Z' || decoded in 'a'..'z' || decoded in '0'..'9' ||
+        decoded in "-._~"
 
 private fun removeDotSegments(path: String): String {
     val kept = mutableListOf<String>()
