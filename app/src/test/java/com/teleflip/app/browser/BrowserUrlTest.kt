@@ -235,6 +235,33 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testPercentEncodingIsCanonicalised() {
+        // Percent-encoded unreserved characters are the character
+        // itself, and hex digits have one case: same page, one
+        // stored form for history/bookmark identity.
+        assertEquals("https://example.com/~user", BrowserUrl.normalize("example.com/%7euser"))
+        assertEquals("https://example.com/ABC-._~", BrowserUrl.normalize("example.com/%41%42%43%2d%2e%5f%7E"))
+        assertEquals(
+            "https://example.com/page?q=~&r=%2F#~",
+            BrowserUrl.normalize("example.com/page?q=%7e&r=%2f#%7E"),
+        )
+        // Reserved characters stay encoded: %2F is data, not a
+        // path separator, and %25 is a literal percent sign.
+        assertEquals("https://example.com/a%2Fb", BrowserUrl.normalize("example.com/a%2fb"))
+        assertEquals("https://example.com/100%25", BrowserUrl.normalize("example.com/100%25"))
+        // A stray or truncated percent is content, left as typed.
+        assertEquals("https://example.com/100%", BrowserUrl.normalize("example.com/100%"))
+        assertEquals("https://example.com/%2", BrowserUrl.normalize("example.com/%2"))
+        assertEquals("https://example.com/%zz", BrowserUrl.normalize("example.com/%zz"))
+        // UTF-8 bytes stay encoded (hex uppercased), never decoded
+        // byte-by-byte into Latin-1 characters.
+        assertEquals(
+            "https://example.com/caf%C3%A9",
+            BrowserUrl.normalize("example.com/caf%c3%a9"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

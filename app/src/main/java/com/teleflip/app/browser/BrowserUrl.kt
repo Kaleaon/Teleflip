@@ -33,6 +33,10 @@ import java.net.URLEncoder
  *   (http/https), not part of the host, and `.`/`..` path segments
  *   (percent-encoded dots included) resolve the way the loader
  *   resolves them; empty segments and query/fragment content stay
+ * - percent-encoding has one stored form: an encoded unreserved
+ *   character (`%7e`) is the character itself (`~`) and hex digits
+ *   are uppercase (`%2f` -> `%2F`, still encoded — a reserved
+ *   character is data, not syntax); a stray `%` stays as typed
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -192,17 +196,52 @@ object BrowserUrl {
 
 /**
  * The path part of a URL suffix, canonical: backslashes become
- * the slashes they were typed for and dot segments resolve.
- * Query and fragment are content and pass through untouched,
- * as does a suffix with no path at all.
+ * the slashes they were typed for, percent-encoding takes its
+ * one stored form, and dot segments resolve. Query and fragment
+ * are content: only their percent-encoding is canonicalised.
  */
 private fun canonicalPath(suffix: String): String {
     val tailStart =
         suffix.indexOfFirst { it == '?' || it == '#' }
             .let { if (it < 0) suffix.length else it }
-    val path = suffix.substring(0, tailStart).replace('\\', '/')
-    if (path.isEmpty()) return suffix
-    return removeDotSegments(path) + suffix.substring(tailStart)
+    val path = normalizePercentEncoding(suffix.substring(0, tailStart).replace('\\', '/'))
+    val tail = normalizePercentEncoding(suffix.substring(tailStart))
+    if (path.isEmpty()) return tail
+    return removeDotSegments(path) + tail
+}
+
+/**
+ * One stored form for percent-encoding: an encoded unreserved
+ * character decodes to the character itself, a reserved one
+ * stays encoded with uppercase hex, and a `%` not followed by
+ * two hex digits is content and passes through as typed.
+ */
+private fun normalizePercentEncoding(text: String): String {
+    if ('%' !in text) return text
+    val out = StringBuilder(text.length)
+    var i = 0
+    while (i < text.length) {
+        val hex = if (text[i] == '%' && i + 2 < text.length) text.substring(i + 1, i + 3) else ""
+        val value = hex.toIntOrNull(16)
+        if (value == null) {
+            out.append(text[i])
+            i++
+        } else {
+            val decoded = value.toChar()
+            // ASCII unreserved only: a byte of a UTF-8 sequence
+            // (%C3%A9) is not a character on its own.
+            val unreserved =
+                decoded in 'A'..'Z' || decoded in 'a'..'z' || decoded in '0'..'9' ||
+                    decoded in "-._~"
+            if (unreserved) {
+                out.append(decoded)
+            } else {
+                out.append('%').append(hex.uppercase())
+            }
+            i += 3
+        }
+    }
+    return out.toString()
 }
 
 private fun removeDotSegments(path: String): String {
