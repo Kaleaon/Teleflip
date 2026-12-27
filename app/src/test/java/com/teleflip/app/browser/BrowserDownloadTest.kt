@@ -352,6 +352,68 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testBackslashIsAPathSeparatorInDownloadUrl() {
+        // The loader reads a backslash in an http(s) address as a
+        // path separator, so the download namer must too: the
+        // last segment names the file, not the whole tail with
+        // the separators flattened into underscores, and a
+        // backslash-only path is still a path (not the host, and
+        // not no path at all).
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com\\files\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https:\\\\example.com\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "//example.com\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        // A backslash path with no file segment still names
+        // nothing, so the MIME fallback names that download.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https:\\\\example.com\\",
+                null,
+                "application/pdf",
+            ),
+        )
+        // An encoded backslash is filename content, not a
+        // separator, and is flattened by the sanitiser as before.
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%5Cb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testControlAndBidiCharactersDoNotSurviveInFilename() {
         // A right-to-left override can make the saved name read
         // as a different extension than the file really has, so

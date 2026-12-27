@@ -61,9 +61,13 @@ object BrowserDownload {
      * a literal percent and does not block the escapes around
      * it from decoding. A URL with no path segment (a download
      * served from the site root) is named by the MIME fallback,
-     * never after its host, and path parameters after a
+     * never after its host, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
-     * filename text — an encoded semicolon is, and stays.
+     * filename text — an encoded semicolon is, and stays — and
+     * a backslash in the address is the path separator the
+     * loader reads it as, so only the segment after it names
+     * the file (an encoded backslash is content, and flattens
+     * in the sanitiser).
      * Illegal characters are replaced —
      * controls (DEL and the C1 range included) and the invisible
      * direction marks, embeddings, overrides, and isolates with
@@ -148,7 +152,13 @@ object BrowserDownload {
     }
 
     private fun filenameFromUrl(url: String): String? {
-        val withoutQuery = url.substringBefore('?').substringBefore('#')
+        // The loader reads a backslash in an http(s) address as
+        // a path separator (https:\\example.com\report.pdf loads
+        // the same file as the slash spelling), so the namer
+        // reads it the same way instead of flattening the whole
+        // tail into the filename. Done before decoding, so an
+        // encoded backslash (%5C) stays filename content.
+        val withoutQuery = url.replace('\\', '/').substringBefore('?').substringBefore('#')
         // Only a path segment names the file. A download served
         // from the site root (https://example.com?download=1) has
         // no path, and its authority — host, credentials, port —
