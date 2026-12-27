@@ -132,6 +132,12 @@ data class McpConfig(
          *   typed spellings already refuse, but the
          *   punycode spellings decode canonically, so the
          *   decoded name is judged
+         * - a label decoding to an uppercase or titlecase
+         *   letter → null: a registered name is case-folded,
+         *   and the typed uppercase spelling converts to the
+         *   lowercase A-label, so the uppercase decoding is
+         *   a second label beside the registered one that
+         *   can never resolve
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -711,9 +717,20 @@ private fun hasNonCanonicalForm(codePoints: List<Int>): Boolean {
 // selectors are left alone, as their punycode
 // spellings were left working when the typed
 // spellings were refused for collapsing onto the
-// plain name.
+// plain name. An uppercase or titlecase letter is
+// judged here too: a registered name is case-folded
+// and the typed uppercase spelling converts to the
+// lowercase A-label (mÜnchen to xn--mnchen-3ya), so
+// a label decoding to mÜnchen is a second label
+// beside the registered one. The basic letters in
+// the label are already lowercased with the host,
+// so only decoded non-ASCII letters can carry case;
+// a letter whose lowercase differs from itself —
+// titlecase digraphs and İ included — is that
+// second label.
 private fun isDisallowedNameCodePoint(codePoint: Int): Boolean {
     if (codePoint == 0x200C || codePoint == 0x200D) return false
+    if (Character.toLowerCase(codePoint) != codePoint) return true
     if (codePoint == 0x034F || codePoint in 0x17B4..0x17B5) return true
     return when (Character.getType(codePoint).toByte()) {
         Character.FORMAT,

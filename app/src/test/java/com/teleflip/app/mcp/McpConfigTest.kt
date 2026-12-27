@@ -399,8 +399,8 @@ class McpConfigTest {
         assertNull(McpConfig.normalizeServerUrl("https://xn--example-tv8c.example"))
         assertNull(McpConfig.normalizeServerUrl("https://xn--example-ru1a74b.example"))
         assertEquals(
-            "https://xn--example-ekf.example",
-            McpConfig.normalizeServerUrl("https://xn--example-ekf.example"),
+            "https://xn--example-prf.example",
+            McpConfig.normalizeServerUrl("https://xn--example-prf.example"),
         )
         assertEquals(
             "https://xn--example-hz00a.example",
@@ -772,6 +772,44 @@ class McpConfigTest {
         assertEquals(
             "https://xn--n3h.example",
             McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+        )
+        // A registered name is case-folded: the typed
+        // uppercase spelling converts to the lowercase
+        // A-label, so a punycode label decoding to an
+        // uppercase or titlecase letter (m\u00DCnchen,
+        // \u0391\u03B8\u03AE\u03BD\u03B1, \u041C\u041E\u0421\u041A\u0412\u0410,
+        // titlecase \u01C5, \u0130stanbul) is a second label
+        // beside the registered one and can never resolve.
+        // Its encoding is canonical, so only judging the
+        // decoded name catches it. The lowercase names keep
+        // working in both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--mnchen-psa.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--pwa2dj0a0a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--c0adxhks.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--enana-zub.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ubljana-8ec.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--stanbul-ifb.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--58d.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-ekf.example"))
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://m\u00DCnchen.example"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.example",
+            McpConfig.normalizeServerUrl("https://xn--mnchen-3ya.example"),
+        )
+        assertEquals(
+            "https://xn--jxafb0a0a.example",
+            McpConfig.normalizeServerUrl("https://xn--jxafb0a0a.example"),
+        )
+        assertEquals(
+            "https://xn--80adxhks.example",
+            McpConfig.normalizeServerUrl("https://xn--80adxhks.example"),
+        )
+        assertEquals(
+            "https://xn--istanbul-o0e.example",
+            McpConfig.normalizeServerUrl("https://\u0130stanbul.example"),
         )
     }
 
