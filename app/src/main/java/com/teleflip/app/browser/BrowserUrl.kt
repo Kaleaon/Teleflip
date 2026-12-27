@@ -1,6 +1,8 @@
 package com.teleflip.app.browser
 
+import java.net.IDN
 import java.net.URLEncoder
+import java.text.Normalizer
 
 /**
  * Normalises raw address-bar text into a URL the WebView can load.
@@ -55,6 +57,14 @@ import java.net.URLEncoder
  *   this-host address and `[::]` typed bare or scheme-relative
  *   earn http like `localhost` does — https to this device just
  *   fails, and an explicit https scheme still stays https
+ * - a unicode host is stored as the punycode A-label the loader
+ *   resolves it under (`münchen.de` is `xn--mnchen-3ya.de`), and
+ *   the ideographic/fullwidth label separators (`。`, `．`, `｡`)
+ *   are dots; a host carrying a transitional-deviation character
+ *   (ß, ς, ZWJ, ZWNJ), a character the platform conversion drops
+ *   or compatibility-maps onto ASCII, or one it refuses outright
+ *   is left as typed for the loader's modern handling, rather
+ *   than stored as a different name than the one typed
  * - blank input -> null (caller shows an error, loads nothing)
  */
 object BrowserUrl {
@@ -76,7 +86,7 @@ object BrowserUrl {
         if (text.contains("://")) return canonicalSchemeAndHost(text)
         schemeRelative(text, engine)?.let { return it }
         bareHostScheme(text)?.let { return canonicalSchemeAndHost("$it://$text") }
-        if (!text.contains('.')) return search(text, engine)
+        if (text.none { it in LABEL_SEPARATORS }) return search(text, engine)
         val scheme = if (isThisDeviceHost(text)) "http" else "https"
         return canonicalSchemeAndHost("$scheme://$text")
     }
@@ -108,7 +118,7 @@ object BrowserUrl {
         if (text.length <= 2 || text[0] !in "/\\" || text[1] !in "/\\") return null
         val inner = text.dropWhile { it == '/' || it == '\\' }
         val bare = bareHostScheme(inner)
-        if ('.' !in inner && bare == null) return search(text, engine)
+        if (inner.none { it in LABEL_SEPARATORS } && bare == null) return search(text, engine)
         val scheme = bare ?: if (isThisDeviceHost(inner)) "http" else "https"
         return canonicalSchemeAndHost("$scheme://$inner")
     }
@@ -125,7 +135,7 @@ object BrowserUrl {
         val addressLike =
             joined.contains("://") ||
                 joined.startsWith("//") ||
-                '.' in joined ||
+                joined.any { it in LABEL_SEPARATORS } ||
                 bareHostScheme(joined) != null
         return if (addressLike && ' ' !in joined) {
             joined
@@ -161,7 +171,7 @@ object BrowserUrl {
             } else {
                 hostPort.indexOf(':').let { if (it < 0) hostPort.length else it }
             }
-        val typedHost = hostPort.substring(0, hostEnd).lowercase().removeSuffix(".")
+        val typedHost = hostPort.substring(0, hostEnd).lowercase().withoutTrailingSeparator()
         val host = canonicalHost(typedHost)
         val port = canonicalPort(scheme, hostPort.substring(hostEnd))
         return "$scheme://$userinfo$host$port${canonicalPath(suffix)}"
@@ -230,7 +240,9 @@ object BrowserUrl {
     private fun isThisDeviceHost(text: String): Boolean {
         val host =
             text.substringBefore(':').substringBefore('/').substringBefore('\\')
-                .substringBefore('?').substringBefore('#').removeSuffix(".").lowercase()
+                .substringBefore('?').substringBefore('#').lowercase()
+                .map { if (it in LABEL_SEPARATORS) '.' else it }.joinToString("")
+                .removeSuffix(".")
         if (host == "localhost" || host.endsWith(".localhost")) return true
         val quad = canonicalIpv4Host(host) ?: return false
         return quad.startsWith("127.") || quad.startsWith("0.")
@@ -239,8 +251,47 @@ object BrowserUrl {
 
 private fun isValidPort(port: String): Boolean = port.isEmpty() || port.toIntOrNull() in 1..65535
 
-/** A host in its one stored form; a name is already canonical. */
-private fun canonicalHost(host: String): String = canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: host
+/** Label separators: the ASCII dot and its ideographic kin. */
+private const val LABEL_SEPARATORS = ".\u3002\uFF0E\uFF61"
+
+/** A host in its one stored form. */
+private fun canonicalHost(host: String): String = canonicalIpv4Host(host) ?: canonicalIpv6Host(host) ?: asciiHost(host) ?: host
+
+/** The host without one trailing root separator, any spelling. */
+private fun String.withoutTrailingSeparator(): String = if (isNotEmpty() && last() in LABEL_SEPARATORS) dropLast(1) else this
+
+/**
+ * A unicode host as its punycode A-label, or null when it stays
+ * as typed: all-ASCII already, a transitional-deviation or
+ * silently-dropped character the platform conversion would
+ * rewrite into a different name, a compatibility character it
+ * maps onto ASCII, or a name it refuses. Those are the loader's
+ * to judge under modern rules, not identity's to rename.
+ */
+private fun asciiHost(host: String): String? {
+    if (host.all { it.code <= 127 }) return null
+    if (host.any { it in UNCONVERTIBLE_HOST_CHARS }) return null
+    val nfc = Normalizer.normalize(host, Normalizer.Form.NFC)
+    if (Normalizer.normalize(host, Normalizer.Form.NFKC) != nfc) return null
+    return try {
+        IDN.toASCII(host).lowercase()
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+}
+
+/**
+ * Characters `IDN.toASCII` rewrites instead of encoding: the
+ * transitional deviations (ß, ς, ZWJ, ZWNJ) and the ones it
+ * silently drops (soft hyphen, Mongolian hyphen and free
+ * variation selectors, zero-width space, word joiner, BOM,
+ * variation selectors, combining grapheme joiner).
+ */
+private val UNCONVERTIBLE_HOST_CHARS: Set<Char> =
+    setOf(
+        '\u00DF', '\u03C2', '\u200C', '\u200D',
+        '\u00AD', '\u1806', '\u200B', '\u2060', '\uFEFF', '\u034F',
+    ) + ('\u180B'..'\u180D') + ('\uFE00'..'\uFE0F')
 
 /**
  * A numeric IPv4 host as the dotted quad the loader resolves it

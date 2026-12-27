@@ -429,6 +429,69 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testUnicodeHostStoredAsPunycode() {
+        // The loader resolves a unicode host under its punycode
+        // A-label, so the typed and punycode spellings are one
+        // page: the stored form must be the A-label, or history
+        // and bookmarks duplicate it.
+        assertEquals(
+            "https://xn--mnchen-3ya.de",
+            BrowserUrl.normalize("münchen.de"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.de/page",
+            BrowserUrl.normalize("https://MÜNCHEN.DE/page"),
+        )
+        assertEquals(
+            "https://xn--bcher-kva.de",
+            BrowserUrl.normalize("//bücher.de"),
+        )
+        // A decomposed accent is the same name as the composed
+        // one, and the ideographic full stop is a label
+        // separator, not search text.
+        assertEquals(
+            "https://xn--caf-dma.de",
+            BrowserUrl.normalize("cafe\u0301.de"),
+        )
+        assertEquals(
+            "https://xn--mnchen-3ya.de",
+            BrowserUrl.normalize("münchen。de"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("example。com"),
+        )
+        assertEquals(
+            "http://app.localhost:8000",
+            BrowserUrl.normalize("app。localhost:8000"),
+        )
+        // The transitional-deviation characters are left as
+        // typed for the loader's modern (non-transitional)
+        // handling: converting here would store a different
+        // host than the one named (faß is not fass, ς is not σ).
+        assertEquals("https://faß.de", BrowserUrl.normalize("faß.de"))
+        assertEquals("https://ς.gr", BrowserUrl.normalize("ς.gr"))
+        assertEquals(
+            "https://a\u200db.de",
+            BrowserUrl.normalize("a\u200db.de"),
+        )
+        // Characters the platform conversion silently drops or
+        // compatibility-maps onto ASCII are likewise left as
+        // typed rather than stored as a different name.
+        assertEquals(
+            "https://soft\u00adhyphen.de",
+            BrowserUrl.normalize("soft\u00adhyphen.de"),
+        )
+        assertEquals(
+            "https://ｅｘａｍｐｌｅ.com",
+            BrowserUrl.normalize("ｅｘａｍｐｌｅ.com"),
+        )
+        // A host the conversion refuses (an emoji label) stays
+        // as typed for the loader to judge.
+        assertEquals("https://🦝.de", BrowserUrl.normalize("🦝.de"))
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",
