@@ -2029,6 +2029,72 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testLeadingAndTrailingC0ControlsAreStripped() {
+        // The loader strips leading/trailing C0 controls and
+        // spaces before parsing, so a pasted address carrying
+        // them is that address, in every spelling — bare,
+        // explicit scheme, scheme-relative, loopback — not a
+        // search for the control characters, and a trailing
+        // one is not path content to percent-encode.
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("\u0000example.com"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("\u0001https://example.com"),
+        )
+        assertEquals(
+            "https://example.com/page",
+            BrowserUrl.normalize("https://example.com/page\u001F"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("\u0000\u0001 example.com \u0002"),
+        )
+        assertEquals(
+            "https://example.com",
+            BrowserUrl.normalize("//example.com\u0003"),
+        )
+        assertEquals(
+            "http://localhost:8000",
+            BrowserUrl.normalize("\u0004localhost:8000"),
+        )
+        // A search phrase sheds them the same way, and
+        // controls alone are blank input, not a search.
+        assertEquals(
+            "https://duckduckgo.com/?q=hello+world",
+            BrowserUrl.normalize("\u0006hello world\u0007"),
+        )
+        assertNull(BrowserUrl.normalize("\u0001\u0002"))
+        assertNull(BrowserUrl.normalize(" \u0001 "))
+        // Inside the address a control is content or a
+        // refusal, never stripped: encoded in the path,
+        // a search in the host or the scheme token. DEL
+        // is not a C0 control and is not stripped either.
+        assertEquals(
+            "https://example.com/a%01b",
+            BrowserUrl.normalize("https://example.com/a\u0001b"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=exam%01ple.com",
+            BrowserUrl.normalize("exam\u0001ple.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=ht%01tps%3A%2F%2Fexample.com",
+            BrowserUrl.normalize("ht\u0001tps://example.com"),
+        )
+        assertEquals(
+            "https://example.com/a%7F",
+            BrowserUrl.normalize("https://example.com/a\u007F"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%7Fexample.com",
+            BrowserUrl.normalize("\u007Fexample.com"),
+        )
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

@@ -31,6 +31,11 @@ import java.text.Normalizer
  *   userinfo, path, query and fragment keep their case
  * - tabs/newlines from a pasted, line-wrapped address are joined
  *   back up; between search words they act as the space they are
+ * - leading/trailing C0 controls are stripped with the spaces,
+ *   as the loader strips them before parsing, so a pasted
+ *   address carrying them is that address (and controls alone
+ *   are blank); inside the address a control is content or a
+ *   refusal, never stripped, and DEL is not stripped either
  * - a trailing root dot on the host (`example.com.`) and the
  *   scheme's own default port (`:443` on https, `:80` on http)
  *   are dropped, an empty port colon and leading-zero ports are
@@ -185,7 +190,7 @@ object BrowserUrl {
         raw: String,
         engine: BrowserSearchEngine = BrowserSearchEngine.DEFAULT,
     ): String? {
-        val trimmed = raw.trim()
+        val trimmed = raw.trim { it <= ' ' || it.isWhitespace() }
         if (trimmed.isEmpty()) return null
         val joined = joinPastedWrapping(trimmed)
         if (joined.contains(' ') && !hasContentSpacesOnly(joined)) {
