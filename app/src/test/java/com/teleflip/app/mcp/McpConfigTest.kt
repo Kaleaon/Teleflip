@@ -729,6 +729,53 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsDisallowedDecodedPunycodeHosts() {
+        // A label decoding to a code point no IDNA profile
+        // takes in a name — a bidi/format control, a
+        // private-use or unassigned code point, a
+        // noncharacter, a tag character — is not an
+        // A-label, however canonical its encoding. The
+        // typed spellings already refuse (the platform
+        // conversion throws on them, or drops the
+        // IDNA2003-ignored soft hyphen, word joiner,
+        // zero-width space, and BOM, which are named in
+        // the typed judgement), but the punycode spellings
+        // decode canonically, so they saved and only
+        // failed at connect. The combining grapheme
+        // joiner and the Khmer inherent vowels are the
+        // same class in mark's clothing: ignored or
+        // punycoded by the platform conversion, disallowed
+        // in a registered name. The CONTEXTJ joiners in
+        // context and a symbol name keep working.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-g4t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-p1t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-esd.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-88t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-3106t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-je4l.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-jg4n.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-p22n.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-g4b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-5da.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-q8t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-g1t.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-ot3n.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-x0b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-gto.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u17B4b.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u202Eb.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\uE000b.example"))
+        assertEquals(
+            "https://xn--mgbn2ecje63gr19l.example",
+            McpConfig.normalizeServerUrl("https://xn--mgbn2ecje63gr19l.example"),
+        )
+        assertEquals(
+            "https://xn--n3h.example",
+            McpConfig.normalizeServerUrl("https://xn--n3h.example"),
+        )
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))

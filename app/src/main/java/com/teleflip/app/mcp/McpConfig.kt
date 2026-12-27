@@ -124,6 +124,14 @@ data class McpConfig(
          *   a virama, ZWNJ U+200C only after a virama or
          *   between Arabic-script letters) are judged the
          *   same way on the decoded name
+         * - a label decoding to a code point no IDNA
+         *   profile takes in a name (a format/bidi
+         *   control, a private-use or unassigned code
+         *   point, a noncharacter, the combining grapheme
+         *   joiner, a Khmer inherent vowel) → null: the
+         *   typed spellings already refuse, but the
+         *   punycode spellings decode canonically, so the
+         *   decoded name is judged
          * - a path other than ``, `/` or `/mcp` → null (the client owns
          *   the path); a query or fragment → null
          * - trailing `/` is stripped; a trailing `/mcp` is kept
@@ -647,6 +655,7 @@ private fun isValidPunycodeLabel(label: String): Boolean {
     if (decoded.first() == '-'.code || decoded.last() == '-'.code) return false
     if (decoded.size >= 4 && decoded[2] == '-'.code && decoded[3] == '-'.code) return false
     if (isCombiningMark(decoded.first())) return false
+    if (decoded.any { isDisallowedNameCodePoint(it) }) return false
     if (!hasValidContextJ(decoded)) return false
     if (hasNonCanonicalForm(decoded)) return false
     return encodePunycode(decoded) == label.drop(4)
@@ -678,6 +687,42 @@ private fun hasNonCanonicalForm(codePoints: List<Int>): Boolean {
     val canonical = Normalizer.normalize(name, Normalizer.Form.NFC)
     return canonical != name.toString() ||
         Normalizer.normalize(name, Normalizer.Form.NFKC) != canonical
+}
+
+// A code point no IDNA profile takes in a name: a
+// format control (bidi overrides and isolates, the
+// directional marks, tag characters, and the
+// IDNA2003-ignored soft hyphen, zero-width space,
+// word joiner, and BOM among them), a private-use or
+// unassigned code point (noncharacters included), or
+// a lone surrogate. The typed spellings already
+// refuse — the platform conversion throws on most and
+// drops the ignored ones, which the typed judgement
+// names — but their punycode spellings decode
+// canonically, so only judging the decoded name
+// catches those. The combining grapheme joiner
+// U+034F and the Khmer inherent vowels
+// U+17B4..U+17B5 are named beside the categories:
+// marks by category, but ignored by IDNA2003 and
+// disallowed by IDNA2008 all the same, and the
+// platform conversion punycodes the Khmer pair
+// outright. The CONTEXTJ joiners are exempt here and
+// judged on their context instead; variation
+// selectors are left alone, as their punycode
+// spellings were left working when the typed
+// spellings were refused for collapsing onto the
+// plain name.
+private fun isDisallowedNameCodePoint(codePoint: Int): Boolean {
+    if (codePoint == 0x200C || codePoint == 0x200D) return false
+    if (codePoint == 0x034F || codePoint in 0x17B4..0x17B5) return true
+    return when (Character.getType(codePoint).toByte()) {
+        Character.FORMAT,
+        Character.PRIVATE_USE,
+        Character.UNASSIGNED,
+        Character.SURROGATE,
+        -> true
+        else -> false
+    }
 }
 
 private fun punycodeDigitValue(char: Char): Int? =
