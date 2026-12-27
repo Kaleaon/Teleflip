@@ -614,7 +614,10 @@ class CallsScreen(
             emptyTitle?.text = errorReason.title
             emptySubtitle?.text = errorReason.detail
             btnRetry?.visibility = View.VISIBLE
-            if (!isOverlayOrDialogActive()) {
+            // Keep tab focus when the user just switched tabs with D-pad
+            // left/right; only auto-focus Retry when nothing tab-like holds
+            // focus (initial render / dialog restore onto the empty state).
+            if (!isOverlayOrDialogActive() && !isTabFocused()) {
                 btnRetry?.let { it.requestFocus() || it.requestFocusFromTouch() }
             }
         } else {

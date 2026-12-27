@@ -294,7 +294,13 @@ class BrowserActivityLightModeTest {
         assertEquals(scrollBefore, webView.scrollY)
         assertEquals(zoomBefore, webView.settings.textZoom)
 
-        // KEYCODE_STAR exits NATIVE_FOCUS mode and clears native text input even while editing
+        // KEYCODE_STAR types into the HTML field while editing (not captured);
+        // Back blurs the input, then KEYCODE_STAR exits NATIVE_FOCUS mode
+        assertFalse(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
+        assertTrue(webView.isNativeTextInputActive)
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertFalse(webView.isNativeTextInputActive)
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
         assertEquals(BrowserMode.SCROLL, activity.controller.mode)
         assertEquals("", tvCenter.text.toString())
@@ -394,8 +400,12 @@ class BrowserActivityLightModeTest {
         webView.onCreateInputConnection(EditorInfo())
         assertTrue(webView.isNativeTextInputActive)
 
-        // In SCROLL mode, * and number keys remain browser-owned
+        // In SCROLL mode number keys remain browser-owned, but * still types
+        // into the active HTML field; once input clears, * toggles link mode
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)))
+        assertFalse(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
+        assertEquals(BrowserMode.SCROLL, activity.controller.mode)
+        webView.clearNativeTextInput()
         assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_STAR)))
         assertEquals(BrowserMode.NATIVE_FOCUS, activity.controller.mode)
 
