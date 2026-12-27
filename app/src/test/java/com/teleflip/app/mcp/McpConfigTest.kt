@@ -557,6 +557,30 @@ class McpConfigTest {
     }
 
     @Test
+    fun testNormalizeRejectsHangulFillerHosts() {
+        // The Hangul fillers U+115F and U+1160 are
+        // IDNA2008-disallowed: they are placeholders for a
+        // missing initial/medial jamo, not name characters
+        // any registrar takes. The platform conversion
+        // punycodes them anyway, and their punycode
+        // spellings decode canonically, so every spelling
+        // saved and only failed at connect. A real Hangul
+        // syllable keeps working in both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://\u115Fexample.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://exam\u1160ple.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-hh2a.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--example-th2a.example"))
+        assertEquals(
+            "https://xn--o39a.example",
+            McpConfig.normalizeServerUrl("https://\uAC00.example"),
+        )
+        assertEquals(
+            "https://xn--o39a.example",
+            McpConfig.normalizeServerUrl("https://xn--o39a.example"),
+        )
+    }
+
+    @Test
     fun testUsableBearerTokenTrimsSurroundingWhitespace() {
         assertEquals("token-1", McpConfig.usableBearerToken("  token-1\n"))
         assertEquals("abcXYZ-._~+/=09", McpConfig.usableBearerToken("abcXYZ-._~+/=09"))
