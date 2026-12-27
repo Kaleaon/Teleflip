@@ -1517,6 +1517,140 @@ class BrowserUrlTest {
     }
 
     @Test
+    fun testBidiInvalidHostLabelIsSearchNotBrokenUrl() {
+        // A label carrying a right-to-left character (Hebrew,
+        // Arabic, an Arabic-Indic digit) must satisfy the
+        // loader's bidi rule or it refuses the authority
+        // outright: left-to-right and right-to-left letters
+        // do not mix in one label, a right-to-left label
+        // starts with its letter (not a digit or a neutral)
+        // and ends with a letter or digit (not a neutral),
+        // and European and Arabic-Indic digits do not mix.
+        // Typed, scheme-relative, explicit-scheme,
+        // credentials, compatibility-mapped and
+        // percent-encoded spellings alike search instead of
+        // loading a URL that only fails at load.
+        assertEquals(
+            "https://duckduckgo.com/?q=a%D7%90.com",
+            BrowserUrl.normalize("a\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2F%D7%90a.com%2F",
+            BrowserUrl.normalize("https://\u05D0a.com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2F1%D7%90.com",
+            BrowserUrl.normalize("//1\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=user%40%D7%90-.com%3A8080",
+            BrowserUrl.normalize("user@\u05D0-.com:8080"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=-%D7%90.com",
+            BrowserUrl.normalize("-\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=example.%D7%90a",
+            BrowserUrl.normalize("example.\u05D0a"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D8%A7%D9%A11.com",
+            BrowserUrl.normalize("\u0627\u06611.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=a%D9%A1.com",
+            BrowserUrl.normalize("a\u0661.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D9%A1%D9%A2.com",
+            BrowserUrl.normalize("\u0661\u0662.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90%24.com",
+            BrowserUrl.normalize("\u05D0$.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%24%D7%90.com",
+            BrowserUrl.normalize("$\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90_.com",
+            BrowserUrl.normalize("\u05D0_.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90%F0%9F%98%80.com",
+            BrowserUrl.normalize("\u05D0\uD83D\uDE00.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%F0%9F%98%80%D7%90.com",
+            BrowserUrl.normalize("\uD83D\uDE00\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D8%A7%D8%89.com",
+            BrowserUrl.normalize("\u0627\u0609.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%EF%BD%81%D7%90.com",
+            BrowserUrl.normalize("\uFF41\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%E2%91%A0%D7%90.com",
+            BrowserUrl.normalize("\u2460\u05D0.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=https%3A%2F%2Fa%25D7%2590.com%2F",
+            BrowserUrl.normalize("https://a%D7%90.com/"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%2F%2F%24%D7%90.com",
+            BrowserUrl.normalize("//%24%D7%90.com"),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=%D7%90a%3A8080",
+            BrowserUrl.normalize("\u05D0a:8080"),
+        )
+        // What the loader does resolve stays an address: a
+        // right-to-left label on its own, with one kind of
+        // digit, a neutral inside it, a mark after its
+        // letter, a dropped character before it, and a
+        // zero-width non-joiner in its Persian spelling
+        // (left as typed, as deviation spellings are). A
+        // label with no right-to-left character is not
+        // judged by the rule at all, and an A-label spelling
+        // is the loader's to validate, not this judgement's.
+        assertEquals("https://xn--4dbc.com", BrowserUrl.normalize("\u05D0\u05D1.com"))
+        assertEquals("https://xn--mgb2d.com", BrowserUrl.normalize("\u0627\u0644.com"))
+        assertEquals("https://\u05D01.com", BrowserUrl.normalize("\u05D01.com"))
+        assertEquals("https://\u0627\u0661.com", BrowserUrl.normalize("\u0627\u0661.com"))
+        assertEquals("https://\u0627\u06F1.com", BrowserUrl.normalize("\u0627\u06F1.com"))
+        assertEquals(
+            "https://xn--\$-zhcb.com",
+            BrowserUrl.normalize("\u05D0$\u05D0.com"),
+        )
+        assertEquals(
+            "https://xn--_-zhcb.com",
+            BrowserUrl.normalize("\u05D0_\u05D0.com"),
+        )
+        assertEquals(
+            "https://xn----zhcb.com",
+            BrowserUrl.normalize("\u05D0-\u05D0.com"),
+        )
+        assertEquals("https://\u05D0\u0301.com", BrowserUrl.normalize("\u05D0\u0301.com"))
+        assertEquals(
+            "https://\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645.com",
+            BrowserUrl.normalize("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645.com"),
+        )
+        assertEquals(
+            "https://\u00AD\u05D0.com",
+            BrowserUrl.normalize("\u00AD\u05D0.com"),
+        )
+        assertEquals("https://xn--4dbc:8080", BrowserUrl.normalize("\u05D0\u05D1:8080"))
+        assertEquals("https://a_.com", BrowserUrl.normalize("a_.com"))
+        assertEquals("https://xn--a-zhc.com", BrowserUrl.normalize("xn--a-zhc.com"))
+    }
+
+    @Test
     fun testColonTextWithoutPortStaysSearch() {
         assertEquals(
             "https://duckduckgo.com/?q=hello%3Aworld",

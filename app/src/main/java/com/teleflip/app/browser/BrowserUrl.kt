@@ -129,7 +129,12 @@ import java.text.Normalizer
  *   a host character its name conversion refuses outright
  *   (a space separator, a private-use character, a C1 or
  *   bidi control — typed or percent-encoded alike), a
- *   host ending in a number that is not a valid numeric
+ *   a label that breaks the bidi rule (left-to-right and
+ *   right-to-left letters mixed in one label, a
+ *   right-to-left label starting or ending with a neutral
+ *   or a digit, European and Arabic-Indic digits mixed —
+ *   typed, compatibility-mapped or percent-encoded alike),
+ *   a host ending in a number that is not a valid numeric
  *   IPv4 address (`example.123`, `999.1.1.1` — the loader
  *   judges such a host as an address, never as a name; a
  *   compatibility spelling of the number, `example.１２３`,
@@ -434,6 +439,7 @@ private fun hasUnloadableHost(host: String): Boolean {
     if (host.any { it in "<>[]^|" }) return true
     if (host.codePoints().anyMatch { isUnloadableHostCodePoint(it) }) return true
     if (hasLeadingMarkLabel(host)) return true
+    if (hasBidiInvalidLabel(host)) return true
     if (hasNumericEndingButNotIpv4(host)) return true
     if (hasMappedForbiddenOrDot(host)) return true
     return hasUnloadablePercentEncoding(host)
@@ -503,6 +509,85 @@ private val MARK_TYPES: Set<Int> =
         Character.COMBINING_SPACING_MARK.toInt(),
         Character.ENCLOSING_MARK.toInt(),
     )
+
+/**
+ * Whether some label breaks the bidi rule the loader's
+ * name conversion enforces. The rule only bites a label
+ * carrying a right-to-left character (Hebrew, Arabic, an
+ * Arabic-Indic digit): such a label must start with that
+ * letter — a left-to-right letter, a digit or a neutral
+ * first is refused, however the rest reads — carry only
+ * right-to-left letters, one kind of digit (European and
+ * Arabic-Indic digits do not mix), neutrals and marks
+ * inside it, and end with a letter or digit, a trailing
+ * mark after one aside. Judged as the loader judges it:
+ * percent-decoded and compatibility-mapped, with the
+ * characters it drops (and other boundary neutrals, the
+ * joiners aside) not counting as something before or
+ * after. A label with no right-to-left character — an
+ * underscore ending and kin — is not judged by it at all.
+ */
+private fun hasBidiInvalidLabel(host: String): Boolean {
+    val decoded = decodePercentEncodedHost(host) ?: host
+    return compatibilityMapped(decoded).split('.').any { label ->
+        val directions = mutableListOf<Int>()
+        label.codePoints().forEach { codePoint ->
+            val dropped =
+                codePoint <= 0xFFFF && codePoint.toChar() in DROPPED_HOST_CHARS
+            val direction = Character.getDirectionality(codePoint).toInt()
+            val boundaryNeutral =
+                direction == Character.DIRECTIONALITY_BOUNDARY_NEUTRAL.toInt() &&
+                    codePoint != 0x200C && codePoint != 0x200D
+            if (!dropped && !boundaryNeutral) directions.add(direction)
+        }
+        if (directions.none { it in BIDI_TRIGGER_DIRECTIONS }) {
+            return@any false
+        }
+        if (directions.first() !in BIDI_RTL_DIRECTIONS) return@any true
+        if (directions.any { it !in BIDI_RTL_ALLOWED_DIRECTIONS }) {
+            return@any true
+        }
+        if (Character.DIRECTIONALITY_EUROPEAN_NUMBER.toInt() in directions &&
+            Character.DIRECTIONALITY_ARABIC_NUMBER.toInt() in directions
+        ) {
+            return@any true
+        }
+        val ending =
+            directions.dropLastWhile {
+                it == Character.DIRECTIONALITY_NONSPACING_MARK.toInt()
+            }
+        ending.lastOrNull() !in BIDI_RTL_ENDING_DIRECTIONS
+    }
+}
+
+/** Right-to-left letters, Arabic included. */
+private val BIDI_RTL_DIRECTIONS: Set<Int> =
+    setOf(
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT.toInt(),
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC.toInt(),
+    )
+
+/** Directions whose presence makes the bidi rule bite. */
+private val BIDI_TRIGGER_DIRECTIONS: Set<Int> =
+    BIDI_RTL_DIRECTIONS + Character.DIRECTIONALITY_ARABIC_NUMBER.toInt()
+
+/** Directions a right-to-left label may carry inside it. */
+private val BIDI_RTL_ALLOWED_DIRECTIONS: Set<Int> =
+    BIDI_TRIGGER_DIRECTIONS +
+        setOf(
+            Character.DIRECTIONALITY_EUROPEAN_NUMBER.toInt(),
+            Character.DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR.toInt(),
+            Character.DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR.toInt(),
+            Character.DIRECTIONALITY_COMMON_NUMBER_SEPARATOR.toInt(),
+            Character.DIRECTIONALITY_OTHER_NEUTRALS.toInt(),
+            Character.DIRECTIONALITY_NONSPACING_MARK.toInt(),
+            Character.DIRECTIONALITY_BOUNDARY_NEUTRAL.toInt(),
+        )
+
+/** Directions a right-to-left label may end with. */
+private val BIDI_RTL_ENDING_DIRECTIONS: Set<Int> =
+    BIDI_TRIGGER_DIRECTIONS +
+        Character.DIRECTIONALITY_EUROPEAN_NUMBER.toInt()
 
 /**
  * Whether the host ends in a number without being a valid
@@ -1091,8 +1176,10 @@ private fun normalizePercentEncoding(
                 i++
             }
             else -> {
+                // ASCII unreserved only: a byte of a UTF-8
+                // sequence (`%C3%A9`) is not a character alone.
                 val decoded = value.toChar()
-                if (isUnreservedAscii(decoded)) {
+                if (decoded in UNRESERVED_ASCII) {
                     out.append(decoded)
                 } else {
                     out.append('%').append(hex.uppercase())
@@ -1121,13 +1208,9 @@ private fun appendUtf8PercentEncoded(
     }
 }
 
-/**
- * ASCII unreserved only: a byte of a UTF-8 sequence (`%C3%A9`)
- * is not a character on its own.
- */
-private fun isUnreservedAscii(decoded: Char): Boolean =
-    decoded in 'A'..'Z' || decoded in 'a'..'z' || decoded in '0'..'9' ||
-        decoded in "-._~"
+/** ASCII unreserved characters, the ones encoding never hides. */
+private const val UNRESERVED_ASCII =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
 
 private fun removeDotSegments(path: String): String {
     val kept = mutableListOf<String>()
