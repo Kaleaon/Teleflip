@@ -372,10 +372,17 @@ private fun labelCodePoints(label: String): List<Int> {
 // middle dot U+00B7 is a name character only between
 // two l's (Catalan l\u00B7l), the katakana middle dot
 // U+30FB only in a label carrying a Hiragana, Katakana,
-// or Han character, and the Greek lower numeral sign
-// U+0375 only before a Greek-script character. The
-// platform conversion punycodes all three context-free,
-// so the typed label is judged here and the punycode
+// or Han character, the Greek lower numeral sign
+// U+0375 only before a Greek-script character, and
+// the Hebrew geresh U+05F3 and gershayim U+05F4 only
+// after a Hebrew-script character; a label also may
+// not mix Arabic-Indic digits U+0660..U+0669 with
+// Extended Arabic-Indic digits U+06F0..U+06F9. The
+// platform conversion punycodes the middle dots, the
+// numeral sign, and the mixed digits context-free,
+// and the geresh punycode spelling decodes canonically
+// even where the typed spelling is refused, so the
+// typed label is judged here and the punycode
 // spelling on its decoded name.
 private fun hasValidContextJ(codePoints: List<Int>): Boolean {
     val japaneseScripts =
@@ -385,6 +392,7 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
             Character.UnicodeScript.HAN,
         )
     val hasJapanese = codePoints.any { scriptOf(it) in japaneseScripts }
+    if (mixesArabicDigits(codePoints)) return false
     return codePoints.withIndex().all { (index, codePoint) ->
         when (codePoint) {
             0x00B7 ->
@@ -395,10 +403,22 @@ private fun hasValidContextJ(codePoints: List<Int>): Boolean {
                 codePoints.getOrNull(index + 1)?.let {
                     scriptOf(it) == Character.UnicodeScript.GREEK
                 } == true
+            0x05F3, 0x05F4 ->
+                codePoints.getOrNull(index - 1)?.let {
+                    scriptOf(it) == Character.UnicodeScript.HEBREW
+                } == true
             else -> true
         }
     }
 }
+
+// Arabic-Indic digits U+0660..U+0669 and Extended
+// Arabic-Indic digits U+06F0..U+06F9 are two spellings
+// of the same digits; a label carrying both is not a
+// registrable name (RFC 5892 Appendix A.8/A.9).
+private fun mixesArabicDigits(codePoints: List<Int>): Boolean =
+    codePoints.any { it in 0x0660..0x0669 } &&
+        codePoints.any { it in 0x06F0..0x06F9 }
 
 // A lone surrogate is not a character in any script;
 // naming it UNKNOWN keeps the judgement total on a

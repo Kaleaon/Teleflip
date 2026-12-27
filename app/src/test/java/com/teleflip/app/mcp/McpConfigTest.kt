@@ -625,6 +625,41 @@ class McpConfigTest {
             "https://xn--wva4j.example",
             McpConfig.normalizeServerUrl("https://xn--wva4j.example"),
         )
+        // The Hebrew geresh U+05F3 and gershayim U+05F4 are
+        // name characters only after a Hebrew character,
+        // and a label may not mix Arabic-Indic digits
+        // U+0660..U+0669 with Extended Arabic-Indic digits
+        // U+06F0..U+06F9 (RFC 5892 Appendix A). The platform
+        // conversion refuses a typed geresh after Latin
+        // letters but punycodes the mixed digits, and both
+        // punycode spellings decode canonically, so those
+        // saved and only failed at connect. In-context
+        // names keep working in both spellings.
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-vod.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-zjc.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--ab-yod.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://a\u0661\u06F1.example"))
+        assertNull(McpConfig.normalizeServerUrl("https://xn--a-bqc64b.example"))
+        assertEquals(
+            "https://xn--4db4e.example",
+            McpConfig.normalizeServerUrl("https://\u05D0\u05F3.example"),
+        )
+        assertEquals(
+            "https://xn--4db4e.example",
+            McpConfig.normalizeServerUrl("https://xn--4db4e.example"),
+        )
+        assertEquals(
+            "https://xn--4db6e.example",
+            McpConfig.normalizeServerUrl("https://xn--4db6e.example"),
+        )
+        assertEquals(
+            "https://xn--a-bqc.example",
+            McpConfig.normalizeServerUrl("https://a\u0661.example"),
+        )
+        assertEquals(
+            "https://xn--a-jyc.example",
+            McpConfig.normalizeServerUrl("https://a\u06F1.example"),
+        )
     }
 
     @Test
