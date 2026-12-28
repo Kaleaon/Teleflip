@@ -1387,6 +1387,97 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testRfc2231ContinuationFilenameIsAssembled() {
+        // A long name split across RFC 2231 continuation
+        // segments (filename*0, filename*1, ...) was not read
+        // at all, so the download fell back to the URL segment
+        // or the MIME name and lost the name the server sent.
+        // The segments assemble in index order however they
+        // arrive in the header, quoted or bare.
+        assertEquals(
+            "quarterly report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*1=\".pdf\"; " +
+                    "filename*0=\"quarterly report\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report-final.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=report-; filename*1=final.pdf",
+                "application/pdf",
+            ),
+        )
+        // An encoded first segment names the charset, and a
+        // character split across the segment boundary still
+        // decodes as one character.
+        assertEquals(
+            "r\u00E9port.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0*=UTF-8''r%C3; " +
+                    "filename*1*=%A9port.pdf",
+                "application/pdf",
+            ),
+        )
+        // A plain segment after an encoded one is name text
+        // in the same charset, not percent-encoding.
+        assertEquals(
+            "r\u00E9port final.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0*=UTF-8''r%C3%A9port; " +
+                    "filename*1=\" final.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // The assembled name beats a plain fallback beside
+        // it, and a single RFC 5987 name beats both.
+        assertEquals(
+            "real-name.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"truncated.pdf\"; " +
+                    "filename*0=\"real-\"; filename*1=\"name.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "extended.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\"split-\"; " +
+                    "filename*1=\"name.pdf\"; " +
+                    "filename*=UTF-8''extended.pdf",
+                "application/pdf",
+            ),
+        )
+        // A gap in the segments is not a name: the plain
+        // fallback beside it still counts, and with none the
+        // URL segment names the file.
+        assertEquals(
+            "fallback.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"fallback.pdf\"; " +
+                    "filename*0=\"part-\"; filename*2=\"name.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "from-url.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/from-url.pdf",
+                "attachment; filename*1=\"name.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

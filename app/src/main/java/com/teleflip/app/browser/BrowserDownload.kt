@@ -93,7 +93,13 @@ object BrowserDownload {
      * content, parameter names match in any case, the RFC 5987
      * form's language tag is skipped and its bytes decoded in the
      * charset it names (a blank extended name falls back to the
-     * plain one beside it), a backslash before punctuation is
+     * plain one beside it), a name split across RFC 2231
+     * continuation segments (`filename*0`, `filename*1`, …)
+     * assembles in index order — an encoded first segment
+     * names the charset and a character split across the
+     * boundary decodes whole, while a gap in the segments
+     * is not a name and the plain fallback beside it
+     * counts — a backslash before punctuation is
      * an escape for that punctuation — an escaped semicolon or
      * space in a quoted or bare name is name content, while a
      * backslash before a letter is a lone backslash (a
@@ -547,32 +553,110 @@ internal object ContentDispositionFilename {
         // parameter. Names are case-insensitive.
         var extended: String? = null
         var plain: String? = null
+        val continuation = mutableMapOf<Int, Pair<String, Boolean>>()
+        val continuationName = Regex("""filename\*(\d+)(\*)?""")
         for (segment in splitHeaderParameters(header)) {
             val equals = segment.indexOf('=')
             if (equals < 0) continue
             val name = segment.substring(0, equals).trim().lowercase()
-            if (name != "filename" && name != "filename*") continue
             val value = segment.substring(equals + 1).trim()
-            if (name == "filename*") {
-                if (extended.isNullOrBlank()) extended = parameterValue(value, bareWhole = true)
-            } else if (plain.isNullOrBlank()) {
-                plain = parameterValue(value, bareWhole = false)
-            }
-        }
-        // RFC 5987 first: filename*=UTF-8'en'%encoded — charset,
-        // language tag, then the encoded part after the second
-        // single quote, decoded in the charset it names. A blank
-        // extended name does not shadow the plain fallback.
-        val decoded =
-            extended?.let { raw ->
-                val parts = raw.split('\'', limit = 3)
-                if (parts.size == 3) {
-                    decodeQuietly(parts[2], parts[0].trim().ifBlank { "UTF-8" })
-                } else {
-                    decodeQuietly(raw)
+            val segmentMatch = continuationName.matchEntire(name)
+            when {
+                name == "filename*" -> {
+                    if (extended.isNullOrBlank()) {
+                        extended = parameterValue(value, bareWhole = true)
+                    }
+                }
+                name == "filename" -> {
+                    if (plain.isNullOrBlank()) {
+                        plain = parameterValue(value, bareWhole = false)
+                    }
+                }
+                segmentMatch != null -> {
+                    val index = segmentMatch.groupValues[1].toIntOrNull()
+                    val encoded = segmentMatch.groupValues[2] == "*"
+                    if (index != null && index !in continuation) {
+                        continuation[index] =
+                            parameterValue(value, bareWhole = encoded) to encoded
+                    }
                 }
             }
-        return decoded?.takeIf { it.isNotBlank() } ?: plain?.takeIf { it.isNotBlank() }
+        }
+        // RFC 5987 first, then the RFC 2231 continuation,
+        // which is the whole name where a plain parameter
+        // beside it is only the truncated fallback, then
+        // the plain name. A blank name shadows nothing.
+        return extendedFilename(extended)?.takeIf { it.isNotBlank() }
+            ?: continuationFilename(continuation)?.takeIf { it.isNotBlank() }
+            ?: plain?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * The RFC 5987 name decoded: `filename*=UTF-8'en'%encoded`
+     * — charset, language tag, then the encoded part after
+     * the second single quote, decoded in the charset it
+     * names.
+     */
+    private fun extendedFilename(extended: String?): String? =
+        extended?.let { raw ->
+            val parts = raw.split('\'', limit = 3)
+            if (parts.size == 3) {
+                decodeQuietly(parts[2], parts[0].trim().ifBlank { "UTF-8" })
+            } else {
+                decodeQuietly(raw)
+            }
+        }
+
+    /**
+     * A name split across RFC 2231 continuation segments,
+     * assembled in index order, or null when the segments
+     * do not run unbroken from zero — a gap (or no first
+     * segment) is not a name, and the plain fallback beside
+     * it counts instead. An encoded first segment names
+     * the charset (`UTF-8''…`); encoded segments join as
+     * encoded text before one decode, so a character split
+     * across a boundary decodes whole, and a plain segment
+     * after them is name text in that charset.
+     */
+    private fun continuationFilename(segments: Map<Int, Pair<String, Boolean>>): String? {
+        if (segments.isEmpty()) return null
+        val ordered = mutableListOf<Pair<String, Boolean>>()
+        while (true) {
+            ordered.add(segments[ordered.size] ?: break)
+        }
+        if (ordered.size != segments.size) return null
+        val first = ordered.first()
+        if (!first.second && ordered.none { it.second }) {
+            return ordered.joinToString("") { it.first }
+        }
+        val parts = if (first.second) first.first.split('\'', limit = 3) else emptyList()
+        val charset =
+            if (parts.size == 3) parts[0].trim().ifBlank { "UTF-8" } else "UTF-8"
+        val combined = StringBuilder()
+        combined.append(if (parts.size == 3) parts[2] else percentEncoded(first, charset))
+        for (segment in ordered.drop(1)) {
+            combined.append(
+                if (segment.second) segment.first else percentEncoded(segment, charset),
+            )
+        }
+        return decodeQuietly(combined.toString(), charset)
+    }
+
+    /** A plain continuation segment as percent-encoded bytes. */
+    private fun percentEncoded(
+        segment: Pair<String, Boolean>,
+        charset: String,
+    ): String {
+        if (segment.second) return segment.first
+        val bytes =
+            try {
+                segment.first.toByteArray(charset(charset))
+            } catch (_: java.nio.charset.UnsupportedCharsetException) {
+                segment.first.toByteArray(Charsets.UTF_8)
+            } catch (_: java.nio.charset.IllegalCharsetNameException) {
+                segment.first.toByteArray(Charsets.UTF_8)
+            }
+        return bytes.joinToString("") { "%%%02X".format(it.toInt() and 0xFF) }
     }
 
     /** Header segments split on semicolons outside quoted values. */
