@@ -155,8 +155,10 @@ object BrowserDownload {
      * filename-looking text inside another parameter's value is
      * content, parameter names match in any case, the RFC 5987
      * form's language tag is skipped and its bytes decoded in the
-     * charset it names (a blank extended name falls back to the
-     * plain one beside it), a name split across RFC 2231
+     * charset it names (a blank extended name, or one of
+     * only dots and spaces, falls back to the plain one
+     * beside it, and a plain name that names nothing
+     * falls through to the URL), a name split across RFC 2231
      * continuation segments (`filename*0`, `filename*1`, …)
      * assembles in index order — an encoded first segment
      * names the charset and a character split across the
@@ -810,6 +812,37 @@ internal object DownloadNameCharacters {
             else -> false
         }
 
+    /**
+     * The dot and its lookalikes (fullwidth, small-form,
+     * ideographic, halfwidth, the vertical ideographic
+     * form, the one-dot leader): the characters the
+     * sanitiser saves as the plain dot.
+     */
+    private val DOT_CODE_POINTS =
+        setOf(0x2E, 0xFF0E, 0xFE52, 0x3002, 0xFF61, 0x2024, 0xFE12)
+
+    /**
+     * Whether [name] is only dots and spaces — the plain
+     * dot or a lookalike of it, and space separators,
+     * which save as the plain space. The sanitiser trims
+     * exactly those at either edge, so such a name
+     * sanitises to nothing and names no file; anything
+     * else in it, an extension's letters included, is a
+     * name. Judged by code point, like the sanitiser.
+     */
+    fun namesNothing(name: String): Boolean {
+        var index = 0
+        while (index < name.length) {
+            val codePoint = Character.codePointAt(name, index)
+            val dotOrSpace =
+                codePoint in DOT_CODE_POINTS ||
+                    Character.getType(codePoint) == Character.SPACE_SEPARATOR.toInt()
+            if (!dotOrSpace) return false
+            index += Character.charCount(codePoint)
+        }
+        return true
+    }
+
     /** A joiner joins only between characters that join. */
     private fun joinerIsStray(
         previous: Int,
@@ -1014,11 +1047,18 @@ internal object ContentDispositionFilename {
         // RFC 5987 first, then the RFC 2231 continuation,
         // which is the whole name where a plain parameter
         // beside it is only the truncated fallback, then
-        // the plain name. A blank name shadows nothing.
-        return extendedFilename(extended)?.takeIf { it.isNotBlank() }
-            ?: continuationFilename(continuation)?.takeIf { it.isNotBlank() }
-            ?: plain?.takeIf { it.isNotBlank() }
+        // the plain name. A blank name shadows nothing,
+        // and neither does one of only dots and spaces:
+        // the sanitiser trims it to nothing, so the real
+        // name beside it (or in the URL) counts instead
+        // of the download landing as "download".
+        return extendedFilename(extended)?.takeIf { namesSomething(it) }
+            ?: continuationFilename(continuation)?.takeIf { namesSomething(it) }
+            ?: plain?.takeIf { namesSomething(it) }
     }
+
+    /** A header name that survives the sanitiser as a name. */
+    private fun namesSomething(name: String): Boolean = name.isNotBlank() && !DownloadNameCharacters.namesNothing(name)
 
     /**
      * The RFC 5987 name decoded: `filename*=UTF-8'en'%encoded`

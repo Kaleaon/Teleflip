@@ -623,11 +623,12 @@ class BrowserDownloadTest {
                 "application/pdf",
             ),
         )
-        // A name that is only dots and spaces names nothing, so
-        // the MIME fallback names the download instead of a
-        // name made of invisible edges.
+        // A name that is only dots and spaces names nothing,
+        // so it shadows nothing: like a blank name, it falls
+        // through to the URL segment instead of landing as
+        // a name made of invisible edges.
         assertEquals(
-            "download.pdf",
+            "x.pdf",
             BrowserDownload.filenameFor(
                 "https://example.com/x",
                 "attachment; filename=\". . .\"",
@@ -1126,7 +1127,7 @@ class BrowserDownloadTest {
             ),
         )
         assertEquals(
-            "download.pdf",
+            "x.pdf",
             BrowserDownload.filenameFor(
                 "https://example.com/x",
                 "attachment; filename=\".\u00A0.\u2007.\u3000\"",
@@ -2161,5 +2162,71 @@ class BrowserDownloadTest {
         assertEquals("notes (1).markdown", numbered("notes.markdown"))
         assertEquals("archive.tar (1).gz", numbered("archive.tar.gz"))
         assertEquals("report (1).123456", numbered("report.123456"))
+    }
+
+    @Test
+    fun testNameOfOnlyDotsAndSpacesShadowsNothing() {
+        // A header name of only dots and spaces is not blank
+        // text, so it shadowed every fallback beside it —
+        // then the sanitiser trimmed it to nothing and the
+        // download landed as "download.pdf" although the
+        // server (or the URL) had sent a real name. A name
+        // that names nothing now falls through exactly as
+        // a blank one does, in each header form.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"..\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2E%2E; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\" . \"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Unicode spaces and a lookalike dot name nothing
+        // either: they save as the plain space and dot the
+        // edge trim removes.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\u3000\uFF0E\u00A0\"",
+                "application/pdf",
+            ),
+        )
+        // With no real name anywhere the MIME fallback
+        // still names it, and an extension-only name is a
+        // name — it keeps its extension on the fallback
+        // stem instead of falling through.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/",
+                "attachment; filename=\"...\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\".pdf\"",
+                "application/zip",
+            ),
+        )
     }
 }
