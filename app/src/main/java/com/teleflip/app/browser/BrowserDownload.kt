@@ -77,7 +77,10 @@ object BrowserDownload {
      * direction marks, embeddings, overrides, and isolates with
      * them, so a name cannot read as a different extension than
      * the file has, while real right-to-left letters and the
-     * joiners their spelling uses stay — and the finished name
+     * joiners their spelling uses stay, dots and spaces at
+     * either edge trim away as one edge (a name of only dots
+     * and spaces names nothing and falls back), while interior
+     * dots and spaces stay — and the finished name
      * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
      * surrogate pair — so a hostile header can never smuggle
@@ -212,8 +215,11 @@ object BrowserDownload {
                     ch
                 }
             }.joinToString("")
-            .trim()
-            .trim('.')
+            // Dots and spaces trim as one edge: trimming each
+            // in turn left ". report.pdf" leading with a space
+            // and "report.pdf ." trailing with one, and a name
+            // of only dots and spaces was not blank at all.
+            .trim { it == '.' || it.isWhitespace() }
     }
 
     private fun ensureExtension(

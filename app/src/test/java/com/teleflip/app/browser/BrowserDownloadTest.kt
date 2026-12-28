@@ -496,6 +496,84 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testDotAndSpaceEdgesDoNotSurviveInFilename() {
+        // Dots and spaces at the edges are trimmed as one edge,
+        // not one pass each: a dot before a space used to leave
+        // the space leading the saved name, and a space before
+        // a trailing dot left it trailing — an invisible edge
+        // the file list cannot show and dedup cannot match.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\". report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"report.pdf .\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/%2E%20.%20report.pdf%20.%20%2E",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2E%20report.pdf%20%2E",
+                "application/pdf",
+            ),
+        )
+        // A name that is only dots and spaces names nothing, so
+        // the MIME fallback names the download instead of a
+        // name made of invisible edges.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\". . .\"",
+                "application/pdf",
+            ),
+        )
+        // Interior dots and spaces are name content and stay,
+        // as do the plain edge trims that already worked.
+        assertEquals(
+            "my . report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"my . report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "hidden.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".hidden.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"  report.pdf...  \"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testControlAndBidiCharactersDoNotSurviveInFilename() {
         // A right-to-left override can make the saved name read
         // as a different extension than the file really has, so
