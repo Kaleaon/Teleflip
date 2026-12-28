@@ -152,7 +152,15 @@ object BrowserDownload {
      * the OCR double backslash, the squared rising
      * and falling diagonal slashes, the angle
      * brackets with a dot, and the arc and double
-     * arc less-than and greater-than brackets) — by
+     * arc less-than and greater-than brackets),
+     * and the remaining vertical bar operators
+     * (the vertical line with a middle dot, the
+     * vertical bar with a horizontal stroke, the
+     * vertical lines with a circle above and
+     * below, the triple vertical bar with a
+     * horizontal stroke, the large triple and
+     * n-ary white vertical bar operators, and
+     * the wiggly vertical line) — by
      * the plain character each reads as.
      * Structural punctuation only: a
      * fullwidth letter, a small comma, script
@@ -160,9 +168,9 @@ object BrowserDownload {
      * line, a dental click letter, a curly double
      * quote, a modifier prime, a turned comma, an
      * inverted question mark, an Ethiopic colon, a
-     * circled less-than or greater-than sign or
-     * an ornament is spelling and stays as
-     * spelled.
+     * circled less-than, greater-than or vertical
+     * bar sign or an ornament is spelling and
+     * stays as spelled.
      */
     private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
         mapOf(
@@ -223,6 +231,10 @@ object BrowserDownload {
             0x2991 to 0x3C, 0x2992 to 0x3E,
             0x2993 to 0x3C, 0x2994 to 0x3E,
             0x2995 to 0x3C, 0x2996 to 0x3E,
+            0x237F to 0x7C, 0x27CA to 0x7C,
+            0x2AEF to 0x7C, 0x2AF0 to 0x7C,
+            0x2AF5 to 0x7C, 0x2AFC to 0x7C,
+            0x2AFF to 0x7C, 0x2E3E to 0x7C,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1160,6 +1172,14 @@ internal object DownloadNameCharacters {
             0x2994,
             0x2995,
             0x2996,
+            0x237F,
+            0x27CA,
+            0x2AEF,
+            0x2AF0,
+            0x2AF5,
+            0x2AFC,
+            0x2AFF,
+            0x2E3E,
         )
 
     /**

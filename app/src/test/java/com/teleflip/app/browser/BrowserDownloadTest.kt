@@ -3467,4 +3467,72 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testRemainingVerticalBarOperatorsSaveAsPlainInDownloadName() {
+        // The vertical line with a middle dot, the
+        // vertical bar with a horizontal stroke, the
+        // vertical lines with a circle above and
+        // below, the triple vertical bar with a
+        // horizontal stroke, the large triple and
+        // n-ary white vertical bar operators, and
+        // the wiggly vertical line all read as the
+        // vertical line, yet all eight rode into
+        // the saved name whole, so a name could
+        // read as carrying a character no filename
+        // here accepts while being one file. They
+        // save as the plain character they read
+        // as, however they arrive, and a name of
+        // only them names nothing and shadows no
+        // real name beside it. The double vertical
+        // line and the circled vertical bar are
+        // spelling and ornament, not structure,
+        // and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u237Fb\u27CAc" +
+                    "\u2AEFd\u2AF0e\u2AF5f\u2AFCg" +
+                    "\u2AFFh\u2E3Ei.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%AB%BCb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%B8%BE" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u237F\u27CA" +
+                    "\u2AEF\u2AF0\u2AF5\u2AFC" +
+                    "\u2AFF\u2E3E\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u2016b\u29B6c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2016b\u29B6c.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }
