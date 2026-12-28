@@ -2313,4 +2313,83 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testNameOfOnlyInvisiblesShadowsNothing() {
+        // A name of only invisible characters — a zero-width
+        // space, a byte-order mark, a blank filler, a stray
+        // mark or joiner with nothing to join — is not blank
+        // text and not only dots and spaces, so it shadowed
+        // every fallback beside it, then the sanitiser
+        // replaced each invisible with an underscore and the
+        // download landed as "_.pdf" although a real name
+        // had been sent. A name with no visible character in
+        // it now falls through exactly as a blank one does,
+        // in each header form and as a URL tail segment.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\u200B\uFEFF\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%E2%80%8B; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\"\u3164\"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // A stray combining mark, a lone joiner, and a lone
+        // variation selector name nothing either: each is
+        // spelling only on a base this name does not have.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\u0301\u200D\uFE0F\"",
+                "application/pdf",
+            ),
+        )
+        // The same tail in a URL does not shadow the real
+        // segment before it.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%E2%80%8B",
+                null,
+                "application/pdf",
+            ),
+        )
+        // With no real name anywhere the MIME fallback
+        // still names it, not an underscore; and an
+        // invisible beside a real stem is still just
+        // replaced in place, the name itself standing.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/",
+                "attachment; filename=\"\u200B\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u200Bb.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

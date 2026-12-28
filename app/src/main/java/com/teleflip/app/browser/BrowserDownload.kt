@@ -155,8 +155,8 @@ object BrowserDownload {
      * filename-looking text inside another parameter's value is
      * content, parameter names match in any case, the RFC 5987
      * form's language tag is skipped and its bytes decoded in the
-     * charset it names (a blank extended name, or one of
-     * only dots and spaces, falls back to the plain one
+     * charset it names (a blank extended name, or one with
+     * no visible character in it, falls back to the plain one
      * beside it, and a plain name that names nothing
      * falls through to the URL), a name split across RFC 2231
      * continuation segments (`filename*0`, `filename*1`, …)
@@ -180,7 +180,7 @@ object BrowserDownload {
      * served from the site root) is named by the MIME fallback,
      * never after its host, a tail segment that names
      * nothing (a trailing slash's empty segment, only path
-     * parameters, only dots or spaces) does not shadow the
+     * parameters, no visible character) does not shadow the
      * last segment that does name the file, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
      * filename text — an encoded semicolon is, and stays — and
@@ -448,7 +448,7 @@ object BrowserDownload {
         // semicolon (%3B) stays filename content. A tail
         // segment that names nothing — the empty segment a
         // trailing slash leaves, one of only path parameters,
-        // one of only dots or spaces once decoded — does not
+        // one with no visible character once decoded — does not
         // shadow the last segment that does name the file:
         // the same download spelled with and without the
         // trailing slash is the same name. An extension-only
@@ -842,22 +842,35 @@ internal object DownloadNameCharacters {
         setOf(0x2E, 0xFF0E, 0xFE52, 0x3002, 0xFF61, 0x2024, 0xFE12)
 
     /**
-     * Whether [name] is only dots and spaces — the plain
-     * dot or a lookalike of it, and space separators,
-     * which save as the plain space. The sanitiser trims
-     * exactly those at either edge, so such a name
-     * sanitises to nothing and names no file; anything
-     * else in it, an extension's letters included, is a
-     * name. Judged by code point, like the sanitiser.
+     * Whether [name] has no visible character in it: only
+     * dots and spaces — the plain dot or a lookalike of
+     * it, and space separators, which save as the plain
+     * space — and invisibles, the joiners and selectors
+     * and stray marks included, which are spelling only
+     * on a base this name does not have. The sanitiser
+     * trims the dots and spaces at either edge and
+     * replaces each invisible with an underscore, so such
+     * a name names no file and must not shadow a real one
+     * beside it; anything else in it, an extension's
+     * letters included, is a name. Judged by code point,
+     * like the sanitiser.
      */
     fun namesNothing(name: String): Boolean {
         var index = 0
         while (index < name.length) {
             val codePoint = Character.codePointAt(name, index)
-            val dotOrSpace =
+            val type = Character.getType(codePoint)
+            val namesNothing =
                 codePoint in DOT_CODE_POINTS ||
-                    Character.getType(codePoint) == Character.SPACE_SEPARATOR.toInt()
-            if (!dotOrSpace) return false
+                    type == Character.SPACE_SEPARATOR.toInt() ||
+                    type in MARK_TYPES ||
+                    codePoint in JOINERS ||
+                    codePoint in 0x180B..0x180D ||
+                    codePoint == 0x180F ||
+                    codePoint in 0xFE00..0xFE0F ||
+                    codePoint in 0xE0100..0xE01EF ||
+                    isInvisible(codePoint)
+            if (!namesNothing) return false
             index += Character.charCount(codePoint)
         }
         return true
@@ -1068,10 +1081,11 @@ internal object ContentDispositionFilename {
         // which is the whole name where a plain parameter
         // beside it is only the truncated fallback, then
         // the plain name. A blank name shadows nothing,
-        // and neither does one of only dots and spaces:
-        // the sanitiser trims it to nothing, so the real
-        // name beside it (or in the URL) counts instead
-        // of the download landing as "download".
+        // and neither does one with no visible character
+        // in it: the sanitiser trims or replaces it away,
+        // so the real name beside it (or in the URL)
+        // counts instead of the download landing as
+        // "download" or an underscore.
         return extendedFilename(extended)?.takeIf { namesSomething(it) }
             ?: continuationFilename(continuation)?.takeIf { namesSomething(it) }
             ?: plain?.takeIf { namesSomething(it) }
