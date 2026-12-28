@@ -7,6 +7,7 @@ import android.widget.Button
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.StorageLocationType
@@ -54,7 +55,7 @@ class ChatExportDialog(
         setContentView(R.layout.dialog_chat_export)
         setupDismissKeys()
 
-        findViewById<TextView>(R.id.tv_export_chat_name)?.text = "Chat: $chatTitle"
+        findViewById<TextView>(R.id.tv_export_chat_name)?.let { it.text = it.context.getString(R.string.ui_chatexportdialog_chat, chatTitle) }
 
         btnText = findViewById(R.id.btn_toggle_text)
         btnPhotos = findViewById(R.id.btn_toggle_photos)
@@ -83,18 +84,17 @@ class ChatExportDialog(
             dismiss()
         }
 
-        setupSoftkeys(
-            left = "Start",
-            center = "Toggle",
-            right = "Cancel",
-            onLeft = { startExport() },
-            onCenter = {
-                val focused = currentFocus
-                if (focused != null && focused.isEnabled) {
-                    focused.performClick()
-                }
-            },
-            onRight = { dismiss() },
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = false,
+                onSelect = {
+                    val focused = currentFocus
+                    if (focused != null && focused.isEnabled) {
+                        focused.performClick()
+                    }
+                },
+                onCancel = { dismiss() },
+            ),
         )
 
         btnText?.requestFocus()
@@ -229,50 +229,44 @@ class ChatExportDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (SoftkeyUtils.isSoftLeftKey(keyCode)) {
-            startExport()
+        if (softkeyManager?.handleKeyEvent(keyCode, event) == true) {
             return true
-        }
-        if (SoftkeyUtils.isCenterKey(keyCode)) {
-            val focused = currentFocus
-            if (focused != null && focused.isEnabled) {
-                focused.performClick()
-                return true
-            }
         }
         if (SoftkeyUtils.isSoftRightKey(keyCode)) {
             dismiss()
             return true
         }
 
-        when (keyCode) {
-            KeyEvent.KEYCODE_1 -> {
-                toggleText()
-                return true
-            }
-            KeyEvent.KEYCODE_2 -> {
-                togglePhotos()
-                return true
-            }
-            KeyEvent.KEYCODE_3 -> {
-                toggleGifs()
-                return true
-            }
-            KeyEvent.KEYCODE_4 -> {
-                toggleVideos()
-                return true
-            }
-            KeyEvent.KEYCODE_5 -> {
-                toggleVoice()
-                return true
-            }
-            KeyEvent.KEYCODE_6 -> {
-                toggleDocuments()
-                return true
-            }
-            KeyEvent.KEYCODE_7 -> {
-                toggleStorage()
-                return true
+        if (KeypadShortcutPolicy.isEnabled(context)) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_1 -> {
+                    toggleText()
+                    return true
+                }
+                KeyEvent.KEYCODE_2 -> {
+                    togglePhotos()
+                    return true
+                }
+                KeyEvent.KEYCODE_3 -> {
+                    toggleGifs()
+                    return true
+                }
+                KeyEvent.KEYCODE_4 -> {
+                    toggleVideos()
+                    return true
+                }
+                KeyEvent.KEYCODE_5 -> {
+                    toggleVoice()
+                    return true
+                }
+                KeyEvent.KEYCODE_6 -> {
+                    toggleDocuments()
+                    return true
+                }
+                KeyEvent.KEYCODE_7 -> {
+                    toggleStorage()
+                    return true
+                }
             }
         }
         return super.onKeyDown(keyCode, event)

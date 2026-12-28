@@ -116,8 +116,7 @@ class AudioCaptureModeFlowTest {
         var stopCount = 0
         var sendPendingCount = 0
         var togglePlaybackCount = 0
-        var callCount = 0
-        var startRecordCount = 0
+        var dictationCount = 0
 
         val telegramManager = mock(TelegramManager::class.java)
         `when`(telegramManager.activeCall).thenReturn(MutableStateFlow<ActiveCall?>(null))
@@ -138,8 +137,7 @@ class AudioCaptureModeFlowTest {
                 onStopRecording = { stopCount++ },
                 onSendPending = { sendPendingCount++ },
                 onTogglePlayback = { togglePlaybackCount++ },
-                onInitiateCall = { callCount++ },
-                onStartVoiceRecording = { startRecordCount++ },
+                onStartDictation = { dictationCount++ },
             )
 
         val callDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL)
@@ -148,7 +146,6 @@ class AudioCaptureModeFlowTest {
         assertTrue(flow.dispatchKeyEvent(callDown))
         assertTrue(flow.dispatchKeyEvent(centerDown))
         assertEquals(2, stopCount)
-        assertEquals(0, callCount)
 
         mode = AudioCaptureMode.VOICE_RECORDING
         assertTrue(flow.dispatchKeyEvent(callDown))
@@ -161,13 +158,24 @@ class AudioCaptureModeFlowTest {
         assertEquals(1, sendPendingCount)
         assertEquals(1, togglePlaybackCount)
 
+        // Joe, Dec 24 2026: with nothing recording, a Call tap
+        // toggles voice input (dictation) and a hold starts the
+        // Telegram voice call directly — neither the old
+        // tap-to-call menu nor tap-to-voice-note fires: only
+        // dictation starts, and only on the tap.
         mode = AudioCaptureMode.NONE
-        assertTrue(flow.dispatchKeyEvent(callDown))
-        assertEquals(1, callCount)
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(1_000L, 1_000L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL, 0)))
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(1_000L, 1_120L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CALL, 0)))
+        assertEquals(1, dictationCount)
+
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(2_000L, 2_000L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL, 0)))
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(2_000L, 2_700L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CALL, 0)))
+        assertEquals(1, dictationCount)
 
         chat = groupChat
-        assertTrue(flow.dispatchKeyEvent(callDown))
-        assertEquals(1, startRecordCount)
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(3_000L, 3_000L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL, 0)))
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(3_000L, 3_120L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CALL, 0)))
+        assertEquals(2, dictationCount)
     }
 
     @Test
@@ -652,6 +660,31 @@ class AudioCaptureModeFlowTest {
         assertFalse(recordingBar.isFocusableInTouchMode)
     }
 
+    @Test
+    fun keyDispatchFlow_focusSearchFailureFromFocusedViewIsConsumedNotCrash() {
+        // Dec 24 2026 login crash x3 (4058G): TAB key-up on the
+        // login EditText threw IllegalStateException from
+        // TextView's focus search after the auth state advanced
+        // and its target could no longer take focus.
+        val telegramManager = mock(TelegramManager::class.java)
+        `when`(telegramManager.activeCall).thenReturn(MutableStateFlow<ActiveCall?>(null))
+        val flow =
+            buildKeyDispatchFlow(
+                activeChat = { directChat },
+                audioCaptureMode = { AudioCaptureMode.NONE },
+                telegramManager = telegramManager,
+                focusNavigationFlow = mock(FocusNavigationFlow::class.java),
+                conversationDpadFlow = mock(ConversationDpadFlow::class.java),
+                conversationKeypadSoftkeyFlow = mock(ConversationKeypadSoftkeyFlow::class.java),
+                conversationFocusFlow = mock(ConversationFocusFlow::class.java),
+                onSuperDispatch = {
+                    throw IllegalStateException("focus search returned a view that wasn't able to take focus!")
+                },
+            )
+
+        assertTrue(flow.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN)))
+    }
+
     @Suppress("LongParameterList")
     private fun buildKeyDispatchFlow(
         activeChat: () -> ChatModel?,
@@ -664,8 +697,7 @@ class AudioCaptureModeFlowTest {
         onStopRecording: () -> Unit = {},
         onSendPending: () -> Unit = {},
         onTogglePlayback: () -> Unit = {},
-        onInitiateCall: () -> Unit = {},
-        onStartVoiceRecording: () -> Unit = {},
+        onStartDictation: () -> Unit = {},
         onSuperDispatch: () -> Boolean = { false },
     ): KeyDispatchFlow =
         KeyDispatchFlow(
@@ -708,8 +740,7 @@ class AudioCaptureModeFlowTest {
                     stopRecordingFlow = { onStopRecording() },
                     sendPendingVoiceRecording = { onSendPending() },
                     togglePendingVoicePlayback = { onTogglePlayback() },
-                    initiateCallFlow = { onInitiateCall() },
-                    startVoiceRecordingFlow = { onStartVoiceRecording() },
+                    startDictationFlow = { onStartDictation() },
                     showSettingsScreen = {},
                     openConversation = {},
                     superDispatch = { onSuperDispatch() },

@@ -41,14 +41,14 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/btn_keypad_text_cancel"
                 android:nextFocusDown="@+id/btn_keypad_text_submit"
-                app:inputLabel="Text" />
+                app:inputLabel="@string/layout_dialog_keypad_text_text" />
 
             <Button
                 android:id="@+id/btn_keypad_text_submit"
                 style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="OK"
+                android:text="@string/layout_dialog_keypad_text_ok"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -64,7 +64,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Cancel"
+                android:text="@string/layout_dialog_keypad_text_cancel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
@@ -78,7 +78,7 @@
                 android:id="@+id/tv_keypad_text_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="#: Case • *: Symbols"
+                android:text="@string/layout_dialog_keypad_text_case_symbols"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp" />
 

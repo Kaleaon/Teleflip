@@ -32,15 +32,18 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.viewAsTopics)
         assertEquals(false, legacy?.isTranslatable)
         assertEquals(false, legacy?.hasWelcomeMessages)
+        assertEquals(0, legacy?.welcomeMessageCount)
         assertEquals(false, legacy?.defaultDisableNotification)
         assertEquals(0, legacy?.blockListState)
         assertEquals(0, legacy?.videoChatState)
         assertEquals(false, legacy?.videoChatHasDefaultParticipant)
         assertTrue(legacy?.botHasMediaPreviews == false && legacy?.botCanVerifyAccounts == false && legacy?.botGroupAdminRights == false)
+        assertEquals(false, legacy?.botCanSetVerificationDescription)
         assertTrue(legacy?.botCanManageEmojiStatus == false && legacy?.botHasMenuButton == false && legacy?.botHasAffiliateProgram == false)
         assertTrue(legacy?.botChannelAdminRights == false && legacy?.botCanEdit == false)
         assertEquals(0, legacy?.pendingJoinRequestCount)
         assertEquals(false, legacy?.hasEmojiStatus)
+        assertEquals(0, legacy?.emojiStatusExpirationDate)
         assertEquals(false, legacy?.hasReplyKeyboard)
         assertEquals(false, legacy?.hasGiftColors)
         assertTrue(legacy?.hasEmojiBackground == false && legacy?.hasProfileAccentColor == false)
@@ -49,6 +52,9 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.hasTextComposition)
         assertEquals(0, legacy?.availableReactionsState)
         assertEquals(false, legacy?.hasMessageSenderChoice)
+        assertEquals(0L, legacy?.messageSenderUserId)
+        assertEquals(0L, legacy?.messageSenderChatId)
+        assertEquals("", legacy?.messageSenderName)
         assertEquals(false, legacy?.isReadOnlyGroup)
         assertEquals(false, legacy?.isTextOnlyGroup)
         assertEquals(false, legacy?.isReactionsOffGroup)
@@ -60,6 +66,8 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.isInfoLockedGroup)
         assertEquals(false, legacy?.isTopicsLockedGroup)
         assertEquals(listOf(false, false, false), listOf(legacy?.isTagEditableGroup, legacy?.botHasTopicSidebar, legacy?.hasBusinessGreetingMessage))
+        assertEquals(false, legacy?.hasBusinessAwayMessage)
+        assertEquals(0, legacy?.acceptedGiftTypeMask)
         assertEquals(
             listOf(0, 0, 0, false, false),
             listOf(legacy?.secretChatState, legacy?.secretChatOrigin, legacy?.secretChatLayer, legacy?.botAllowsTopicCreation, legacy?.botIsGuard),
@@ -68,7 +76,10 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(listOf(false, false, false), listOf(legacy?.usesUnofficialApp, legacy?.botSupportsGuestQueries, legacy?.botCanJoinAttachmentMenu))
         assertEquals(0, legacy?.groupInCommonCount)
         assertEquals(false, legacy?.hasPinnedStories)
-        assertEquals(listOf(0, false, 0, 0), listOf(legacy?.giftCount, legacy?.ratingAtMaximumLevel, legacy?.pendingRatingLevel, legacy?.pendingRatingDate))
+        assertEquals(
+            listOf(0, false, 0, 0, 0),
+            listOf(legacy?.giftCount, legacy?.ratingAtMaximumLevel, legacy?.pendingRatingLevel, legacy?.pendingRatingDate, legacy?.ratingProgressPercent),
+        )
         assertTrue(legacy?.botInlinePlaceholder == "" && legacy?.myBoostCount == 0 && legacy?.botPrivacyPolicyUrl == "")
         assertEquals(listOf("", 0, ""), listOf(legacy?.botShortDescription, legacy?.botCommandCount, legacy?.botDescription))
         assertEquals(listOf(false, false), listOf(legacy?.botHasDescriptionPhoto, legacy?.hasUserNote))
@@ -95,9 +106,38 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(false, legacy?.canHaveSponsoredMessages)
         assertEquals(false, legacy?.hasPaidMediaAllowed)
         assertEquals(false, legacy?.hasGuardBot)
+        assertEquals(false, legacy?.hasPrimaryInviteLink)
+        assertEquals(false, legacy?.hasPaidInviteLink)
+        assertEquals(0, legacy?.inviteLinkExpirationDate)
+        assertEquals(0, legacy?.inviteLinkExpiredMemberCount)
         assertEquals(false, legacy?.isInCommunity)
+        assertTrue(legacy?.isHiddenInCommunity == false && legacy?.communityHistoryHidden == false)
+        assertTrue(legacy?.communityAddChatRequestCount == 0)
+        assertEquals(Triple(false, false, false), Triple(legacy?.revenueWithdrawalEnabled, legacy?.hasAvailableRevenue, legacy?.hasRevenueBalance))
+        assertEquals(false, legacy?.hasRevenueTotal)
         assertEquals(false, legacy?.wasUpgradedFromBasicGroup)
         assertEquals(false, legacy?.canHideMembers)
+        assertEquals(false, legacy?.basicGroupCreatedByYou)
+        assertEquals("", legacy?.botVerificationDescription)
+        assertEquals("", legacy?.businessStartPageTitle)
+        assertEquals("", legacy?.businessStartPageMessage)
+        assertEquals("", legacy?.businessOpeningHoursTimeZoneId)
+        assertEquals(
+            listOf(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            listOf(
+                legacy?.businessAwayOfflineOnly,
+                legacy?.businessAwayScheduleCode,
+                legacy?.businessLocationDetailCode,
+                legacy?.businessOpeningHoursIntervalCount,
+                legacy?.businessAwayRecipientsCode,
+                legacy?.businessGreetingRecipientsCode,
+                legacy?.businessOpeningHoursDaysCovered,
+                legacy?.businessGreetingNamedChats,
+                legacy?.businessAwayNamedChats,
+                legacy?.businessAwayCustomWindowDays,
+                legacy?.businessOpeningHoursWeeklyQuarterHours,
+            ),
+        )
         assertEquals(false, legacy?.canSetLocation)
         assertEquals(false, legacy?.canSetStickerSet)
         assertEquals(false, legacy?.canToggleAggressiveAntiSpam)
@@ -133,8 +173,11 @@ class ChatCacheLegacyDefaultsTest {
         assertEquals(listOf(false, false, false), listOf(legacy?.hasForumSidebar, legacy?.isSlowModeEnabled, legacy?.botReadsAllGroupMessages))
         assertEquals(listOf(0, 0, false, false), listOf(legacy?.boostLevel, legacy?.userRatingLevel, legacy?.botCanJoinGroups, legacy?.botCanManageBots))
         assertEquals(listOf(0, 0, false), listOf(legacy?.memberCount, legacy?.supergroupCreatedDate, legacy?.botConnectsToBusiness))
-        assertEquals(listOf(0, false, false), listOf(legacy?.myRoleState, legacy?.hasBusinessStartPage, legacy?.hasBusinessOpeningHours))
-        assertEquals(0, legacy?.basicGroupState)
+        assertEquals(
+            listOf(0, 0, false, false, false, 0),
+            listOf(legacy?.myRoleState, legacy?.myMemberUntilDate, legacy?.hasBusinessStartPage, legacy?.hasBusinessOpeningHours) +
+                listOf(legacy?.hasBusinessStartPageSticker, legacy?.basicGroupState),
+        )
         assertEquals("", legacy?.publicUsername)
         assertEquals(listOf(false, false, false), listOf(legacy?.hasCollectibleUsername, legacy?.hasDisabledUsername, legacy?.hasBusinessLocation))
         assertEquals(false, legacy?.hasSecondaryUsername)

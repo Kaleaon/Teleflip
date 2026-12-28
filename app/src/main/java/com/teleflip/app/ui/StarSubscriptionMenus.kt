@@ -3,16 +3,20 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.StarSubscriptionPolicy
+import com.teleflip.app.model.UiText
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.editStarSubscription
 import com.teleflip.app.telegram.reuseStarSubscription
 import com.teleflip.app.telegram.starSubscriptions
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Keypad-first dialogs for paid channel invite links and Settings Star
@@ -27,6 +31,7 @@ class StarSubscriptionMenus(
     private val notify: (String, Boolean) -> Unit,
     private val openChat: (ChatModel) -> Unit,
     private val starsTopUpRecovery: StarsTopUpRecoveryCoordinator? = null,
+    private val maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     fun handleInvite(
         link: String,
@@ -58,8 +63,8 @@ class StarSubscriptionMenus(
             title = "Rejoin ${info.title}?\n$body",
             options =
                 listOf(
-                    MenuOption(1, "Cancel") {},
-                    MenuOption(2, "Rejoin for free") {
+                    MenuOption(1, UiText.resource(R.string.menu_star_subscription_menus_cancel)) {},
+                    MenuOption(2, UiText.resource(R.string.menu_star_subscription_menus_rejoin_for_free)) {
                         api().joinInvite(link) { joined ->
                             display(joined) { openChat(manager.featureChat(it)) }
                         }
@@ -89,8 +94,8 @@ class StarSubscriptionMenus(
                     title = "Subscribe to ${info.title}?\n$body",
                     options =
                         listOf(
-                            MenuOption(1, "Cancel") {},
-                            MenuOption(2, "Pay $priceText") {
+                            MenuOption(1, UiText.resource(R.string.menu_star_subscription_menus_cancel)) {},
+                            MenuOption(2, UiText.resource(R.string.menu_star_subscription_menus_pay, priceText)) {
                                 submitSubscriptionPurchase(link, info, quote, priceText, isRecoveryRetry = false)
                             },
                         ),
@@ -223,15 +228,15 @@ class StarSubscriptionMenus(
         subscriptions: List<TdApi.StarSubscription>,
         done: (Map<String, String>) -> Unit,
     ) {
-        val cachedChats = manager.chats.value.associate { it.id to it.title }
+        val cachedTitle = ChatHydration.cachedChatTitleLookup(manager)
         val titles = ConcurrentHashMap<String, String>()
         val missingChatIds = LinkedHashSet<Long>()
         for (sub in subscriptions) {
             val botTitle = (sub.type as? TdApi.StarSubscriptionTypeBot)?.title.orEmpty().trim()
-            val cached = cachedChats[sub.chatId].orEmpty().trim()
+            val cached = cachedTitle(sub.chatId)
             when {
                 botTitle.isNotEmpty() -> titles[sub.id] = botTitle
-                cached.isNotEmpty() -> titles[sub.id] = cached
+                cached != null -> titles[sub.id] = cached
                 sub.chatId != 0L -> missingChatIds.add(sub.chatId)
                 else -> titles[sub.id] = fallbackTitle(sub)
             }
@@ -240,20 +245,21 @@ class StarSubscriptionMenus(
             done(titles)
             return
         }
-        val chatTitles = ConcurrentHashMap<Long, String>()
-        val remaining = AtomicInteger(missingChatIds.size)
-        for (chatId in missingChatIds) {
-            api().chat(chatId) { result ->
-                result.getOrNull()?.title?.takeIf { it.isNotBlank() }?.let { chatTitles[chatId] = it }
-                if (remaining.decrementAndGet() == 0) {
-                    for (sub in subscriptions) {
-                        if (!titles.containsKey(sub.id)) {
-                            titles[sub.id] = chatTitles[sub.chatId] ?: fallbackTitle(sub)
-                        }
-                    }
-                    runOnActiveUi { done(titles) }
+        activity.lifecycleScope.launch {
+            val chatTitles =
+                ChatHydration.hydrateChatTitles(
+                    chatIds = missingChatIds,
+                    cachedTitle = cachedTitle,
+                    maxConcurrency = maxConcurrentChatFetches,
+                ) { chatId ->
+                    ChatHydration.fetchChat(api(), chatId)
+                }
+            for (sub in subscriptions) {
+                if (!titles.containsKey(sub.id)) {
+                    titles[sub.id] = chatTitles[sub.chatId] ?: fallbackTitle(sub)
                 }
             }
+            runOnActiveUi { done(titles) }
         }
     }
 
@@ -273,7 +279,7 @@ class StarSubscriptionMenus(
         if (nextOffset.isNotBlank()) {
             val nextPageIndex = subscriptions.size / MENU_PAGE_SIZE
             options.add(
-                MenuOption(options.size + 1, "Load more subscriptions…") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_load_more_subscriptions)) {
                     loadSubscriptionsPage(subscriptions, nextOffset, nextPageIndex)
                 },
             )
@@ -294,7 +300,7 @@ class StarSubscriptionMenus(
         val options = mutableListOf<MenuOption>()
         if (StarSubscriptionPolicy.canRejoinChannel(sub)) {
             options.add(
-                MenuOption(options.size + 1, "Rejoin channel (free)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_rejoin_channel_free)) {
                     confirm(
                         "Rejoin $title?",
                         "Your active subscription covers access. Rejoin without charging Stars?",
@@ -310,7 +316,7 @@ class StarSubscriptionMenus(
             )
         } else if (sub.chatId != 0L) {
             options.add(
-                MenuOption(options.size + 1, "Open channel") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_open_channel)) {
                     openChatById(sub.chatId)
                 },
             )
@@ -318,7 +324,7 @@ class StarSubscriptionMenus(
         val dateText = StarSubscriptionPolicy.formatDate(sub.expirationDate)
         if (StarSubscriptionPolicy.canCancelRenewal(sub)) {
             options.add(
-                MenuOption(options.size + 1, "Cancel renewal") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_cancel_renewal)) {
                     confirm(
                         "Cancel renewal?",
                         "Stop automatic renewal for $title? Access continues until $dateText.",
@@ -335,7 +341,7 @@ class StarSubscriptionMenus(
         }
         if (StarSubscriptionPolicy.canResumeRenewal(sub)) {
             options.add(
-                MenuOption(options.size + 1, "Resume renewal") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_resume_renewal)) {
                     confirm(
                         "Resume renewal?",
                         "Resume automatic renewal for $title on $dateText?",
@@ -350,7 +356,7 @@ class StarSubscriptionMenus(
                 },
             )
         }
-        options.add(MenuOption(options.size + 1, "Back to subscriptions") { openSubscriptions() })
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_star_subscription_menus_back_to_subscriptions)) { openSubscriptions() })
         showMenu(StarSubscriptionPolicy.subscriptionDetailHeader(title, sub), options)
     }
 

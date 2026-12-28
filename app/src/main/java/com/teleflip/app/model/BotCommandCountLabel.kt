@@ -1,30 +1,21 @@
 package com.teleflip.app.model
 
-/**
- * Display label for a bot's command
- * count (slice 442).
- * TdApi.UserFullInfo.botInfo.commands
- * was only read when the bot-commands
- * menu was opened, so the chat list
- * gave no hint that a bot had commands
- * to discover. On a keypad phone that
- * menu is not visible until summoned,
- * so the count is carried as text.
- * Positive-only -- unknown, not a bot,
- * or no commands renders nothing.
- * Display only; rendering it never
- * marks anything read, opens the menu,
- * or sends a command.
- */
-object BotCommandCountLabel {
-    /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botCommandCount: Int): String? = contentDescription(botCommandCount)?.let { " · $it" }
+import com.teleflip.app.R
+import org.drinkless.tdlib.TdApi
 
-    /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botCommandCount: Int): String? =
-        when {
-            botCommandCount <= 0 -> null
-            botCommandCount == 1 -> "1 bot command"
-            else -> "$botCommandCount bot commands"
+object BotCommandCountLabel {
+    fun groupCount(botCommands: Array<TdApi.BotCommands>?): Int = botCommands.orEmpty().sumOf { it.commands.orEmpty().size }
+
+    fun metaSuffix(botCommandCount: Int): UiText? = contentDescription(botCommandCount)?.let { UiText.resource(R.string.label_meta_suffix, it) }
+
+    fun contentDescription(botCommandCount: Int): UiText? =
+        if (botCommandCount <= 0) {
+            null
+        } else {
+            UiText.plural(
+                R.plurals.label_bot_commands,
+                botCommandCount,
+                botCommandCount,
+            )
         }
 }

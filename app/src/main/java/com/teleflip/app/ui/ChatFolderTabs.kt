@@ -6,6 +6,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.FolderUnreadCount
@@ -102,7 +103,7 @@ class ChatFolderTabs(
                     background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    isSelected = isFolderCurrentlySelected(folder)
+                    AccessibilitySemantics.applyTabSelection(this, isFolderCurrentlySelected(folder))
 
                     setOnClickListener {
                         if (isFolderCurrentlySelected(folder)) {
@@ -129,6 +130,7 @@ class ChatFolderTabs(
         }
 
         relinkTabFocusChain(layoutTabs)
+        applyTabSemantics(layoutTabs)
     }
 
     /**
@@ -216,6 +218,33 @@ class ChatFolderTabs(
                 unreadCount > MAX_DISPLAY_UNREAD -> "$title folder, $MAX_DISPLAY_UNREAD+ unread chats"
                 else -> "$title folder, $unreadCount unread chats"
             }
+
+        fun applyTabSemantics(layoutTabs: LinearLayout?) {
+            layoutTabs ?: return
+            val visibleTabs = mutableListOf<View>()
+            for (i in 0 until layoutTabs.childCount) {
+                val child = layoutTabs.getChildAt(i)
+                if (child.visibility == View.VISIBLE) {
+                    visibleTabs.add(child)
+                }
+            }
+            AccessibilitySemantics.applyTabContainer(layoutTabs, visibleTabs.size)
+            for (index in visibleTabs.indices) {
+                val tab = visibleTabs[index]
+                val fallbackLabel =
+                    when {
+                        tab.id == R.id.tab_archived && tab.contentDescription.isNullOrBlank() -> "Archive"
+                        tab.id == R.id.tab_folders && tab.contentDescription.isNullOrBlank() -> "Folders"
+                        else -> null
+                    }
+                AccessibilitySemantics.applyTabRole(
+                    view = tab,
+                    selected = tab.isSelected,
+                    index = index,
+                    label = fallbackLabel,
+                )
+            }
+        }
     }
 
     private fun relinkTabFocusChain(layoutTabs: LinearLayout) {

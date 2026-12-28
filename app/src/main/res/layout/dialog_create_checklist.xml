@@ -30,7 +30,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="☑️ Create Checklist (Step 1/2)"
+                    android:text="@string/layout_dialog_create_checklist_create_checklist_step_1_2"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -67,8 +67,8 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/btn_checklist_cancel"
                     android:nextFocusDown="@+id/liv_checklist_task1"
-                    app:inputLabel="Checklist Title:"
-                    app:inputHint="e.g. Weekend Groceries"
+                    app:inputLabel="@string/layout_dialog_create_checklist_checklist_title"
+                    app:inputHint="@string/layout_dialog_create_checklist_e_g_weekend_groceries"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -78,8 +78,8 @@
                     android:layout_marginBottom="6dp"
                     android:nextFocusUp="@+id/liv_checklist_title"
                     android:nextFocusDown="@+id/liv_checklist_task2"
-                    app:inputLabel="Tasks (at least 1):"
-                    app:inputHint="Task 1"
+                    app:inputLabel="@string/layout_dialog_create_checklist_tasks_at_least_1"
+                    app:inputHint="@string/layout_dialog_create_checklist_task_1"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -89,7 +89,7 @@
                     android:layout_marginBottom="6dp"
                     android:nextFocusUp="@+id/liv_checklist_task1"
                     android:nextFocusDown="@+id/liv_checklist_task3"
-                    app:inputHint="Task 2 (optional)"
+                    app:inputHint="@string/layout_dialog_create_checklist_task_2_optional"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -99,7 +99,7 @@
                     android:layout_marginBottom="6dp"
                     android:nextFocusUp="@+id/liv_checklist_task2"
                     android:nextFocusDown="@+id/liv_checklist_task4"
-                    app:inputHint="Task 3 (optional)"
+                    app:inputHint="@string/layout_dialog_create_checklist_task_3_optional"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -109,7 +109,7 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/liv_checklist_task3"
                     android:nextFocusDown="@+id/btn_checklist_next"
-                    app:inputHint="Task 4 (optional)"
+                    app:inputHint="@string/layout_dialog_create_checklist_task_4_optional"
                     app:inputSingleLine="true" />
 
                 <Button
@@ -117,7 +117,7 @@
                     style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Next ➔ (Step 2)"
+                    android:text="@string/layout_dialog_create_checklist_next_step_2"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -133,7 +133,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Cancel"
+                    android:text="@string/layout_dialog_create_checklist_cancel"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"
@@ -155,7 +155,7 @@
                     android:id="@+id/tv_checklist_step2_summary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="List: "
+                    android:text="@string/layout_dialog_create_checklist_list"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="12sp"
                     android:textStyle="italic"
@@ -166,7 +166,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="☑ Others Can Mark Done: ON"
+                    android:text="@string/layout_dialog_create_checklist_others_can_mark_done_on"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"
@@ -181,7 +181,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="☑ Others Can Add Tasks: ON"
+                    android:text="@string/layout_dialog_create_checklist_others_can_add_tasks_on"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"
@@ -196,7 +196,7 @@
                     style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="☑️ Send Checklist"
+                    android:text="@string/layout_dialog_create_checklist_send_checklist"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -212,7 +212,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="◀ Back to Tasks"
+                    android:text="@string/layout_dialog_create_checklist_back_to_tasks"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"

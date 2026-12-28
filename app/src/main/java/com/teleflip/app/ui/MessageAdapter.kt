@@ -32,13 +32,12 @@ import com.teleflip.app.media.TgsDecoder
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
+import com.teleflip.app.model.BooleanMetadataLabel
 import com.teleflip.app.model.BusinessBotLabel
 import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
-import com.teleflip.app.model.EphemeralLabel
 import com.teleflip.app.model.FactCheckLabel
-import com.teleflip.app.model.GuestBotLabel
 import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
@@ -49,9 +48,22 @@ import com.teleflip.app.model.MessageEffectLabel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.MessageSummaryLabel
-import com.teleflip.app.model.OfflineMessageLabel
 import com.teleflip.app.model.PaidMessageLabel
 import com.teleflip.app.model.PaidSuggestedPostLabel
+import com.teleflip.app.model.PollBeingChosenLabel
+import com.teleflip.app.model.PollCloseDateLabel
+import com.teleflip.app.model.PollCountryCodesLabel
+import com.teleflip.app.model.PollDescriptionLabel
+import com.teleflip.app.model.PollMediaLabel
+import com.teleflip.app.model.PollMembersOnlyLabel
+import com.teleflip.app.model.PollOptionAddedLabel
+import com.teleflip.app.model.PollOptionMediaLabel
+import com.teleflip.app.model.PollOptionOrderPolicy
+import com.teleflip.app.model.PollRecentVotersLabel
+import com.teleflip.app.model.PollResultsHiddenLabel
+import com.teleflip.app.model.PollRevotingLabel
+import com.teleflip.app.model.PollVoteRestrictionLabel
+import com.teleflip.app.model.PollVotersVisibleLabel
 import com.teleflip.app.model.ProtectedContentLabel
 import com.teleflip.app.model.RestrictionLabel
 import com.teleflip.app.model.SelfDestructLabel
@@ -60,9 +72,8 @@ import com.teleflip.app.model.SenderTagLabel
 import com.teleflip.app.model.SuggestedPostLabel
 import com.teleflip.app.model.TimestampedMediaLabel
 import com.teleflip.app.model.TranslationLanguagePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UnreadDividerPolicy
-import com.teleflip.app.model.UnreadMentionLabel
-import com.teleflip.app.model.UnreadPollVotesLabel
 import com.teleflip.app.model.UnreadReactionsLabel
 import com.teleflip.app.model.VenuePolicy
 import com.teleflip.app.model.ViaBotLabel
@@ -129,6 +140,9 @@ class MessageAdapter(
     /** Latest download progress by file id; written on Main by MainActivity. */
     var progressByFileId: Map<Int, DownloadProgress> = emptyMap()
 
+    /** Index from positive [MessageModel.mediaFileId] to adapter positions, rebuilt on list commit. */
+    private var positionsByMediaFileId: Map<Int, List<Int>> = emptyMap()
+
     /** Optional inline translation resolver returning `(translatedText, languageCode)` when active. */
     var translationResolver: ((MessageModel) -> Pair<String, String>?)? = null
 
@@ -182,6 +196,7 @@ class MessageAdapter(
         differ.submitList(
             newItems,
             Runnable {
+                rebuildMediaFileIdIndex(currentList)
                 if (rv != null && focusedMessageId != null) {
                     val list = currentList
                     var targetPos = list.indexOfFirst { it.id == focusedMessageId }
@@ -332,6 +347,23 @@ class MessageAdapter(
         return currentList.indexOfFirst { it.id == messageId }
     }
 
+    fun getPositionsForMediaFileId(fileId: Int): List<Int> = positionsByMediaFileId[fileId].orEmpty()
+
+    private fun rebuildMediaFileIdIndex(list: List<MessageModel>) {
+        if (list.isEmpty()) {
+            positionsByMediaFileId = emptyMap()
+            return
+        }
+        val index = HashMap<Int, MutableList<Int>>()
+        list.forEachIndexed { pos, message ->
+            val fileId = message.mediaFileId
+            if (fileId > 0) {
+                index.getOrPut(fileId) { ArrayList(1) }.add(pos)
+            }
+        }
+        positionsByMediaFileId = index
+    }
+
     override fun onCreateViewHolder(
         parent: ViewGroup,
         viewType: Int,
@@ -440,7 +472,7 @@ class MessageAdapter(
             bindInlineControlFocus(btnTranscribe, message, visible = true)
             if (message.transcript.isNotBlank()) {
                 tvTranscript?.visibility = View.VISIBLE
-                tvTranscript?.text = "💬 ${message.transcript}"
+                tvTranscript?.let { it.text = it.context.getString(R.string.ui_messageadapter_text, message.transcript) }
             } else {
                 tvTranscript?.visibility = View.GONE
             }
@@ -531,7 +563,8 @@ class MessageAdapter(
                     } else if (message.mediaType == MediaType.AUDIO) {
                         "🎵 [Audio] $icon"
                     } else {
-                        "🎤 [Voice Message] $icon"
+                        val listened = TimestampedMediaLabel.voiceListenedSuffix(message.voiceNoteListened).resolve(itemView.context)
+                        "🎤 [Voice Message] $icon$listened"
                     }
             }
         }
@@ -615,14 +648,12 @@ class MessageAdapter(
                 bubbleLayout.background = ContextCompat.getDrawable(context, R.drawable.bg_inbound_bubble)
                 tvSender.visibility =
                     if (message.senderName.isNotBlank() && message.senderName != "You") {
-                        tvSender.text =
-                            message.senderName +
-                            (
-                                SenderTagLabel.senderSuffix(
-                                    message.senderTag,
-                                    message.senderName,
-                                ) ?: ""
-                            )
+                        val tagSuffix =
+                            SenderTagLabel.senderSuffix(
+                                message.senderTag,
+                                message.senderName,
+                            )?.resolve(context).orEmpty()
+                        tvSender.text = context.getString(R.string.ui_two_part_concat, message.senderName, tagSuffix)
                         View.VISIBLE
                     } else {
                         View.GONE
@@ -632,7 +663,7 @@ class MessageAdapter(
 
             if (message.forwardedFrom.isNotBlank()) {
                 tvForwarded?.visibility = View.VISIBLE
-                tvForwarded?.text = "↪ Forwarded from ${message.forwardedFrom}"
+                tvForwarded?.let { it.text = it.context.getString(R.string.ui_messageadapter_forwarded_from, message.forwardedFrom) }
             } else {
                 tvForwarded?.visibility = View.GONE
             }
@@ -685,7 +716,8 @@ class MessageAdapter(
                         } else if (message.mediaType == MediaType.AUDIO) {
                             "🎵 [Audio] $icon"
                         } else {
-                            "🎤 [Voice Message] $icon"
+                            val listened = TimestampedMediaLabel.voiceListenedSuffix(message.voiceNoteListened).resolve(context)
+                            "🎤 [Voice Message] $icon$listened"
                         }
 
                     val stateDesc =
@@ -707,8 +739,8 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.visibility = View.VISIBLE
                     val isVenue =
-                        message.venueTitle.isNotBlank() ||
-                            message.venueAddress.isNotBlank()
+                        message.venueTitle.isNotBlank() || message.venueAddress.isNotBlank() ||
+                            message.venueType.isNotBlank()
                     val viewed = message.liveLocationViewed && !isVenue
                     val locationLabel =
                         if (isVenue) {
@@ -717,23 +749,23 @@ class MessageAdapter(
                                 message.venueAddress,
                                 message.latitude,
                                 message.longitude,
-                            )
+                                message.locationAccuracyMeters,
+                                message.venueType,
+                            ).resolve(context)
                         } else {
                             LiveLocationLabel.format(
                                 message.latitude,
                                 message.longitude,
                                 message.livePeriodSeconds,
                                 message.liveExpiresInSeconds,
-                            )
+                                message.locationAccuracyMeters,
+                                message.liveHeadingDegrees,
+                                message.liveProximityRadiusMeters,
+                            ).resolve(context)
                         }
-                    tvMedia.text =
-                        locationLabel +
-                        LiveLocationViewedLabel.metaSuffix(viewed).orEmpty()
-                    tvMedia.contentDescription =
-                        LiveLocationViewedLabel.contentDescription(
-                            viewed,
-                            locationLabel,
-                        )
+                    val viewedSuffix = LiveLocationViewedLabel.metaSuffix(viewed)?.resolve(context).orEmpty()
+                    tvMedia.text = context.getString(R.string.ui_two_part_concat, locationLabel, viewedSuffix)
+                    tvMedia.contentDescription = LiveLocationViewedLabel.contentDescription(viewed, locationLabel)?.resolve(context)
                 }
                 MediaType.PHOTO -> {
                     ViewCompat.setStateDescription(tvMedia, null)
@@ -750,11 +782,7 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    val docKind =
-                        DocumentMediaPolicy.classify(
-                            message.mediaMimeType,
-                            message.mediaFilePath ?: message.text,
-                        )
+                    val docKind = DocumentMediaPolicy.classify(message.mediaMimeType, message.mediaFilePath ?: message.text)
                     tvMedia.text =
                         if (message.mediaCaption.isNotBlank()) {
                             mediaTextWithCaption(
@@ -775,7 +803,14 @@ class MessageAdapter(
                     ViewCompat.setStateDescription(tvMedia, null)
                     tvMedia.contentDescription = null
                     tvMedia.visibility = View.VISIBLE
-                    val dur = if (message.durationSeconds > 0) " (${message.durationSeconds}s)" else ""
+                    val dur =
+                        TimestampedMediaLabel.videoRowSuffix(
+                            message.durationSeconds,
+                            message.videoStartTimestampSeconds,
+                            message.videoNoteViewed,
+                            message.videoSupportsStreaming,
+                            message.videoHasStickers,
+                        ).resolve(context)
                     tvMedia.text =
                         when {
                             isViewOnceHidden -> "🔒 [1x View-once video$dur • OK to View]"
@@ -815,7 +850,22 @@ class MessageAdapter(
                             message.pollIsAnonymous -> "Anonymous Poll"
                             else -> "Public Poll"
                         }
-                    tvMedia.text = "$icon [$modeTag • $actionLabel]"
+                    val membersOnlySuffix = PollMembersOnlyLabel.badgeSuffix(message.pollMembersOnly)?.resolve(context).orEmpty()
+                    val restrictionSuffix = PollVoteRestrictionLabel.badgeSuffix(message.pollVoteRestriction)?.resolve(context).orEmpty()
+                    val countrySuffix = PollCountryCodesLabel.badgeSuffix(message.pollCountryCodes)?.resolve(context).orEmpty()
+                    val revotingSuffix = PollRevotingLabel.badgeSuffix(message.pollAllowsRevoting, message.pollIsClosed)?.resolve(context).orEmpty()
+                    val votersSuffix = PollVotersVisibleLabel.badgeSuffix(message.pollCanGetVoters)?.resolve(context).orEmpty()
+                    val resultsSuffix =
+                        PollResultsHiddenLabel.badgeSuffix(message.pollResultsHidden)?.resolve(context).orEmpty()
+                    val closeSuffix =
+                        PollCloseDateLabel.badgeSuffix(
+                            message.pollCloseDate,
+                            message.pollIsClosed,
+                        )?.resolve(context).orEmpty()
+                    val badgeBody =
+                        "$modeTag$membersOnlySuffix$countrySuffix$restrictionSuffix" +
+                            "$revotingSuffix$votersSuffix$resultsSuffix$closeSuffix"
+                    tvMedia.text = context.getString(R.string.ui_poll_badge, icon, badgeBody, actionLabel)
                 }
                 MediaType.CHECKLIST -> {
                     ViewCompat.setStateDescription(tvMedia, null)
@@ -827,7 +877,7 @@ class MessageAdapter(
                     tvMedia.visibility = View.VISIBLE
                     val countTag = if (message.paidMediaCount > 1) " • ${message.paidMediaCount} items" else ""
                     if (message.isPaidMediaLocked) {
-                        tvMedia.text = "🔒 [Paid Media • ⭐ ${message.starCount} Stars$countTag • Press OK to Unlock]"
+                        tvMedia.text = tvMedia.context.getString(R.string.ui_messageadapter_paid_media_stars_press_ok_to_unlock, message.starCount, countTag)
                     } else {
                         tvMedia.text =
                             if (message.mediaCaption.isNotBlank()) {
@@ -848,6 +898,7 @@ class MessageAdapter(
                             totalAmount = message.invoiceTotalAmount,
                             isTest = message.invoiceIsTest,
                             isPaid = message.invoiceReceiptMessageId != 0L,
+                            needShippingAddress = message.invoiceNeedShippingAddress,
                         )
                 }
                 MediaType.PAYMENT_RECEIPT -> {
@@ -921,13 +972,13 @@ class MessageAdapter(
 
                 if (message.mediaType == MediaType.PAID_MEDIA && message.isPaidMediaLocked) {
                     tvStarBadge?.visibility = View.VISIBLE
-                    tvStarBadge?.text = "⭐ ${message.starCount} Stars"
+                    tvStarBadge?.let { it.text = it.context.getString(R.string.ui_messageadapter_stars, message.starCount) }
                 } else if (message.mediaType == MediaType.INVOICE &&
                     message.invoiceReceiptMessageId == 0L &&
                     InvoicePaymentPolicy.isStarsCurrency(message.invoiceCurrency)
                 ) {
                     tvStarBadge?.visibility = View.VISIBLE
-                    tvStarBadge?.text = "⭐ ${message.invoiceTotalAmount} Stars"
+                    tvStarBadge?.let { it.text = it.context.getString(R.string.ui_messageadapter_stars, message.invoiceTotalAmount) }
                 } else {
                     tvStarBadge?.visibility = View.GONE
                 }
@@ -962,8 +1013,13 @@ class MessageAdapter(
                     buildString {
                         val headerPrefix = if (message.pollIsQuiz && !message.pollQuestion.startsWith("💡")) "💡 Quiz: " else ""
                         appendLine("$headerPrefix${message.pollQuestion.ifBlank { message.text }}")
+                        listOfNotNull(PollDescriptionLabel.line(message.pollDescription), PollMediaLabel.line(message.pollMediaKind))
+                            .forEach { appendLine(it.resolve(context)) }
                         message.pollOptions.forEachIndexed { idx, opt ->
-                            val isCorrect = message.pollIsQuiz && idx == message.pollCorrectOptionIndex
+                            val isCorrect =
+                                message.pollIsQuiz &&
+                                    PollOptionOrderPolicy.optionId(opt, idx) ==
+                                    message.pollCorrectOptionIndex
                             val mark =
                                 when {
                                     opt.isChosen && isCorrect -> "[✓ Correct]"
@@ -971,11 +1027,15 @@ class MessageAdapter(
                                     isCorrect && (opt.isChosen || message.pollOptions.any { it.isChosen } || message.pollIsClosed) -> "[Correct Answer]"
                                     else -> "[ ]"
                                 }
-                            appendLine("${idx + 1}. $mark ${opt.text} (${opt.votePercentage}% • ${opt.voterCount})")
+                            appendLine(
+                                "${idx + 1}. $mark ${opt.text} (${opt.votePercentage}% • ${opt.voterCount})" +
+                                    PollOptionAddedLabel.lineSuffix(opt.additionDate).resolve(context) +
+                                    PollRecentVotersLabel.lineSuffix(opt.recentVoterCount).resolve(context) +
+                                    PollBeingChosenLabel.lineSuffix(opt.isBeingChosen).resolve(context) +
+                                    PollOptionMediaLabel.lineSuffix(opt.mediaKind).resolve(context),
+                            )
                         }
-                        if (message.pollAllowsMultipleAnswers && !message.pollIsQuiz) {
-                            appendLine("Multiple answers allowed")
-                        }
+                        if (message.pollAllowsMultipleAnswers && !message.pollIsQuiz) appendLine("Multiple answers allowed")
                         if (message.pollIsQuiz && message.pollExplanation.isNotBlank()) {
                             appendLine("Explanation: ${message.pollExplanation}")
                         }
@@ -1004,7 +1064,7 @@ class MessageAdapter(
             FactCheckLabel.bodyBlock(
                 message.factCheckText,
                 message.factCheckCountryCode,
-            )?.let { block ->
+            )?.resolve(context)?.let { block ->
                 val existing = tvText.text?.toString().orEmpty()
                 tvText.text =
                     if (existing.isBlank()) {
@@ -1034,9 +1094,9 @@ class MessageAdapter(
             }
 
             boundMessage = message
-            tvTime.text = formatMessageMetaLine(message)
+            tvTime.text = formatMessageMetaLine(context, message)
             tvTime.contentDescription =
-                metaContentDescription(message)
+                metaContentDescription(context, message)
 
             if (message.isOutbound) {
                 tvStatus.visibility = View.VISIBLE
@@ -1396,7 +1456,7 @@ private fun appendFactCheckToView(
     tvText: TextView,
     message: MessageModel,
 ) {
-    val block = FactCheckLabel.bodyBlock(message.factCheckText, message.factCheckCountryCode) ?: return
+    val block = FactCheckLabel.bodyBlock(message.factCheckText, message.factCheckCountryCode)?.resolve(tvText.context) ?: return
     val existing = tvText.text?.toString().orEmpty()
     tvText.text =
         if (existing.isBlank()) {
@@ -1567,8 +1627,11 @@ internal class DateContextCache(
     }
 }
 
-internal fun messageMetaPrefix(message: MessageModel): String {
-    val effectPrefix = MessageEffectLabel.metaPrefix(message.effectId, message.effectEmoji)
+internal fun messageMetaPrefix(
+    context: Context,
+    message: MessageModel,
+): String {
+    val effectPrefix = MessageEffectLabel.metaPrefix(message.effectId, message.effectEmoji)?.resolve(context)
     val hasTimingOrEffect = message.isViewOnce || message.selfDestructSeconds > 0 || effectPrefix != null
     val hasBadge = message.isPinned || message.isEdited
     if (!hasTimingOrEffect && !hasBadge) return ""
@@ -1581,9 +1644,12 @@ internal fun messageMetaPrefix(message: MessageModel): String {
     }
 }
 
-internal fun formatMessageMetaLine(message: MessageModel): String {
-    val metaPrefix = messageMetaPrefix(message)
-    val suffixes = metaLineSuffixes(message)
+internal fun formatMessageMetaLine(
+    context: Context,
+    message: MessageModel,
+): String {
+    val metaPrefix = messageMetaPrefix(context, message)
+    val suffixes = metaLineSuffixes(context, message)
     return if (metaPrefix.isEmpty() && suffixes.isEmpty()) {
         message.time
     } else {
@@ -1591,14 +1657,20 @@ internal fun formatMessageMetaLine(message: MessageModel): String {
     }
 }
 
-internal fun StringBuilder.appendIfNotNull(value: String?) {
-    if (value != null) append(value)
+internal fun StringBuilder.appendIfNotNull(
+    context: Context,
+    value: UiText?,
+) {
+    if (value != null) append(value.resolve(context))
 }
 
-internal fun StringBuilder.appendCommaSeparated(value: String?) {
+internal fun StringBuilder.appendCommaSeparated(
+    context: Context,
+    value: UiText?,
+) {
     if (value != null) {
         if (isNotEmpty()) append(", ")
-        append(value)
+        append(value.resolve(context))
     }
 }
 
@@ -1608,48 +1680,58 @@ internal fun StringBuilder.appendCommaSeparated(value: String?) {
  * assembled at file level so MessageViewHolder stays
  * under detekt's LargeClass limit.
  */
-internal fun metaLineSuffixes(message: MessageModel): String {
+internal fun metaLineSuffixes(
+    context: Context,
+    message: MessageModel,
+): String {
     val sb = StringBuilder()
-    sb.appendIfNotNull(ViewCountLabel.metaSuffix(message.viewCount, message.forwardCount, message.replyCount))
-    sb.appendIfNotNull(AuthorSignatureLabel.metaSuffix(message.authorSignature, message.senderName))
-    sb.appendIfNotNull(PaidMessageLabel.metaSuffix(message.paidMessageStarCount))
-    sb.appendIfNotNull(SenderBoostLabel.metaSuffix(message.senderBoostCount))
-    sb.appendIfNotNull(ViaBotLabel.metaSuffix(message.viaBotUsername))
-    sb.appendIfNotNull(UnreadMentionLabel.metaSuffix(message.containsUnreadMention))
-    sb.appendIfNotNull(UnreadPollVotesLabel.metaSuffix(message.containsUnreadPollVotes))
-    sb.appendIfNotNull(RestrictionLabel.metaSuffix(message.hasSensitiveContent, message.restrictionReason))
-    sb.appendIfNotNull(ImportedMessageLabel.metaSuffix(message.importedSenderName, message.importedDateSeconds))
-    sb.appendIfNotNull(TimestampedMediaLabel.metaSuffix(message.hasTimestampedMedia))
-    sb.appendIfNotNull(UnreadReactionsLabel.metaSuffix(message.unreadReactionCount))
-    sb.appendIfNotNull(AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds))
-    sb.appendIfNotNull(BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId))
-    sb.appendIfNotNull(OfflineMessageLabel.metaSuffix(message.isFromOffline))
-    sb.appendIfNotNull(ProtectedContentLabel.metaSuffix(message.canBeSaved))
-    sb.appendIfNotNull(MediaAlbumLabel.metaSuffix(message.mediaAlbumId))
-    sb.appendIfNotNull(GuestBotLabel.metaSuffix(message.hasGuestBotCaller))
+    sb.appendIfNotNull(context, ViewCountLabel.metaSuffix(message.viewCount, message.forwardCount, message.replyCount))
+    sb.appendIfNotNull(context, AuthorSignatureLabel.metaSuffix(message.authorSignature, message.senderName))
+    sb.appendIfNotNull(context, PaidMessageLabel.metaSuffix(message.paidMessageStarCount))
+    sb.appendIfNotNull(context, SenderBoostLabel.metaSuffix(message.senderBoostCount))
+    sb.appendIfNotNull(context, ViaBotLabel.metaSuffix(message.viaBotUsername))
+    sb.appendIfNotNull(context, BooleanMetadataLabel.UNREAD_MENTION.metaSuffix(message.containsUnreadMention))
+    sb.appendIfNotNull(context, BooleanMetadataLabel.UNREAD_POLL_VOTES.metaSuffix(message.containsUnreadPollVotes))
+    sb.appendIfNotNull(context, RestrictionLabel.metaSuffix(message.hasSensitiveContent, message.restrictionReason))
+    sb.appendIfNotNull(context, ImportedMessageLabel.metaSuffix(message.importedSenderName, message.importedDateSeconds))
+    sb.appendIfNotNull(context, TimestampedMediaLabel.metaSuffix(message.hasTimestampedMedia))
+    sb.appendIfNotNull(context, UnreadReactionsLabel.metaSuffix(message.unreadReactionCount))
+    sb.appendIfNotNull(context, AutoDeleteLabel.metaSuffix(message.autoDeleteInSeconds))
+    sb.appendIfNotNull(context, BusinessBotLabel.metaSuffix(message.senderBusinessBotUserId))
+    sb.appendIfNotNull(context, BooleanMetadataLabel.OFFLINE_MESSAGE.metaSuffix(message.isFromOffline))
+    sb.appendIfNotNull(context, BooleanMetadataLabel.CHANNEL_POST.metaSuffix(message.isChannelPost))
+    sb.appendIfNotNull(context, ProtectedContentLabel.metaSuffix(message.canBeSaved))
+    sb.appendIfNotNull(context, MediaAlbumLabel.metaSuffix(message.mediaAlbumId))
+    sb.appendIfNotNull(context, BooleanMetadataLabel.GUEST_BOT.metaSuffix(message.hasGuestBotCaller))
     sb.appendIfNotNull(
+        context,
         PaidSuggestedPostLabel.metaSuffix(
             message.isPaidStarSuggestedPost,
             message.isPaidGramSuggestedPost,
         ),
     )
     sb.appendIfNotNull(
+        context,
         SuggestedPostLabel.metaSuffix(
             message.suggestedPostState,
             message.suggestedPostStarCount,
             message.suggestedPostGramCentCount,
         ),
     )
-    sb.appendIfNotNull(MessageSummaryLabel.metaSuffix(message.summaryLanguageCode))
-    sb.appendIfNotNull(SelfDestructLabel.metaSuffix(message.selfDestructInSeconds))
-    sb.appendIfNotNull(EphemeralLabel.metaSuffix(message.isEphemeral))
+    sb.appendIfNotNull(context, MessageSummaryLabel.metaSuffix(message.summaryLanguageCode))
+    sb.appendIfNotNull(context, SelfDestructLabel.metaSuffix(message.selfDestructInSeconds))
+    sb.appendIfNotNull(context, BooleanMetadataLabel.EPHEMERAL.metaSuffix(message.isEphemeral))
     return if (sb.isEmpty()) "" else sb.toString()
 }
 
 /** Spoken form of the meta line; see [metaLineSuffixes]. */
-internal fun metaContentDescription(message: MessageModel): String? {
+internal fun metaContentDescription(
+    context: Context,
+    message: MessageModel,
+): String? {
     val sb = StringBuilder()
     sb.appendCommaSeparated(
+        context,
         MessageEffectLabel.contentDescription(
             message.effectId,
             message.effectEmoji,
@@ -1657,6 +1739,7 @@ internal fun metaContentDescription(message: MessageModel): String? {
         ),
     )
     sb.appendCommaSeparated(
+        context,
         ViewCountLabel.contentDescription(
             message.viewCount,
             message.forwardCount,
@@ -1664,63 +1747,71 @@ internal fun metaContentDescription(message: MessageModel): String? {
         ),
     )
     sb.appendCommaSeparated(
+        context,
         AuthorSignatureLabel.contentDescription(
             message.authorSignature,
             message.senderName,
         ),
     )
     sb.appendCommaSeparated(
+        context,
         SenderTagLabel.contentDescription(
             message.senderTag,
             message.senderName,
         ),
     )
-    sb.appendCommaSeparated(PaidMessageLabel.contentDescription(message.paidMessageStarCount))
-    sb.appendCommaSeparated(SenderBoostLabel.contentDescription(message.senderBoostCount))
+    sb.appendCommaSeparated(context, PaidMessageLabel.contentDescription(message.paidMessageStarCount))
+    sb.appendCommaSeparated(context, SenderBoostLabel.contentDescription(message.senderBoostCount))
     sb.appendCommaSeparated(
+        context,
         FactCheckLabel.contentDescription(
             message.factCheckText,
             message.factCheckCountryCode,
         ),
     )
-    sb.appendCommaSeparated(ViaBotLabel.contentDescription(message.viaBotUsername))
-    sb.appendCommaSeparated(UnreadMentionLabel.contentDescription(message.containsUnreadMention))
-    sb.appendCommaSeparated(UnreadPollVotesLabel.contentDescription(message.containsUnreadPollVotes))
+    sb.appendCommaSeparated(context, ViaBotLabel.contentDescription(message.viaBotUsername))
+    sb.appendCommaSeparated(context, BooleanMetadataLabel.UNREAD_MENTION.contentDescription(message.containsUnreadMention))
+    sb.appendCommaSeparated(context, BooleanMetadataLabel.UNREAD_POLL_VOTES.contentDescription(message.containsUnreadPollVotes))
     sb.appendCommaSeparated(
+        context,
         RestrictionLabel.contentDescription(
             message.hasSensitiveContent,
             message.restrictionReason,
         ),
     )
     sb.appendCommaSeparated(
+        context,
         ImportedMessageLabel.contentDescription(
             message.importedSenderName,
             message.importedDateSeconds,
         ),
     )
-    sb.appendCommaSeparated(TimestampedMediaLabel.contentDescription(message.hasTimestampedMedia))
-    sb.appendCommaSeparated(UnreadReactionsLabel.contentDescription(message.unreadReactionCount))
-    sb.appendCommaSeparated(AutoDeleteLabel.contentDescription(message.autoDeleteInSeconds))
-    sb.appendCommaSeparated(BusinessBotLabel.contentDescription(message.senderBusinessBotUserId))
-    sb.appendCommaSeparated(OfflineMessageLabel.contentDescription(message.isFromOffline))
-    sb.appendCommaSeparated(ProtectedContentLabel.contentDescription(message.canBeSaved))
-    sb.appendCommaSeparated(MediaAlbumLabel.contentDescription(message.mediaAlbumId))
-    sb.appendCommaSeparated(GuestBotLabel.contentDescription(message.hasGuestBotCaller))
+    sb.appendCommaSeparated(context, TimestampedMediaLabel.contentDescription(message.hasTimestampedMedia))
+    sb.appendCommaSeparated(context, UnreadReactionsLabel.contentDescription(message.unreadReactionCount))
+    sb.appendCommaSeparated(context, AutoDeleteLabel.contentDescription(message.autoDeleteInSeconds))
+    sb.appendCommaSeparated(context, BusinessBotLabel.contentDescription(message.senderBusinessBotUserId))
+    sb.appendCommaSeparated(context, BooleanMetadataLabel.OFFLINE_MESSAGE.contentDescription(message.isFromOffline))
+    sb.appendCommaSeparated(context, BooleanMetadataLabel.CHANNEL_POST.contentDescription(message.isChannelPost))
+    sb.appendCommaSeparated(context, ProtectedContentLabel.contentDescription(message.canBeSaved))
+    sb.appendCommaSeparated(context, MediaAlbumLabel.contentDescription(message.mediaAlbumId))
+    sb.appendCommaSeparated(context, BooleanMetadataLabel.GUEST_BOT.contentDescription(message.hasGuestBotCaller))
     sb.appendCommaSeparated(
+        context,
         PaidSuggestedPostLabel.contentDescription(
             message.isPaidStarSuggestedPost,
             message.isPaidGramSuggestedPost,
         ),
     )
     sb.appendCommaSeparated(
+        context,
         SuggestedPostLabel.contentDescription(
             message.suggestedPostState,
             message.suggestedPostStarCount,
             message.suggestedPostGramCentCount,
         ),
     )
-    sb.appendCommaSeparated(MessageSummaryLabel.contentDescription(message.summaryLanguageCode))
-    sb.appendCommaSeparated(SelfDestructLabel.contentDescription(message.selfDestructInSeconds))
-    sb.appendCommaSeparated(EphemeralLabel.contentDescription(message.isEphemeral))
+    sb.appendCommaSeparated(context, MessageSummaryLabel.contentDescription(message.summaryLanguageCode))
+    sb.appendCommaSeparated(context, SelfDestructLabel.contentDescription(message.selfDestructInSeconds))
+    sb.appendCommaSeparated(context, BooleanMetadataLabel.EPHEMERAL.contentDescription(message.isEphemeral))
     return if (sb.isEmpty()) null else sb.toString()
 }

@@ -161,15 +161,16 @@ class DownloadDirectoryTest {
         try {
             val publicDir = File(tmp, "Download/TeleFlip_Downloads")
             val legacyDir = File(tmp, "private/TeleFlip_Downloads")
-            assertEquals(publicDir, DownloadDirectory.resolveDownloadDirectory(publicDir, legacyDir))
+            assertEquals(publicDir, DownloadDirectory.resolveDownloadDirectory(publicDir))
             assertTrue(publicDir.isDirectory)
+            assertFalse(legacyDir.exists())
         } finally {
             tmp.deleteRecursively()
         }
     }
 
     @Test
-    fun resolveFallsBackWhenPublicDirIsBlocked() {
+    fun resolveRefusesBlockedPublicDir() {
         val tmp = Files.createTempDirectory("dlpublic").toFile()
         try {
             // A file sits where the public folder should be: mkdirs fails.
@@ -177,16 +178,16 @@ class DownloadDirectoryTest {
             blocker.parentFile?.mkdirs()
             blocker.writeText("not a directory")
             val legacyDir = File(tmp, "private/TeleFlip_Downloads")
-            assertEquals(legacyDir, DownloadDirectory.resolveDownloadDirectory(blocker, legacyDir))
+            assertNull(DownloadDirectory.resolveDownloadDirectory(blocker))
+            assertFalse(legacyDir.exists())
         } finally {
             tmp.deleteRecursively()
         }
     }
 
     @Test
-    fun resolveFallsBackWhenPublicDirIsNull() {
-        val legacyDir = File("/tmp/does-not-matter/TeleFlip_Downloads")
-        assertEquals(legacyDir, DownloadDirectory.resolveDownloadDirectory(null, legacyDir))
+    fun resolveRefusesMissingPublicDir() {
+        assertNull(DownloadDirectory.resolveDownloadDirectory(null))
     }
 
     @Test

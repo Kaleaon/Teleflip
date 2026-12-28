@@ -164,6 +164,7 @@ class UnreadJumpSearchAndOpsTest {
                 avatarLetters = "EG",
                 unreadMentionCount = 3,
                 unreadReactionCount = 2,
+                unreadPollVoteCount = 4,
             )
         val opsFlow =
             ChatOpsFlow(
@@ -208,5 +209,22 @@ class UnreadJumpSearchAndOpsTest {
         assertEquals(500L, (reactionReq as TdApi.ReadAllChatReactions).chatId)
         allHandlerCaptor.allValues[1].onResult(TdApi.Ok())
         assertEquals(true, reactionOk)
+
+        var pollVoteOk: Boolean? = null
+        opsFlow.readAllChatPollVotes(500L) { pollVoteOk = it }
+        assertEquals(0, chat.unreadPollVoteCount)
+
+        val pollReqCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        val pollHandlerCaptor = ArgumentCaptor.forClass(Client.ResultHandler::class.java)
+        verify(mockClient, org.mockito.Mockito.times(3)).send(pollReqCaptor.capture(), pollHandlerCaptor.capture())
+        val pollReq = pollReqCaptor.allValues[2]
+        assertTrue(pollReq is TdApi.ReadAllChatPollVotes)
+        assertEquals(500L, (pollReq as TdApi.ReadAllChatPollVotes).chatId)
+        pollHandlerCaptor.allValues[2].onResult(TdApi.Ok())
+        assertEquals(true, pollVoteOk)
+
+        var zeroOk: Boolean? = null
+        opsFlow.readAllChatPollVotes(0L) { zeroOk = it }
+        assertEquals(false, zeroOk)
     }
 }

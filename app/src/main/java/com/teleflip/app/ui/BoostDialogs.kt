@@ -3,19 +3,23 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatBoostPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.GiveawayLaunchPolicy
+import com.teleflip.app.model.UiText
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.boostChat
 import com.teleflip.app.telegram.getChatBoostLinkInfo
 import com.teleflip.app.telegram.getChatBoostSlots
 import com.teleflip.app.telegram.getChatBoostStatus
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Interactive D-pad dialogs for channel/supergroup boosts, boost slot
@@ -36,6 +40,8 @@ class BoostDialogs(
     private val openChat: (ChatModel) -> Unit,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000L },
 ) {
+    internal var maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY
+
     /** Load boost status on demand and open the interactive boost dialog for [chat]. */
     fun openForChat(chat: ChatModel) {
         api().getChatBoostStatus(chat.id) { result ->
@@ -91,7 +97,7 @@ class BoostDialogs(
     /** Display a plain-text boost error dialog. */
     fun showError(message: String) {
         onUi {
-            menu("Chat Boosts\n$message", listOf(MenuOption(1, "Close") {}))
+            menu("Chat Boosts\n$message", listOf(MenuOption(1, UiText.resource(R.string.menu_boost_dialogs_close)) {}))
         }
     }
 
@@ -119,14 +125,14 @@ class BoostDialogs(
         val lines = buildStatusLines(status, prepaid)
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "🚀 Boost this chat") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_boost_this_chat)) {
                 openSlotPicker(chat)
             },
         )
         val boostUrl = status.boostUrl.orEmpty().trim()
         if (boostUrl.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "📋 Copy boost link") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_copy_boost_link)) {
                     copy(boostUrl)
                 },
             )
@@ -175,8 +181,8 @@ class BoostDialogs(
         menu(
             "Boost ${chat.title}\nYou have no boost slots. Telegram Premium is required to boost channels.",
             listOf(
-                MenuOption(1, "💎 Open @${TelegramManager.PREMIUM_BOT_USERNAME}") { openPremiumBot() },
-                MenuOption(2, "Close") {},
+                MenuOption(1, UiText.resource(R.string.menu_boost_dialogs_open, TelegramManager.PREMIUM_BOT_USERNAME)) { openPremiumBot() },
+                MenuOption(2, UiText.resource(R.string.menu_boost_dialogs_close)) {},
             ),
         )
     }
@@ -185,8 +191,8 @@ class BoostDialogs(
         menu(
             "Chat Boosts\n$message",
             listOf(
-                MenuOption(1, "💎 Open @${TelegramManager.PREMIUM_BOT_USERNAME}") { openPremiumBot() },
-                MenuOption(2, "Close") {},
+                MenuOption(1, UiText.resource(R.string.menu_boost_dialogs_open, TelegramManager.PREMIUM_BOT_USERNAME)) { openPremiumBot() },
+                MenuOption(2, UiText.resource(R.string.menu_boost_dialogs_close)) {},
             ),
         )
     }
@@ -196,14 +202,14 @@ class BoostDialogs(
         slots: List<ChatBoostPolicy.BoostSlot>,
     ) {
         val titles = ConcurrentHashMap<Long, String>()
-        val missingIds = mutableSetOf<Long>()
-        val cachedChats = manager.chats.value
+        val missingIds = LinkedHashSet<Long>()
+        val cachedTitle = ChatHydration.cachedChatTitleLookup(manager)
         slots.forEach { slot ->
             val id = slot.currentlyBoostedChatId
             if (id != 0L && id != targetChat.id) {
-                val cachedTitle = cachedChats.firstOrNull { it.id == id }?.title?.trim().orEmpty()
-                if (cachedTitle.isNotEmpty()) {
-                    titles[id] = cachedTitle
+                val title = cachedTitle(id)
+                if (title != null) {
+                    titles[id] = title
                 } else {
                     missingIds.add(id)
                 }
@@ -213,17 +219,17 @@ class BoostDialogs(
             showSlotPickerMenu(targetChat, slots, titles)
             return
         }
-        val remaining = AtomicInteger(missingIds.size)
-        missingIds.forEach { missingId ->
-            api().chat(missingId) { chatResult ->
-                val title = chatResult.getOrNull()?.title?.trim().orEmpty()
-                if (title.isNotEmpty()) {
-                    titles[missingId] = title
+        activity.lifecycleScope.launch {
+            val hydrated =
+                ChatHydration.hydrateChatTitles(
+                    chatIds = missingIds,
+                    cachedTitle = cachedTitle,
+                    maxConcurrency = maxConcurrentChatFetches,
+                ) { missingId ->
+                    ChatHydration.fetchChat(api(), missingId)
                 }
-                if (remaining.decrementAndGet() == 0) {
-                    onUi { showSlotPickerMenu(targetChat, slots, titles) }
-                }
-            }
+            titles.putAll(hydrated)
+            onUi { showSlotPickerMenu(targetChat, slots, titles) }
         }
     }
 
@@ -253,12 +259,12 @@ class BoostDialogs(
         }
         if (!hasActionable) {
             options.add(
-                MenuOption(options.size + 1, "💎 Open @${TelegramManager.PREMIUM_BOT_USERNAME}") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_open, TelegramManager.PREMIUM_BOT_USERNAME)) {
                     openPremiumBot()
                 },
             )
         }
-        options.add(MenuOption(options.size + 1, "Close") {})
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_boost_dialogs_close)) {})
         val title =
             if (hasActionable) {
                 "🚀 Choose boost slot: ${targetChat.title}"
@@ -336,7 +342,7 @@ class BoostDialogs(
         val options =
             listOf(
                 MenuOption(1, GiveawayLaunchPolicy.confirmLabel(prepaid, days)) {},
-                MenuOption(2, "✅ Launch giveaway") {
+                MenuOption(2, UiText.resource(R.string.menu_boost_dialogs_launch_giveaway)) {
                     val date = GiveawayLaunchPolicy.selectionDate(nowSeconds(), days)
                     manager.launchPrepaidGiveaway(chat.id, prepaid, date) { ok, error ->
                         onUi {
@@ -349,7 +355,7 @@ class BoostDialogs(
                         }
                     }
                 },
-                MenuOption(3, "✖ Cancel") {},
+                MenuOption(3, UiText.resource(R.string.menu_boost_dialogs_cancel)) {},
             )
         menu("🎁 Launch giveaway?", options)
     }

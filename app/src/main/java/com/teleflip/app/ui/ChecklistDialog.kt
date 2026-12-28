@@ -12,7 +12,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
@@ -196,7 +195,6 @@ class ChecklistDialog(
             val targetField = if (title.isEmpty()) etTitle else etTask1
             targetField?.error = errorMsg
             showDialogError(errorMsg, targetField)
-            Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
             return false
         }
         clearDialogError()
@@ -221,14 +219,15 @@ class ChecklistDialog(
         if (currentStep == 1) {
             layoutStep1?.visibility = View.VISIBLE
             layoutStep2?.visibility = View.GONE
-            tvStepTitle?.text = "☑️ Create Checklist (Step 1/2)"
+            tvStepTitle?.setText(R.string.ui_checklistdialog_create_checklist_step_1_2)
         } else {
             layoutStep1?.visibility = View.GONE
             layoutStep2?.visibility = View.VISIBLE
-            tvStepTitle?.text = "⚙️ Checklist Permissions (Step 2/2)"
+            tvStepTitle?.setText(R.string.ui_checklistdialog_checklist_permissions_step_2_2)
             val title = etTitle?.text?.toString()?.trim().orEmpty()
             val taskCount = getValidTasks().size
-            tvSummary?.text = "List: $title ($taskCount task${if (taskCount == 1) "" else "s"})"
+            val taskLabel = context.resources.getQuantityString(R.plurals.ui_checklist_tasks, taskCount, taskCount)
+            tvSummary?.text = context.getString(R.string.ui_checklist_summary, title, taskLabel)
         }
         findViewById<ScrollView>(R.id.scroll_checklist_content)?.scrollTo(0, 0)
         updateSoftkeys()
@@ -281,7 +280,7 @@ class ChecklistDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackOrCancel()
     }
 

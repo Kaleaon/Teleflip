@@ -22,7 +22,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="📷 Photo Viewer"
+            android:text="@string/layout_dialog_media_viewer_photo_viewer"
             android:textColor="?attr/tfFocusGold"
             android:textSize="14sp"
             android:textStyle="bold"
@@ -33,7 +33,7 @@
             android:id="@+id/tv_viewer_zoom_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="1.0x"
+            android:text="@string/layout_dialog_media_viewer_1_0x"
             android:textColor="?attr/tfTextAccent"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -80,7 +80,7 @@
                 android:id="@+id/tv_viewer_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Media file not yet downloaded"
+                android:text="@string/layout_dialog_media_viewer_media_file_not_yet_downloaded"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -146,11 +146,11 @@
             android:layout_marginStart="4dp"
             android:background="?attr/tfSurface"
             android:gravity="center"
-            android:text="‹"
+            android:text="@string/layout_dialog_media_viewer_symbol"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="16sp"
             android:textStyle="bold"
-            android:contentDescription="Previous photo"
+            android:contentDescription="@string/layout_dialog_media_viewer_previous_photo"
             android:visibility="gone" />
 
         <TextView
@@ -167,11 +167,11 @@
             android:layout_marginEnd="4dp"
             android:background="?attr/tfSurface"
             android:gravity="center"
-            android:text="›"
+            android:text="@string/layout_dialog_media_viewer_symbol_2"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="16sp"
             android:textStyle="bold"
-            android:contentDescription="Next photo"
+            android:contentDescription="@string/layout_dialog_media_viewer_next_photo"
             android:visibility="gone" />
 
         <LinearLayout
@@ -195,16 +195,79 @@
         android:background="?attr/tfSurface"
         android:padding="8dp">
 
-        <TextView
-            android:id="@+id/tv_viewer_caption"
+        <LinearLayout
+            android:id="@+id/layout_viewer_caption_drawer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text=""
-            android:textColor="?attr/tfTextPrimary"
-            android:textSize="13sp"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:layout_marginBottom="4dp" />
+            android:orientation="vertical"
+            android:layout_marginBottom="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_viewer_caption_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/tfSurfaceFocused"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="@string/layout_dialog_media_viewer_caption_scroll_up_down_collapse"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <View
+                android:id="@+id/view_viewer_caption_divider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/tfSoftkeyDivider"
+                android:visibility="gone" />
+
+            <com.teleflip.app.ui.MaxHeightScrollView
+                android:id="@+id/scroll_viewer_caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_scroll_focus_selector"
+                android:descendantFocusability="blocksDescendants"
+                android:fadeScrollbars="false"
+                android:paddingStart="4dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:scrollbarStyle="outsideOverlay"
+                android:scrollbarThumbVertical="@drawable/bg_caption_scrollbar_thumb"
+                android:scrollbars="vertical">
+
+                <TextView
+                    android:id="@+id/tv_viewer_caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:maxLines="2"
+                    android:text=""
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="13sp" />
+
+            </com.teleflip.app.ui.MaxHeightScrollView>
+
+            <TextView
+                android:id="@+id/tv_viewer_caption_more"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:text="@string/layout_dialog_media_viewer_more"
+                android:textColor="?attr/tfFocusGold"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/layout_viewer_progress"
@@ -229,7 +292,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="0:00 / 0:00"
+                android:text="@string/layout_dialog_media_viewer_0_00_0_00"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp" />
 
@@ -248,13 +311,27 @@
 
             <!-- Video Mode Buttons -->
             <Button
+                android:id="@+id/btn_viewer_caption"
+                style="@style/Widget.TeleFlip.Button.Compact36"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_margin="2dp"
+                android:text="@string/layout_dialog_media_viewer_caption"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:background="@drawable/bg_button_selector"
+                android:focusable="true"
+                android:visibility="gone" />
+
+            <Button
                 android:id="@+id/btn_viewer_play_pause"
                 style="@style/Widget.TeleFlip.Button.Compact36"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="Play"
+                android:text="@string/layout_dialog_media_viewer_play"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
@@ -268,7 +345,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="-5s"
+                android:text="@string/layout_dialog_media_viewer_5s"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
@@ -282,7 +359,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="+5s"
+                android:text="@string/layout_dialog_media_viewer_5s_2"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
@@ -296,7 +373,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="1.0x"
+                android:text="@string/layout_dialog_media_viewer_1_0x"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
@@ -311,7 +388,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="Save"
+                android:text="@string/layout_dialog_media_viewer_save"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
@@ -334,12 +411,42 @@
                 android:gravity="center_vertical">
 
                 <Button
+                    android:id="@+id/btn_caption"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="60dp"
+                    android:text="@string/layout_dialog_media_viewer_caption"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:layout_marginEnd="4dp"
+                    android:visibility="gone" />
+
+                <Button
+                    android:id="@+id/btn_anim_play_pause"
+                    style="@style/Widget.TeleFlip.Button.Compact36"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="60dp"
+                    android:text="@string/layout_dialog_media_viewer_pause"
+                    android:textColor="?attr/tfTextPrimary"
+                    android:textSize="14sp"
+                    android:background="@drawable/bg_button_selector"
+                    android:focusable="true"
+                    android:clickable="true"
+                    android:layout_marginEnd="4dp"
+                    android:visibility="gone" />
+
+                <Button
                     android:id="@+id/btn_zoom_in"
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="Zoom +"
+                    android:text="@string/layout_dialog_media_viewer_zoom"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -353,7 +460,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="Zoom -"
+                    android:text="@string/layout_dialog_media_viewer_zoom_2"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -367,7 +474,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="◀ Pan"
+                    android:text="@string/layout_dialog_media_viewer_pan"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -381,7 +488,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="Pan ▶"
+                    android:text="@string/layout_dialog_media_viewer_pan_2"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -395,7 +502,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="▲ Pan"
+                    android:text="@string/layout_dialog_media_viewer_pan_3"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -409,7 +516,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="Pan ▼"
+                    android:text="@string/layout_dialog_media_viewer_pan_4"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -423,7 +530,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="Reset"
+                    android:text="@string/layout_dialog_media_viewer_reset"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -437,7 +544,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:minWidth="60dp"
-                    android:text="Save"
+                    android:text="@string/layout_dialog_media_viewer_save"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_button_selector"
@@ -464,7 +571,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="◀ 7"
+                android:text="@string/layout_dialog_media_viewer_7"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"
@@ -478,7 +585,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_margin="2dp"
-                android:text="9 ▶"
+                android:text="@string/layout_dialog_media_viewer_9"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:background="@drawable/bg_button_selector"

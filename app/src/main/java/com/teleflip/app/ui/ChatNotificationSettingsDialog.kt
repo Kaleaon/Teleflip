@@ -8,12 +8,17 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.notifications.NotificationToneCatalog
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class MuteDurationMode {
     UNMUTE,
@@ -42,17 +47,11 @@ class ChatNotificationSettingsDialog(
     private var selectedMode = MuteDurationMode.UNMUTE
     private var selectedUnit = CustomTimeUnit.MINUTES
     private var isSoundMuted = false
-    private var currentToneIndex = 0
     private var customSoundUri: String? = null
+    private var currentToneLabel: String = NotificationToneCatalog.LABEL_DEFAULT
     private var engine: KeypadInputEngine? = null
-
-    private val availableTones =
-        listOf(
-            "Default" to null,
-            "Beep" to "content://media/internal/audio/media/beep",
-            "Chime" to "content://media/internal/audio/media/chime",
-            "Whistle" to "content://media/internal/audio/media/whistle",
-        )
+    private val dialogJob = SupervisorJob()
+    private val dialogScope = CoroutineScope(dialogJob + Dispatchers.Main)
 
     companion object {
         const val SECONDS_PER_MINUTE = 60L
@@ -108,19 +107,18 @@ class ChatNotificationSettingsDialog(
         val btnSave = findViewById<Button>(R.id.btn_save_notification_settings)
         val btnCancel = findViewById<Button>(R.id.btn_cancel_notification_settings)
 
-        tvTitle?.text = "🔔 Notifications: $chatTitle"
+        tvTitle?.let { it.text = it.context.getString(R.string.ui_chatnotificationsettingsdialog_notifications, chatTitle) }
 
         // Initialize state from telegramManager
         val isMutedCurrently = telegramManager.isChatMuted(chatId)
         isSoundMuted = telegramManager.isChatSoundMuted(chatId)
         customSoundUri = telegramManager.getChatSoundUri(chatId)
-
-        if (customSoundUri != null) {
-            val foundIdx = availableTones.indexOfFirst { it.second == customSoundUri }
-            if (foundIdx >= 0) {
-                currentToneIndex = foundIdx
+        currentToneLabel =
+            when {
+                isSoundMuted -> NotificationToneCatalog.LABEL_SILENT
+                customSoundUri.isNullOrBlank() -> NotificationToneCatalog.LABEL_DEFAULT
+                else -> NotificationToneCatalog.LABEL_CUSTOM
             }
-        }
 
         selectedMode = if (isMutedCurrently) MuteDurationMode.FOREVER else MuteDurationMode.UNMUTE
 
@@ -180,11 +178,6 @@ class ChatNotificationSettingsDialog(
                 )
             buttons.forEach { (m, btn) ->
                 val isSelected = m == selectedMode
-                if (isSelected) {
-                    btn?.setBackgroundResource(R.drawable.bg_button_selector)
-                } else {
-                    btn?.setBackgroundResource(R.drawable.bg_item_selector)
-                }
                 AccessibilitySemantics.applyRadioOption(btn, selected = isSelected)
             }
             if (selectedMode == MuteDurationMode.CUSTOM) {
@@ -208,9 +201,6 @@ class ChatNotificationSettingsDialog(
             val isMinutes = unit == CustomTimeUnit.MINUTES
             val isHours = unit == CustomTimeUnit.HOURS
             val isDays = unit == CustomTimeUnit.DAYS
-            btnMinutes?.setBackgroundResource(if (isMinutes) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
-            btnHours?.setBackgroundResource(if (isHours) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
-            btnDays?.setBackgroundResource(if (isDays) R.drawable.bg_button_selector else R.drawable.bg_item_selector)
             AccessibilitySemantics.applyRadioOption(btnMinutes, selected = isMinutes)
             AccessibilitySemantics.applyRadioOption(btnHours, selected = isHours)
             AccessibilitySemantics.applyRadioOption(btnDays, selected = isDays)
@@ -218,9 +208,9 @@ class ChatNotificationSettingsDialog(
 
         fun updateSoundToggleUI() {
             if (isSoundMuted) {
-                btnToggleSound?.text = "🔇 Sound: MUTED (Silent)"
+                btnToggleSound?.setText(R.string.ui_chatnotificationsettingsdialog_sound_muted_silent)
             } else {
-                btnToggleSound?.text = "🔊 Sound: ON"
+                btnToggleSound?.setText(R.string.ui_chatnotificationsettingsdialog_sound_on)
             }
             AccessibilitySemantics.applyToggle(
                 view = btnToggleSound,
@@ -232,8 +222,27 @@ class ChatNotificationSettingsDialog(
         }
 
         fun updateToneUI() {
-            val (name, _) = availableTones[currentToneIndex]
-            btnSelectTone?.text = "🔔 Ringtone: $name"
+            val label =
+                when {
+                    isSoundMuted -> NotificationToneCatalog.LABEL_SILENT
+                    customSoundUri.isNullOrBlank() -> NotificationToneCatalog.LABEL_DEFAULT
+                    else -> currentToneLabel
+                }
+            btnSelectTone?.let { it.text = it.context.getString(R.string.ui_chatnotificationsettingsdialog_ringtone, label) }
+        }
+
+        if (!isSoundMuted && !customSoundUri.isNullOrBlank()) {
+            val initialUri = customSoundUri
+            dialogScope.launch {
+                val resolved =
+                    withContext(Dispatchers.IO) {
+                        NotificationToneCatalog.resolveToneLabel(context, initialUri, isSoundMuted = false)
+                    }
+                if (isShowing && customSoundUri == initialUri) {
+                    currentToneLabel = resolved
+                    updateToneUI()
+                }
+            }
         }
 
         btnUnmute?.setOnClickListener { updatePresetSelection(MuteDurationMode.UNMUTE) }
@@ -250,12 +259,23 @@ class ChatNotificationSettingsDialog(
         btnToggleSound?.setOnClickListener {
             isSoundMuted = !isSoundMuted
             updateSoundToggleUI()
+            updateToneUI()
         }
 
         btnSelectTone?.setOnClickListener {
-            currentToneIndex = (currentToneIndex + 1) % availableTones.size
-            customSoundUri = availableTones[currentToneIndex].second
-            updateToneUI()
+            NotificationTonePickerDialog(
+                context = context,
+                title = "🔔 Ringtone: $chatTitle",
+                currentSoundUri = customSoundUri,
+                isCurrentlySilent = isSoundMuted,
+                onToneSelected = { option ->
+                    isSoundMuted = option.isSilent
+                    customSoundUri = if (option.isSilent) null else option.uri
+                    currentToneLabel = option.title
+                    updateSoundToggleUI()
+                    updateToneUI()
+                },
+            ).show()
         }
 
         updatePresetSelection(selectedMode)
@@ -286,7 +306,7 @@ class ChatNotificationSettingsDialog(
             ) { isMuted ->
                 val statusMsg = if (isMuted) "Muted $chatTitle" else "Unmuted $chatTitle"
                 val soundMsg = if (isSoundMuted) " (Sound Off)" else ""
-                Toast.makeText(context, "$statusMsg$soundMsg", Toast.LENGTH_SHORT).show()
+                StatusMessageDispatcher.showStatus(context, "$statusMsg$soundMsg", isError = false)
                 onSettingsChanged?.invoke(isMuted)
             }
             dismiss()
@@ -303,34 +323,19 @@ class ChatNotificationSettingsDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Cancel",
-                onLeft = {
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
                     commitAllKeypadEngines()
-                    focused.setText("")
+                    edit.setText("")
                 },
-                onCenter = {
-                    commitAllKeypadEngines()
-                    findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
-                },
-                onRight = {
-                    commitAllKeypadEngines()
-                    dismiss()
-                },
-            )
-        } else {
-            setupSoftkeys(
-                left = "Save",
-                center = "Select",
-                right = "Cancel",
-                onLeft = {
+                onSubmit = {
                     commitAllKeypadEngines()
                     findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
                 },
-                onCenter = {
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -339,12 +344,12 @@ class ChatNotificationSettingsDialog(
                         findViewById<Button>(R.id.btn_save_notification_settings)?.performClick()
                     }
                 },
-                onRight = {
+                onCancel = {
                     commitAllKeypadEngines()
                     dismiss()
                 },
-            )
-        }
+            ),
+        )
     }
 
     override fun onKeyDown(
@@ -369,5 +374,10 @@ class ChatNotificationSettingsDialog(
         }
 
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onStop() {
+        dialogJob.cancel()
+        super.onStop()
     }
 }

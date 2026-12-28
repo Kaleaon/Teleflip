@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
+import com.teleflip.app.model.ConnectedWebsiteModel
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.SessionModel
 import kotlinx.coroutines.CoroutineScope
@@ -286,5 +287,142 @@ class AccountSecurityFlowTest {
         assertEquals(10, blockedResult?.size)
         assertEquals("Cached", blockedResult?.first()?.firstName)
         assertNotNull(cache[10L])
+    }
+
+    @Test
+    fun loadConnectedWebsitesMapsAllFieldsFromTdlib() {
+        var websites: List<ConnectedWebsiteModel>? = null
+        var error: String? = "unset"
+        flow.loadConnectedWebsites { list, err ->
+            websites = list
+            error = err
+        }
+
+        val fnCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        val handlerCaptor = ArgumentCaptor.forClass(Client.ResultHandler::class.java)
+        verify(mockClient).send(fnCaptor.capture(), handlerCaptor.capture())
+        assertTrue(fnCaptor.value is TdApi.GetConnectedWebsites)
+
+        val tdWebsite =
+            TdApi.ConnectedWebsite().apply {
+                id = 77L
+                domainName = "comment.bot"
+                botUserId = 123456L
+                browser = "Chrome"
+                platform = "macOS"
+                logInDate = 1700000000
+                lastActiveDate = 1700003600
+                ipAddress = "203.0.113.14"
+                location = "San Francisco, US"
+            }
+        handlerCaptor.value.onResult(TdApi.ConnectedWebsites(arrayOf(tdWebsite)))
+
+        assertNull(error)
+        assertNotNull(websites)
+        assertEquals(1, websites!!.size)
+        val mapped = websites!![0]
+        assertEquals(77L, mapped.id)
+        assertEquals("comment.bot", mapped.domainName)
+        assertEquals(123456L, mapped.botUserId)
+        assertEquals("Chrome", mapped.browser)
+        assertEquals("macOS", mapped.platform)
+        assertEquals("203.0.113.14", mapped.ipAddress)
+        assertEquals("San Francisco, US", mapped.location)
+        assertEquals("2026-12-18", mapped.loginDate)
+        assertEquals("2026-12-18", mapped.lastActiveDate)
+    }
+
+    @Test
+    fun loadConnectedWebsitesPropagatesTdlibError() {
+        var websites: List<ConnectedWebsiteModel>? = null
+        var error: String? = null
+        flow.loadConnectedWebsites { list, err ->
+            websites = list
+            error = err
+        }
+
+        val handlerCaptor = ArgumentCaptor.forClass(Client.ResultHandler::class.java)
+        verify(mockClient).send(any(), handlerCaptor.capture())
+        handlerCaptor.value.onResult(TdApi.Error(500, "SERVER_ERROR"))
+
+        assertEquals(emptyList<ConnectedWebsiteModel>(), websites)
+        assertEquals("SERVER_ERROR", error)
+    }
+
+    @Test
+    fun disconnectWebsiteSendsRequestAndHandlesOkAndError() {
+        var okResult = false
+        var errResult: String? = "unset"
+        flow.disconnectWebsite(88L) { ok, err ->
+            okResult = ok
+            errResult = err
+        }
+
+        val fnCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        val handlerCaptor = ArgumentCaptor.forClass(Client.ResultHandler::class.java)
+        verify(mockClient).send(fnCaptor.capture(), handlerCaptor.capture())
+        assertTrue(fnCaptor.value is TdApi.DisconnectWebsite)
+        assertEquals(88L, (fnCaptor.value as TdApi.DisconnectWebsite).websiteId)
+
+        handlerCaptor.value.onResult(TdApi.Ok())
+        assertTrue(okResult)
+        assertNull(errResult)
+
+        handlerCaptor.value.onResult(TdApi.Error(400, "WEBSITE_NOT_FOUND"))
+        assertFalse(okResult)
+        assertEquals("WEBSITE_NOT_FOUND", errResult)
+    }
+
+    @Test
+    fun disconnectAllWebsitesSendsRequestAndHandlesOkAndError() {
+        var okResult = false
+        var errResult: String? = "unset"
+        flow.disconnectAllWebsites { ok, err ->
+            okResult = ok
+            errResult = err
+        }
+
+        val fnCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        val handlerCaptor = ArgumentCaptor.forClass(Client.ResultHandler::class.java)
+        verify(mockClient).send(fnCaptor.capture(), handlerCaptor.capture())
+        assertTrue(fnCaptor.value is TdApi.DisconnectAllWebsites)
+
+        handlerCaptor.value.onResult(TdApi.Ok())
+        assertTrue(okResult)
+        assertNull(errResult)
+
+        handlerCaptor.value.onResult(TdApi.Error(429, "TOO_MANY_REQUESTS"))
+        assertFalse(okResult)
+        assertEquals("TOO_MANY_REQUESTS", errResult)
+    }
+
+    @Test
+    fun connectedWebsiteMethodsReturnNotConnectedWhenClientIsNull() {
+        val disconnected =
+            AccountSecurityFlow(
+                scope = CoroutineScope(SupervisorJob() + testDispatcher),
+                tdClient = { null },
+                formatTime = { "" },
+            )
+        var loadErr: String? = null
+        disconnected.loadConnectedWebsites { list, err ->
+            assertTrue(list.isEmpty())
+            loadErr = err
+        }
+        assertEquals("Not connected", loadErr)
+
+        var disconnectErr: String? = null
+        disconnected.disconnectWebsite(1L) { ok, err ->
+            assertFalse(ok)
+            disconnectErr = err
+        }
+        assertEquals("Not connected", disconnectErr)
+
+        var disconnectAllErr: String? = null
+        disconnected.disconnectAllWebsites { ok, err ->
+            assertFalse(ok)
+            disconnectAllErr = err
+        }
+        assertEquals("Not connected", disconnectAllErr)
     }
 }

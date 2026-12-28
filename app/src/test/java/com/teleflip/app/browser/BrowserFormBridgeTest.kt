@@ -92,6 +92,7 @@ class BrowserFormBridgeTest {
             (passwordEdit.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) ==
                 InputType.TYPE_TEXT_VARIATION_PASSWORD,
         )
+        assertEquals(InputMode.LOWER, passwordDialog.engine!!.currentMode)
         passwordDialog.dismiss()
 
         formController.handleInspectionResult(
@@ -266,7 +267,7 @@ class BrowserFormBridgeTest {
         // Cancelling OptionsMenuDialog with Back must not call selectOption and must restore focus
         formController.handleInspectionResult(index = 6, rawJson = selectJson)
         val cancelDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        cancelDialog.onBackPressed()
+        cancelDialog.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.idleMainLooper()
         assertFalse(cancelDialog.isShowing)
         assertEquals(0, activity.dialogFocusFlow.activeDialogCount)
@@ -585,6 +586,10 @@ class BrowserFormBridgeTest {
         )
 
         // Dismiss dialog -> reindex() runs after postClickRefreshDelayMs
+        assertTrue(
+            "Dialog pauseObserver should preserve active targetToken",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("pauseObserver(\"t5\")") },
+        )
         dialog!!.dismiss()
         ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
         assertTrue(
@@ -592,6 +597,29 @@ class BrowserFormBridgeTest {
             RecordingShadowWebView.evaluatedScripts.any { it.contains("window.__teleflip.reindex()") },
         )
         assertEquals(4, dpadController.linkCount)
+
+        activityController.destroy()
+    }
+
+    @Test
+    fun handleInspectionResult_clearsPinnedTargetWhenHostUnavailable() {
+        val activityController = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = activityController.get()
+        val webView = getWebView(activity)
+        val formController = BrowserFormController(activity, webView) {}
+
+        activity.finish()
+        RecordingShadowWebView.evaluatedScripts.clear()
+        formController.handleInspectionResult(
+            index = 1,
+            rawJson = """{"kind":"text","inputType":"text","label":"Search","value":"","targetToken":"t9"}""",
+        )
+
+        assertNull("Unavailable host must not open a dialog", ShadowDialog.getLatestDialog())
+        assertTrue(
+            "Unavailable host must clear pinned targetToken before returning early",
+            RecordingShadowWebView.evaluatedScripts.any { it.contains("clearTarget(\"t9\")") },
+        )
 
         activityController.destroy()
     }

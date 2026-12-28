@@ -29,7 +29,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="📊 Create Poll (Step 1/2)"
+                    android:text="@string/layout_dialog_create_poll_create_poll_step_1_2"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -66,8 +66,8 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/btn_poll_cancel"
                     android:nextFocusDown="@+id/liv_poll_opt1"
-                    app:inputLabel="Poll Question:"
-                    app:inputHint="Ask a question..."
+                    app:inputLabel="@string/layout_dialog_create_poll_poll_question"
+                    app:inputHint="@string/layout_dialog_create_poll_ask_a_question"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -77,8 +77,8 @@
                     android:layout_marginBottom="6dp"
                     android:nextFocusUp="@+id/liv_poll_question"
                     android:nextFocusDown="@+id/liv_poll_opt2"
-                    app:inputLabel="Options (at least 2):"
-                    app:inputHint="Option 1"
+                    app:inputLabel="@string/layout_dialog_create_poll_options_at_least_2"
+                    app:inputHint="@string/layout_dialog_create_poll_option_1"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -88,7 +88,7 @@
                     android:layout_marginBottom="6dp"
                     android:nextFocusUp="@+id/liv_poll_opt1"
                     android:nextFocusDown="@+id/liv_poll_opt3"
-                    app:inputHint="Option 2"
+                    app:inputHint="@string/layout_dialog_create_poll_option_2"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -98,7 +98,7 @@
                     android:layout_marginBottom="6dp"
                     android:nextFocusUp="@+id/liv_poll_opt2"
                     android:nextFocusDown="@+id/liv_poll_opt4"
-                    app:inputHint="Option 3 (optional)"
+                    app:inputHint="@string/layout_dialog_create_poll_option_3_optional"
                     app:inputSingleLine="true" />
 
                 <com.teleflip.app.ui.LabeledInputView
@@ -108,7 +108,7 @@
                     android:layout_marginBottom="8dp"
                     android:nextFocusUp="@+id/liv_poll_opt3"
                     android:nextFocusDown="@+id/btn_poll_next"
-                    app:inputHint="Option 4 (optional)"
+                    app:inputHint="@string/layout_dialog_create_poll_option_4_optional"
                     app:inputSingleLine="true" />
 
                 <Button
@@ -116,7 +116,7 @@
                     style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Next ➔ (Step 2)"
+                    android:text="@string/layout_dialog_create_poll_next_step_2"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="13sp"
                     android:textStyle="bold"
@@ -132,7 +132,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Cancel"
+                    android:text="@string/layout_dialog_create_poll_cancel"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"
@@ -154,7 +154,7 @@
                     android:id="@+id/tv_poll_step2_question_summary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Q: "
+                    android:text="@string/layout_dialog_create_poll_q"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="12sp"
                     android:textStyle="italic"
@@ -165,7 +165,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="☑ Anonymous Voting: ON"
+                    android:text="@string/layout_dialog_create_poll_anonymous_voting_on"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"
@@ -180,7 +180,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Poll Type: 📊 Regular Survey"
+                    android:text="@string/layout_dialog_create_poll_poll_type_regular_survey"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -203,7 +203,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Select Correct Answer:"
+                        android:text="@string/layout_dialog_create_poll_select_correct_answer"
                         android:textColor="?attr/tfTextSecondary"
                         android:textSize="12sp"
                         android:textStyle="bold"
@@ -215,7 +215,7 @@
                         style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Correct Answer: 1. Option 1"
+                        android:text="@string/layout_dialog_create_poll_correct_answer_1_option_1"
                         android:textColor="?attr/tfTextPrimary"
                         android:textSize="14sp"
                         android:background="@drawable/bg_item_selector"
@@ -232,8 +232,8 @@
                         android:layout_marginBottom="6dp"
                         android:nextFocusUp="@+id/btn_poll_correct_choice"
                         android:nextFocusDown="@+id/btn_poll_submit"
-                        app:inputLabel="Explanation (shown after voting):"
-                        app:inputHint="Add explanation (optional)..."
+                        app:inputLabel="@string/layout_dialog_create_poll_explanation_shown_after_voting"
+                        app:inputHint="@string/layout_dialog_create_poll_add_explanation_optional"
                         app:inputSingleLine="true" />
                 </LinearLayout>
 
@@ -251,13 +251,28 @@
                         style="@style/Widget.TeleFlip.Button.Compact36"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="☐ Multiple Answers: OFF"
+                        android:text="@string/layout_dialog_create_poll_multiple_answers_off"
                         android:textColor="?attr/tfTextPrimary"
                         android:textSize="14sp"
                         android:background="@drawable/bg_item_selector"
                         android:focusable="true"
                         android:focusableInTouchMode="true"
                         android:nextFocusUp="@+id/btn_poll_mode_toggle"
+                        android:nextFocusDown="@+id/btn_poll_add_options_toggle"
+                        android:layout_marginBottom="6dp" />
+
+                    <Button
+                        android:id="@+id/btn_poll_add_options_toggle"
+                        style="@style/Widget.TeleFlip.Button.Compact36"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/layout_dialog_create_poll_others_can_add_options_off"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp"
+                        android:background="@drawable/bg_item_selector"
+                        android:focusable="true"
+                        android:focusableInTouchMode="true"
+                        android:nextFocusUp="@+id/btn_poll_multiple_answers_toggle"
                         android:nextFocusDown="@+id/btn_poll_submit"
                         android:layout_marginBottom="6dp" />
                 </LinearLayout>
@@ -267,14 +282,14 @@
                     style="@style/Widget.TeleFlip.Button.Action40"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="📊 Send Poll"
+                    android:text="@string/layout_dialog_create_poll_send_poll"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="13sp"
                     android:textStyle="bold"
                     android:background="@drawable/bg_button_selector"
                     android:focusable="true"
                     android:focusableInTouchMode="true"
-                    android:nextFocusUp="@+id/btn_poll_multiple_answers_toggle"
+                    android:nextFocusUp="@+id/btn_poll_add_options_toggle"
                     android:nextFocusDown="@+id/btn_poll_back"
                     android:layout_marginBottom="6dp" />
 
@@ -283,7 +298,7 @@
                     style="@style/Widget.TeleFlip.Button.Compact36"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="◀ Back to Question"
+                    android:text="@string/layout_dialog_create_poll_back_to_question"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="14sp"
                     android:background="@drawable/bg_item_selector"

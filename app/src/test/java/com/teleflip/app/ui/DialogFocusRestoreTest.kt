@@ -271,8 +271,17 @@ class DialogFocusRestoreTest {
                 isFocusableInTouchMode = true
             }
         mainContainer.addView(detachedTrigger)
-        detachedTrigger.requestFocus()
-        shadowOf(Looper.getMainLooper()).idle()
+        // CI #2240: on Profile a pending focus restore can
+        // steal focus back to btn_profile_send_msg during the
+        // idle, so the dialog saved that instead of the
+        // trigger. Re-request until the trigger truly holds
+        // focus; the premise assertions below stay as strict.
+        for (attempt in 1..3) {
+            detachedTrigger.requestFocus()
+            shadowOf(Looper.getMainLooper()).idle()
+            if (detachedTrigger.hasFocus()) break
+        }
+        assertTrue("detached trigger must hold focus before dialog", detachedTrigger.hasFocus())
 
         val dialog = TestDialog(activity)
         dialog.show()

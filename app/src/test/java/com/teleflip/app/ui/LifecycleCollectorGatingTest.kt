@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -33,9 +34,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.reset
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -43,15 +46,32 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.TimeUnit
 
+@Suppress("LargeClass")
 @RunWith(AndroidJUnit4::class)
 class LifecycleCollectorGatingTest {
     private class RecordingTextView(context: Context) : TextView(context) {
         val announcements = mutableListOf<String>()
+        var textWriteCount: Int = 0
+        var visibilityWriteCount: Int = 0
 
-        @Suppress("DEPRECATION")
-        override fun announceForAccessibility(text: CharSequence?) {
-            announcements.add(text?.toString().orEmpty())
-            super.announceForAccessibility(text)
+        override fun setText(
+            text: CharSequence?,
+            type: BufferType?,
+        ) {
+            textWriteCount++
+            super.setText(text, type)
+        }
+
+        override fun setVisibility(visibility: Int) {
+            visibilityWriteCount++
+            super.setVisibility(visibility)
+        }
+
+        override fun setContentDescription(contentDescription: CharSequence?) {
+            if (contentDescription != null) {
+                announcements.add(contentDescription.toString())
+            }
+            super.setContentDescription(contentDescription)
         }
     }
 
@@ -113,9 +133,11 @@ class LifecycleCollectorGatingTest {
         val controller: org.robolectric.android.controller.ActivityController<AppCompatActivity>,
         val activity: AppCompatActivity,
         val flows: FakeTelegramFlows,
+        val tm: TelegramManager,
         val tvConnectionStatus: RecordingTextView,
+        val tvConvStarBadge: RecordingTextView,
         val inCallScreen: InCallScreen,
-        val messageAdapter: MessageAdapter,
+        var messageAdapter: MessageAdapter,
         val chatListAdapter: ChatListAdapter,
     ) {
         var currentScreen: Screen = Screen.CHAT_LIST
@@ -126,9 +148,16 @@ class LifecycleCollectorGatingTest {
         var updatePinnedBannerCalls: Int = 0
         var updateInCallUiCalls: Int = 0
         var showInCallCalls: Int = 0
+        var setActiveChatCalls: Int = 0
+        var startSlowModeTickerCalls: MutableList<Long> = mutableListOf()
+        var updatePaidMessageBannerCalls: MutableList<Long> = mutableListOf()
+        var updateJumpToBottomCalls: Int = 0
+        var updateChatActionBannerCalls: Int = 0
+        var updateTranslationBannerCalls: Int = 0
+        var updateUnreadJumpBarCalls: Int = 0
     }
 
-    private fun buildHarness(): Harness {
+    private fun buildHarness(customMessageAdapter: MessageAdapter? = null): Harness {
         val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create()
         val activity = controller.get()
         activity.setTheme(R.style.Theme_TeleFlip)
@@ -139,16 +168,24 @@ class LifecycleCollectorGatingTest {
             RecordingTextView(activity).apply {
                 id = R.id.tv_connection_status
             }
+        val tvConvStarBadge =
+            RecordingTextView(activity).apply {
+                id = R.id.tv_conv_star_badge
+                visibility = View.GONE
+            }
         childRoot.addView(tvConnectionStatus)
+        childRoot.addView(tvConvStarBadge)
         mainContainer.addView(childRoot)
         activity.setContentView(mainContainer)
 
         val flows = FakeTelegramFlows()
         val tm = flows.toMockManager()
         val inCallScreen = mock(InCallScreen::class.java)
-        val messageAdapter = mock(MessageAdapter::class.java)
-        `when`(messageAdapter.progressByFileId).thenReturn(emptyMap())
-        `when`(messageAdapter.currentList).thenReturn(emptyList())
+        val messageAdapter =
+            customMessageAdapter ?: mock(MessageAdapter::class.java).also {
+                `when`(it.progressByFileId).thenReturn(emptyMap())
+                `when`(it.currentList).thenReturn(emptyList())
+            }
         val chatListAdapter = mock(ChatListAdapter::class.java)
 
         val harness =
@@ -156,7 +193,9 @@ class LifecycleCollectorGatingTest {
                 controller = controller,
                 activity = activity,
                 flows = flows,
+                tm = tm,
                 tvConnectionStatus = tvConnectionStatus,
+                tvConvStarBadge = tvConvStarBadge,
                 inCallScreen = inCallScreen,
                 messageAdapter = messageAdapter,
                 chatListAdapter = chatListAdapter,
@@ -200,7 +239,10 @@ class LifecycleCollectorGatingTest {
                     setActiveFolderId = {},
                     setActiveFolderFilter = {},
                     activeChat = { harness.activeChat },
-                    setActiveChat = { harness.activeChat = it },
+                    setActiveChat = {
+                        harness.setActiveChatCalls++
+                        harness.activeChat = it
+                    },
                     chatListAdapter = { harness.chatListAdapter },
                     rvChats = { null },
                     focusedChatId = { null },
@@ -242,6 +284,11 @@ class LifecycleCollectorGatingTest {
                 TelegramStateActionsC(
                     updateActiveCallOverlay = {},
                     restoreCurrentScreenSoftkeys = {},
+                    updatePaidMessageBanner = { chatId -> harness.updatePaidMessageBannerCalls.add(chatId) },
+                    updateJumpToBottomButton = { harness.updateJumpToBottomCalls++ },
+                    updateChatActionBanner = { harness.updateChatActionBannerCalls++ },
+                    updateTranslationBanner = { harness.updateTranslationBannerCalls++ },
+                    updateUnreadJumpBar = { harness.updateUnreadJumpBarCalls++ },
                 ),
             siblings = createStateSiblings(harness, undoFlow, undoController),
         )
@@ -251,7 +298,7 @@ class LifecycleCollectorGatingTest {
         TelegramStateActionsB(
             renderChatFolderTabs = { _, _ -> harness.renderFolderTabsCalls++ },
             applyChatFilterAndDebounce = { _, _, _ -> },
-            startSlowModeTicker = {},
+            startSlowModeTicker = { chatId -> harness.startSlowModeTickerCalls.add(chatId) },
             filterChatsForCurrentTab = { list ->
                 harness.filterChatsCalls++
                 list
@@ -302,6 +349,7 @@ class LifecycleCollectorGatingTest {
         chatId: Long,
         text: String = "msg $id",
         threadId: Long = 0L,
+        mediaFileId: Int = 0,
     ): MessageModel =
         MessageModel(
             id = id,
@@ -312,6 +360,7 @@ class LifecycleCollectorGatingTest {
             isOutbound = false,
             status = MessageStatus.SENT,
             messageThreadId = threadId,
+            mediaFileId = mediaFileId,
         )
 
     @Test
@@ -640,6 +689,449 @@ class LifecycleCollectorGatingTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Replays activeCall on onStart", 2, h.updateInCallUiCalls)
 
+        h.controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun chatActionsCollectorIgnoresUnrelatedChatsAndPreservesForumTopicFiltering() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create()
+        val activity = controller.get()
+        val flows = FakeTelegramFlows()
+        val tm = flows.toMockManager()
+        val directChat = sampleChat(500L)
+        `when`(tm.getDirectChatUserId(500L)).thenReturn(77L)
+        var actionLabel = ""
+        var headerActionLookups = 0
+        `when`(tm.getActiveChatAction(500L, 0L)).thenAnswer {
+            headerActionLookups++
+            actionLabel
+        }
+        `when`(tm.getUserStatus(77L)).thenReturn(TdApi.UserStatusOnline(100))
+
+        val tvSubtitle = RecordingTextView(activity)
+        val presenceFlow =
+            ConversationPresenceReadFlow(
+                activity = activity,
+                telegramManager = { tm },
+                scope = { activity.lifecycleScope },
+                currentScreen = { Screen.CONVERSATION },
+                activeChat = { directChat },
+                tvConvSubtitle = { tvSubtitle },
+            )
+        presenceFlow.startConversationStatusUpdates(directChat)
+        controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Online", tvSubtitle.text.toString())
+        val baselineLookups = headerActionLookups
+        val baselineWrites = tvSubtitle.textWriteCount
+
+        // Unrelated chat typing updates must trigger zero subtitle recomputations or TextView writes.
+        for (i in 1..20) {
+            flows.chatActions.value = mapOf(900L + i to "typing...")
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(baselineLookups, headerActionLookups)
+        assertEquals(baselineWrites, tvSubtitle.textWriteCount)
+
+        // Open-chat typing update refreshes immediately.
+        actionLabel = "typing..."
+        flows.chatActions.value = mapOf(500L to "typing...", 999L to "recording voice...")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baselineLookups + 1, headerActionLookups)
+        assertEquals(baselineWrites + 1, tvSubtitle.textWriteCount)
+        assertEquals("typing...", tvSubtitle.text.toString())
+
+        // Clearing open-chat typing returns to presence subtitle.
+        actionLabel = ""
+        flows.chatActions.value = mapOf(999L to "recording voice...")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baselineLookups + 2, headerActionLookups)
+        assertEquals(baselineWrites + 2, tvSubtitle.textWriteCount)
+        assertEquals("Online", tvSubtitle.text.toString())
+
+        // Forum topic chat: typing in another topic produces same subtitle and skips TextView write;
+        // typing in the active topic updates immediately.
+        presenceFlow.cancelStatusUpdates()
+        val forumChat = sampleChat(600L, isForum = true, activeTopicId = 42L).copy(activeTopicName = "General")
+        var forumTopicAction = ""
+        `when`(tm.getActiveChatAction(600L, 42L)).thenAnswer { forumTopicAction }
+        val forumSubtitle = RecordingTextView(activity)
+        val forumFlow =
+            ConversationPresenceReadFlow(
+                activity = activity,
+                telegramManager = { tm },
+                scope = { activity.lifecycleScope },
+                currentScreen = { Screen.CONVERSATION },
+                activeChat = { forumChat },
+                tvConvSubtitle = { forumSubtitle },
+            )
+        forumFlow.startConversationStatusUpdates(forumChat)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("🧵 Topic: General", forumSubtitle.text.toString())
+        val forumWritesAfterStart = forumSubtitle.textWriteCount
+
+        // Another topic in the same forum chat changed chatActions[600L], but getActiveChatAction(600L, 42L) stays blank.
+        flows.chatActions.value = mapOf(600L to "Bob is typing...")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(forumWritesAfterStart, forumSubtitle.textWriteCount)
+
+        // Active topic typing updates subtitle immediately.
+        forumTopicAction = "Alice is typing..."
+        flows.chatActions.value = mapOf(600L to "Alice is typing...")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(forumWritesAfterStart + 1, forumSubtitle.textWriteCount)
+        assertEquals("Alice is typing...", forumSubtitle.text.toString())
+
+        forumFlow.cancelStatusUpdates()
+        controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun handleChatsUpdateSkipsUnchangedActiveChatAndUpdatesOnChange() {
+        val h = buildHarness()
+        val active = sampleChat(10L, title = "Open Chat")
+        h.currentScreen = Screen.CONVERSATION
+        h.activeChat = active
+        h.flows.chats.value = listOf(active, sampleChat(20L, title = "Other 0"))
+
+        h.controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val initialVisibilityWrites = h.tvConvStarBadge.visibilityWriteCount
+        assertEquals(0, h.setActiveChatCalls)
+        assertEquals(0, h.updateJumpToBottomCalls)
+        assertEquals(0, h.updateChatActionBannerCalls)
+        assertEquals(0, h.updateTranslationBannerCalls)
+        assertEquals(0, h.updateUnreadJumpBarCalls)
+
+        // 25 background chat-list flushes where active ChatModel is structurally unchanged.
+        for (i in 1..25) {
+            h.flows.chats.value =
+                listOf(
+                    active.copy(),
+                    sampleChat(20L, title = "Other $i"),
+                    sampleChat(30L + i, title = "New $i"),
+                )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(0, h.setActiveChatCalls)
+        assertEquals(initialVisibilityWrites, h.tvConvStarBadge.visibilityWriteCount)
+        assertEquals(0, h.updateJumpToBottomCalls)
+        assertEquals(0, h.updateChatActionBannerCalls)
+        assertEquals(0, h.updateTranslationBannerCalls)
+        assertEquals(0, h.updateUnreadJumpBarCalls)
+
+        // Mutating the active ChatModel updates all conversation targets immediately.
+        val updatedActive = active.copy(isPremium = true, unreadCount = 3)
+        h.flows.chats.value = listOf(updatedActive, sampleChat(20L, title = "Other 26"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, h.setActiveChatCalls)
+        assertEquals(View.VISIBLE, h.tvConvStarBadge.visibility)
+        assertEquals(1, h.updateJumpToBottomCalls)
+        assertEquals(1, h.updateChatActionBannerCalls)
+        assertEquals(1, h.updateTranslationBannerCalls)
+        assertEquals(1, h.updateUnreadJumpBarCalls)
+
+        // STOPPED -> STARTED replay catches up an active chat mutation made while stopped.
+        h.controller.pause().stop()
+        shadowOf(Looper.getMainLooper()).idle()
+        val stoppedUpdate = updatedActive.copy(isPremium = false, unreadCount = 4)
+        h.flows.chats.value = listOf(stoppedUpdate, sampleChat(20L, title = "Other 27"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, h.setActiveChatCalls)
+
+        h.controller.start()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, h.setActiveChatCalls)
+        assertEquals(View.GONE, h.tvConvStarBadge.visibility)
+        assertEquals(2, h.updateJumpToBottomCalls)
+
+        h.controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun slowModeAndPaidMessageCollectorsGuardUnrelatedUpdatesResetOnSwitchAndReplayOnStart() {
+        val h = buildHarness()
+        val chatA = sampleChat(10L)
+        val chatB = sampleChat(20L)
+        h.currentScreen = Screen.CONVERSATION
+        h.activeChat = chatA
+        h.flows.slowModeStates.value = mapOf(10L to SlowModeState(10L, delaySeconds = 30, expiresAtEpochMs = 5_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(10L to 5L)
+
+        h.controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(listOf(10L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L), h.updatePaidMessageBannerCalls)
+
+        // Unrelated chats must trigger zero slow-mode restarts or paid-message banner refreshes.
+        for (i in 1..20) {
+            h.flows.slowModeStates.value =
+                mapOf(
+                    10L to SlowModeState(10L, delaySeconds = 30, expiresAtEpochMs = 5_000L),
+                    100L + i to SlowModeState(100L + i, delaySeconds = 10, expiresAtEpochMs = 9_000L + i),
+                )
+            h.flows.outgoingPaidMessageStarCounts.value =
+                mapOf(
+                    10L to 5L,
+                    100L + i to i.toLong(),
+                )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(listOf(10L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L), h.updatePaidMessageBannerCalls)
+
+        // Active chat changes trigger immediately.
+        h.flows.slowModeStates.value = mapOf(10L to SlowModeState(10L, delaySeconds = 30, expiresAtEpochMs = 8_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(10L to 12L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L), h.updatePaidMessageBannerCalls)
+
+        // Switching active chat triggers for the new chat.
+        h.activeChat = chatB
+        h.flows.slowModeStates.value = mapOf(10L to SlowModeState(10L, delaySeconds = 30, expiresAtEpochMs = 8_000L), 20L to SlowModeState(20L, 60, 12_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(10L to 12L, 20L to 25L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L, 20L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L, 20L), h.updatePaidMessageBannerCalls)
+
+        // Leaving Screen.CONVERSATION resets tracked state so returning to chatB applies again.
+        h.currentScreen = Screen.CHAT_LIST
+        h.flows.slowModeStates.value = mapOf(20L to SlowModeState(20L, 60, 12_000L), 999L to SlowModeState(999L, 5, 1_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(20L to 25L, 999L to 1L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L, 20L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L, 20L), h.updatePaidMessageBannerCalls)
+
+        h.currentScreen = Screen.CONVERSATION
+        h.flows.slowModeStates.value = mapOf(20L to SlowModeState(20L, 60, 12_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(20L to 25L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L, 20L, 20L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L, 20L, 20L), h.updatePaidMessageBannerCalls)
+
+        // STOPPED -> STARTED replay skips unchanged state and catches up changed state.
+        h.controller.pause().stop()
+        shadowOf(Looper.getMainLooper()).idle()
+        h.controller.restart().start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L, 20L, 20L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L, 20L, 20L), h.updatePaidMessageBannerCalls)
+
+        h.controller.pause().stop()
+        shadowOf(Looper.getMainLooper()).idle()
+        h.flows.slowModeStates.value = mapOf(20L to SlowModeState(20L, 60, 19_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(20L to 40L)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L, 20L, 20L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L, 20L, 20L), h.updatePaidMessageBannerCalls)
+
+        h.controller.start()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(10L, 10L, 20L, 20L, 20L), h.startSlowModeTickerCalls)
+        assertEquals(listOf(10L, 10L, 20L, 20L, 20L), h.updatePaidMessageBannerCalls)
+
+        h.controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun downloadProgressUsesMediaFileIdIndexAndNotifiesAllForwardedRows() {
+        val adapterSpy = spy(MessageAdapter())
+        val h = buildHarness(customMessageAdapter = adapterSpy)
+        val openChat = sampleChat(10L)
+        h.currentScreen = Screen.CONVERSATION
+        h.activeChat = openChat
+
+        val msgs =
+            listOf(
+                sampleMessage(1L, 10L, "plain text", mediaFileId = 0),
+                sampleMessage(2L, 10L, "photo original", mediaFileId = 700),
+                sampleMessage(3L, 10L, "voice note", mediaFileId = 701),
+                sampleMessage(4L, 10L, "photo forwarded", mediaFileId = 700),
+            )
+        h.flows.messages.value = mapOf(10L to msgs)
+
+        val notifiedPositions = mutableListOf<Pair<Int, Any?>>()
+        adapterSpy.registerAdapterDataObserver(
+            object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
+                override fun onItemRangeChanged(
+                    positionStart: Int,
+                    itemCount: Int,
+                    payload: Any?,
+                ) {
+                    for (pos in positionStart until positionStart + itemCount) {
+                        notifiedPositions.add(pos to payload)
+                    }
+                }
+            },
+        )
+
+        h.controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+        clearInvocations(adapterSpy)
+        notifiedPositions.clear()
+
+        // Unrelated download ticks must trigger zero currentList scans and zero notifyItemChanged calls.
+        for (i in 1..30) {
+            h.flows.downloadProgress.value = mapOf(9000 + i to DownloadProgress(9000 + i, i * 10L, 1000L, true, false))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        verify(adapterSpy, never()).currentList
+        assertTrue("Unrelated download ticks must not notify any row", notifiedPositions.isEmpty())
+
+        // Tick for forwarded mediaFileId 700 must notify BOTH positions 1 and 3 with PAYLOAD_DOWNLOAD_PROGRESS.
+        h.flows.downloadProgress.value = mapOf(700 to DownloadProgress(700, 250L, 1000L, true, false))
+        shadowOf(Looper.getMainLooper()).idle()
+        verify(adapterSpy, never()).currentList
+        assertEquals(
+            listOf(
+                1 to MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS,
+                3 to MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS,
+            ),
+            notifiedPositions,
+        )
+
+        // STOPPED -> STARTED catches up active-chat download progress.
+        notifiedPositions.clear()
+        h.controller.pause().stop()
+        shadowOf(Looper.getMainLooper()).idle()
+        h.flows.downloadProgress.value =
+            mapOf(
+                700 to DownloadProgress(700, 250L, 1000L, true, false),
+                701 to DownloadProgress(701, 500L, 1000L, true, false),
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(notifiedPositions.isEmpty())
+
+        h.controller.start()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(2 to MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS), notifiedPositions)
+
+        h.controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun benchmark500UnrelatedBackgroundUpdatesCauseZeroExtraConversationRefreshes() {
+        val adapterSpy = spy(MessageAdapter())
+        val h = buildHarness(customMessageAdapter = adapterSpy)
+        val openChat = sampleChat(10L, title = "Open Direct")
+        h.currentScreen = Screen.CONVERSATION
+        h.activeChat = openChat
+
+        val openMessages =
+            (1..50).map { idx ->
+                sampleMessage(idx.toLong(), 10L, "msg $idx", mediaFileId = if (idx % 5 == 0) idx else 0)
+            }
+        h.flows.messages.value = mapOf(10L to openMessages)
+
+        val notifiedRows = mutableListOf<Int>()
+        adapterSpy.registerAdapterDataObserver(
+            object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
+                override fun onItemRangeChanged(
+                    positionStart: Int,
+                    itemCount: Int,
+                    payload: Any?,
+                ) {
+                    if (payload == MessageAdapter.PAYLOAD_DOWNLOAD_PROGRESS) {
+                        for (pos in positionStart until positionStart + itemCount) {
+                            notifiedRows.add(pos)
+                        }
+                    }
+                }
+            },
+        )
+
+        `when`(h.tm.getDirectChatUserId(10L)).thenReturn(77L)
+        var headerActionLookups = 0
+        `when`(h.tm.getActiveChatAction(10L, 0L)).thenAnswer {
+            headerActionLookups++
+            ""
+        }
+        `when`(h.tm.getUserStatus(77L)).thenReturn(TdApi.UserStatusOnline(100))
+        val tvSubtitle = RecordingTextView(h.activity)
+        val presenceFlow =
+            ConversationPresenceReadFlow(
+                activity = h.activity,
+                telegramManager = { h.tm },
+                scope = { h.activity.lifecycleScope },
+                currentScreen = { h.currentScreen },
+                activeChat = { h.activeChat },
+                tvConvSubtitle = { tvSubtitle },
+            )
+
+        h.flows.chats.value = listOf(openChat)
+        h.flows.slowModeStates.value = mapOf(10L to SlowModeState(10L, delaySeconds = 15, expiresAtEpochMs = 10_000L))
+        h.flows.outgoingPaidMessageStarCounts.value = mapOf(10L to 3L)
+        h.flows.userStatuses.value = mapOf(77L to TdApi.UserStatusOnline(100))
+
+        presenceFlow.startConversationStatusUpdates(openChat)
+        h.controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val baseHeaderLookups = headerActionLookups
+        val baseSubtitleWrites = tvSubtitle.textWriteCount
+        val baseSetActiveCalls = h.setActiveChatCalls
+        val baseStarBadgeWrites = h.tvConvStarBadge.visibilityWriteCount
+        val baseJumpCalls = h.updateJumpToBottomCalls
+        val baseActionBannerCalls = h.updateChatActionBannerCalls
+        val baseTranslationCalls = h.updateTranslationBannerCalls
+        val baseUnreadJumpCalls = h.updateUnreadJumpBarCalls
+        val baseSlowModeCalls = h.startSlowModeTickerCalls.size
+        val basePaidBannerCalls = h.updatePaidMessageBannerCalls.size
+        clearInvocations(adapterSpy)
+        notifiedRows.clear()
+
+        val startNanos = System.nanoTime()
+        for (i in 1..500) {
+            val otherChatId = 1000L + (i % 25)
+            h.flows.chatActions.value = mapOf(otherChatId to "typing $i")
+            h.flows.userStatuses.value =
+                mapOf(
+                    77L to TdApi.UserStatusOnline(100 + i),
+                    2000L + (i % 25) to TdApi.UserStatusOffline(1_700_000_000 + i),
+                )
+            h.flows.chats.value = listOf(openChat.copy(), sampleChat(otherChatId, title = "Busy $i"))
+            h.flows.slowModeStates.value =
+                mapOf(
+                    10L to SlowModeState(10L, delaySeconds = 15, expiresAtEpochMs = 10_000L),
+                    otherChatId to SlowModeState(otherChatId, delaySeconds = 30, expiresAtEpochMs = 20_000L + i),
+                )
+            h.flows.outgoingPaidMessageStarCounts.value =
+                mapOf(
+                    10L to 3L,
+                    otherChatId to i.toLong(),
+                )
+            h.flows.downloadProgress.value =
+                mapOf(
+                    50_000 + i to DownloadProgress(50_000 + i, i.toLong(), 1000L, true, false),
+                )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000.0
+        println("LifecycleCollectorGatingTest benchmark: 500 unrelated 6-collector updates completed in %.2f ms".format(elapsedMs))
+
+        assertEquals("Zero header lookups on unrelated updates", baseHeaderLookups, headerActionLookups)
+        assertEquals("Zero subtitle TextView writes on unrelated updates", baseSubtitleWrites, tvSubtitle.textWriteCount)
+        assertEquals("Zero setActiveChat calls on unchanged active chat", baseSetActiveCalls, h.setActiveChatCalls)
+        assertEquals("Zero star badge visibility writes on unchanged active chat", baseStarBadgeWrites, h.tvConvStarBadge.visibilityWriteCount)
+        assertEquals("Zero updateJumpToBottomButton calls", baseJumpCalls, h.updateJumpToBottomCalls)
+        assertEquals("Zero updateChatActionBanner calls", baseActionBannerCalls, h.updateChatActionBannerCalls)
+        assertEquals("Zero updateTranslationBanner calls", baseTranslationCalls, h.updateTranslationBannerCalls)
+        assertEquals("Zero updateUnreadJumpBar calls", baseUnreadJumpCalls, h.updateUnreadJumpBarCalls)
+        assertEquals("Zero startSlowModeTicker restarts", baseSlowModeCalls, h.startSlowModeTickerCalls.size)
+        assertEquals("Zero updatePaidMessageBanner calls", basePaidBannerCalls, h.updatePaidMessageBannerCalls.size)
+        verify(adapterSpy, never()).currentList
+        assertTrue("Zero download progress row notifications", notifiedRows.isEmpty())
+
+        presenceFlow.cancelStatusUpdates()
         h.controller.pause().stop().destroy()
         shadowOf(Looper.getMainLooper()).idle()
     }

@@ -6,7 +6,9 @@ import com.teleflip.app.model.BoundedSet
 import com.teleflip.app.model.ChatActionBarInfo
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatFolderPolicy
+import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.CustomSoundLabel
 import com.teleflip.app.model.CustomStorySoundLabel
@@ -76,6 +78,8 @@ class ChatModelFlow(
     private val isPersistedChatMuted: (Long) -> Boolean = { chatId ->
         getPersistedMutedChatIds().contains(chatId.toString())
     },
+    private val userChatIndex: UserChatIndex = UserChatIndex(),
+    private val resolveCachedSenderName: (TdApi.MessageSender?) -> String = { "" },
 ) {
     private val suppressMutePersistence = ThreadLocal<Boolean>()
 
@@ -156,6 +160,7 @@ class ChatModelFlow(
         if (chat.type.constructor == TdApi.ChatTypePrivate.CONSTRUCTOR) {
             val privateUserId = (chat.type as TdApi.ChatTypePrivate).userId
             chatIdToUserId[chat.id] = privateUserId
+            userChatIndex.index(chat.id, privateUserId)
             val cachedPremium = subscriberCache[privateUserId]
             if (cachedPremium != null) {
                 isPremium = cachedPremium
@@ -214,22 +219,6 @@ class ChatModelFlow(
         if (suppressMutePersistence.get() != true) {
             persistChatMuted(chat.id, isMutedChat)
         }
-        val mentionAlertsOff =
-            chat.notificationSettings?.let { MentionNotificationsLabel.isOff(it) } ?: (existingModel?.mentionAlertsOff ?: false)
-        val pinnedAlertsOff =
-            chat.notificationSettings?.let { PinnedNotificationsLabel.isOff(it) } ?: (existingModel?.pinnedAlertsOff ?: false)
-        val storiesMuted =
-            chat.notificationSettings?.let { MutedStoriesLabel.isMuted(it) } ?: (existingModel?.storiesMuted ?: false)
-        val previewHidden =
-            chat.notificationSettings?.let { PreviewHiddenLabel.isHidden(it) } ?: (existingModel?.previewHidden ?: false)
-        val storyPosterHidden =
-            chat.notificationSettings?.let { StoryPosterHiddenLabel.isHidden(it) } ?: (existingModel?.storyPosterHidden ?: false)
-        val hasCustomStorySound =
-            chat.notificationSettings?.let { CustomStorySoundLabel.isCustom(it) } ?: (existingModel?.hasCustomStorySound ?: false)
-        val hasCustomSound =
-            chat.notificationSettings?.let { CustomSoundLabel.isCustom(it) } ?: (existingModel?.hasCustomSound ?: false)
-        val muteUntilEpochSeconds =
-            chat.notificationSettings?.let { MuteDurationLabel.untilEpochSeconds(it) } ?: (existingModel?.muteUntilEpochSeconds ?: 0L)
         val cloudDraft = DraftFlow.fromTdDraft(chat.draftMessage)
         if (!cloudDraft.isEmpty && !chatDrafts.containsKey(chat.id)) {
             chatDrafts[chat.id] = cloudDraft
@@ -237,6 +226,8 @@ class ChatModelFlow(
         val draftStr = chatDrafts[chat.id]?.text ?: cloudDraft.text
 
         val existingPinnedIds = existingModel?.getEffectivePinnedMessageIds() ?: emptyList()
+        val secondaryMetadata =
+            resolveChatSecondaryMetadata(chat, type, existingModel, resolveCachedSenderName)
         val newModel =
             ChatModel(
                 id = chat.id,
@@ -273,74 +264,15 @@ class ChatModelFlow(
                 // reset isForum/activeTopic and the chat fell back
                 // to the flattened view mid-conversation.
                 isForum = existingModel?.isForum ?: false,
-                // Same supergroup-side carry-over as
-                // isForum above (slice 309).
-                verificationWarningState =
-                    existingModel?.verificationWarningState ?: 0,
-                restrictionState =
-                    existingModel?.restrictionState ?: 0,
-                paidMessageStarCount =
-                    existingModel?.paidMessageStarCount ?: 0L,
-                incomingPaidMessageStarCount = existingModel?.incomingPaidMessageStarCount ?: 0L,
-                hasAutomaticTranslation =
-                    existingModel?.hasAutomaticTranslation ?: false,
-                hasLinkedChat =
-                    existingModel?.hasLinkedChat ?: false,
-                joinByRequest =
-                    existingModel?.joinByRequest ?: false,
-                joinToSendMessages =
-                    existingModel?.joinToSendMessages ?: false,
-                hasLocation =
-                    existingModel?.hasLocation ?: false,
-                isDirectMessagesGroup =
-                    existingModel?.isDirectMessagesGroup ?: false,
-                isBroadcastGroup =
-                    existingModel?.isBroadcastGroup ?: false,
-                hasDirectMessagesGroup =
-                    existingModel?.hasDirectMessagesGroup ?: false,
-                hasForumTabs = existingModel?.hasForumTabs ?: false, botInlinePlaceholder = existingModel?.botInlinePlaceholder ?: "",
-                isAdministeredDirectMessagesGroup =
-                    existingModel?.isAdministeredDirectMessagesGroup ?: false,
-                signMessages = existingModel?.signMessages ?: false, botCommandCount = existingModel?.botCommandCount ?: 0,
-                showMessageSender =
-                    existingModel?.showMessageSender ?: false,
-                hasForumSidebar =
-                    existingModel?.hasForumSidebar ?: false,
-                isSlowModeEnabled =
-                    existingModel?.isSlowModeEnabled ?: false,
-                boostLevel = existingModel?.boostLevel ?: 0, botPrivacyPolicyUrl = existingModel?.botPrivacyPolicyUrl ?: "",
-                memberCount = existingModel?.memberCount ?: 0, botHasManager = existingModel?.botHasManager ?: false,
-                supergroupCreatedDate = existingModel?.supergroupCreatedDate ?: 0, pendingRatingLevel = existingModel?.pendingRatingLevel ?: 0,
-                pendingRatingDate = existingModel?.pendingRatingDate ?: 0, hasUserNote = existingModel?.hasUserNote ?: false,
-                myRoleState = existingModel?.myRoleState ?: 0, ratingAtMaximumLevel = existingModel?.ratingAtMaximumLevel ?: false,
-                basicGroupState = existingModel?.basicGroupState ?: 0, botHasMediaPreviews = existingModel?.botHasMediaPreviews ?: false,
-                botCanManageEmojiStatus = existingModel?.botCanManageEmojiStatus ?: false, botHasMenuButton = existingModel?.botHasMenuButton ?: false,
-                publicUsername = existingModel?.publicUsername ?: "", hasCollectibleUsername = existingModel?.hasCollectibleUsername ?: false,
-                hasDisabledUsername = existingModel?.hasDisabledUsername ?: false, hasSecondaryUsername = existingModel?.hasSecondaryUsername ?: false,
-                hasBotVerificationIcon = existingModel?.hasBotVerificationIcon ?: false,
-                userLanguageCode = existingModel?.userLanguageCode ?: "", botHasAffiliateProgram = existingModel?.botHasAffiliateProgram ?: false,
-                // Live-only (UpdateChatActiveStories);
-                // carry over so a refresh does not wipe
-                // the last reported story state.
-                activeStoryState = existingModel?.activeStoryState ?: 0, botCanVerifyAccounts = existingModel?.botCanVerifyAccounts ?: false,
-                botGroupAdminRights = existingModel?.botGroupAdminRights ?: false, botShortDescription = existingModel?.botShortDescription ?: "",
-                botDescription = existingModel?.botDescription ?: "", botHasDescriptionPhoto = existingModel?.botHasDescriptionPhoto ?: false,
-                botChannelAdminRights = existingModel?.botChannelAdminRights ?: false, botCanEdit = existingModel?.botCanEdit ?: false,
-                // User-side flag (TdApi.User), not in
-                // TdApi.Chat: carry over like the
-                // supergroup fields above.
-                isCloseFriend = existingModel?.isCloseFriend ?: false, botCanJoinAttachmentMenu = existingModel?.botCanJoinAttachmentMenu ?: false,
-                restrictsNewChats = existingModel?.restrictsNewChats ?: false, botHasTopicSidebar = existingModel?.botHasTopicSidebar ?: false,
-                isSupport = existingModel?.isSupport ?: false, botSupportsGuestQueries = existingModel?.botSupportsGuestQueries ?: false,
-                isMutualContact = existingModel?.isMutualContact ?: false, botActiveUserCount = existingModel?.botActiveUserCount ?: 0,
-                isContact = existingModel?.isContact ?: false, botCanManageBots = existingModel?.botCanManageBots ?: false,
-                isInaccessibleUser = existingModel?.isInaccessibleUser ?: false, botHasTopics = existingModel?.botHasTopics ?: false,
-                addedToAttachmentMenu = existingModel?.addedToAttachmentMenu ?: false, botAllowsTopicCreation = existingModel?.botAllowsTopicCreation ?: false,
-                isDeletedAccount = existingModel?.isDeletedAccount ?: false, botIsGuard = existingModel?.botIsGuard ?: false,
-                isVerified = existingModel?.isVerified ?: false, botCanJoinGroups = existingModel?.botCanJoinGroups ?: false,
-                isBot = existingModel?.isBot ?: false, botReadsAllGroupMessages = existingModel?.botReadsAllGroupMessages ?: false,
-                activeTopicId = existingModel?.activeTopicId ?: 0L, botNeedsLocation = existingModel?.botNeedsLocation ?: false,
-                activeTopicName = existingModel?.activeTopicName ?: "", botConnectsToBusiness = existingModel?.botConnectsToBusiness ?: false,
+                // Same supergroup/user-side carry-over as isForum above.
+                verificationWarningState = existingModel?.verificationWarningState ?: 0,
+                restrictionState = existingModel?.restrictionState ?: 0,
+                paidMessageStarCount = existingModel?.paidMessageStarCount ?: 0L,
+                isInaccessibleUser = existingModel?.isInaccessibleUser ?: false,
+                isDeletedAccount = existingModel?.isDeletedAccount ?: false,
+                isMember = existingModel?.isMember ?: true,
+                activeTopicId = existingModel?.activeTopicId ?: 0L,
+                activeTopicName = existingModel?.activeTopicName ?: "",
                 order = resolveSnapshotOrder(existingModel?.order, mainPosition?.order),
                 lastMessageDate = lastMsg?.date?.toLong() ?: existingModel?.lastMessageDate ?: 0L,
                 lastMessageId = lastMsg?.id ?: existingModel?.lastMessageId ?: 0L,
@@ -352,116 +284,9 @@ class ChatModelFlow(
                 unreadMentionCount = chat.unreadMentionCount,
                 unreadReactionCount = chat.unreadReactionCount,
                 unreadPollVoteCount = chat.unreadPollVoteCount,
-                hasScheduledMessages = chat.hasScheduledMessages,
-                hasProtectedContent = chat.hasProtectedContent,
-                viewAsTopics = chat.viewAsTopics, botHasDescriptionAnimation = existingModel?.botHasDescriptionAnimation ?: false,
-                isTranslatable = chat.isTranslatable, botRevenueStatistics = existingModel?.botRevenueStatistics ?: false,
-                hasWelcomeMessages = chat.hasWelcomeMessages, botHasWebAppColors = existingModel?.botHasWebAppColors ?: false,
-                cannotBeReported = !chat.canBeReported,
-                defaultDisableNotification = chat.defaultDisableNotification,
                 blockListState = blockListStateOf(chat.blockList),
-                videoChatState = videoChatStateOf(chat.videoChat), videoChatHasDefaultParticipant = videoChatHasDefaultParticipantOf(chat.videoChat),
-                pendingJoinRequestCount =
-                    chat.pendingJoinRequests?.totalCount ?: 0,
-                hasEmojiStatus = chat.emojiStatus != null, hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
-                businessBotPaused = chat.businessBotManageBar?.isBotPaused == true, photoByYou = chat.photo?.isPersonal == true,
-                businessBotCannotReply =
-                    chat.businessBotManageBar?.let { !it.isBotPaused && !it.canBotReply } == true,
-                hasReplyKeyboard =
-                    chat.replyMarkupMessageId != 0L,
-                hasGiftColors = chat.upgradedGiftColors != null, hasProfileAccentColor = chat.profileAccentColorId != -1,
-                hasEmojiBackground =
-                    chat.backgroundCustomEmojiId != 0L ||
-                        chat.profileBackgroundCustomEmojiId != 0L,
-                hasBusinessBotManageBar =
-                    chat.businessBotManageBar != null,
-                actionBarState = chatActionBarState(chat.actionBar),
                 actionBarInfo = chatActionBarInfo(chat.actionBar),
-                hasTextComposition =
-                    chat.textCompositionParameters != null,
-                textCompositionFixText =
-                    chat.textCompositionParameters?.fixText == true,
-                textCompositionAddEmojis =
-                    chat.textCompositionParameters?.addEmojis == true,
-                aiTranslateLanguage =
-                    TextCompositionLabel.normalizeLanguage(
-                        chat.textCompositionParameters?.translateToLanguageCode,
-                    ),
-                aiStyleName =
-                    normalizeAiStyleName(
-                        chat.textCompositionParameters?.styleName,
-                    ),
-                availableReactionsState =
-                    availableReactionsStateOf(
-                        chat.availableReactions,
-                    ),
-                hasMessageSenderChoice =
-                    chat.messageSenderId != null,
-                // Live-only (UpdateChatOnlineMemberCount);
-                // carry over so a refresh does not wipe
-                // the last reported count.
-                onlineMemberCount =
-                    existingModel?.onlineMemberCount ?: 0,
-                isReadOnlyGroup =
-                    readOnlyGroupOf(type, chat.permissions),
-                isTextOnlyGroup =
-                    textOnlyGroupOf(type, chat.permissions),
-                isReactionsOffGroup =
-                    reactionsOffGroupOf(type, chat.permissions),
-                isLinkPreviewsOffGroup =
-                    linkPreviewsOffGroupOf(type, chat.permissions),
-                isPinningOffGroup = pinningOffGroupOf(type, chat.permissions),
-                isInvitesOffGroup =
-                    invitesOffGroupOf(type, chat.permissions),
-                isOtherMessagesOffGroup =
-                    otherMessagesOffGroupOf(type, chat.permissions),
-                isPollsOffGroup =
-                    pollsOffGroupOf(type, chat.permissions),
-                isInfoLockedGroup =
-                    infoLockedGroupOf(type, chat.permissions),
-                isTopicsLockedGroup =
-                    topicsLockedGroupOf(
-                        type,
-                        (existingModel?.isForum ?: false) ||
-                            chat.viewAsTopics,
-                        chat.permissions,
-                    ),
-                isTagEditableGroup =
-                    tagEditableGroupOf(type, chat.permissions),
-                // SecretChat-side state (TdApi.SecretChat), not in TdApi.Chat: carry over so a refresh does not wipe it.
-                secretChatState = existingModel?.secretChatState ?: 0, userRatingLevel = existingModel?.userRatingLevel ?: 0,
-                birthdateCode = existingModel?.birthdateCode ?: 0, secretChatOrigin = existingModel?.secretChatOrigin ?: 0,
-                secretChatLayer = existingModel?.secretChatLayer ?: 0,
-                // FullInfo-side flags, not in TdApi.Chat: carry over so a refresh does not wipe the last reported state.
-                hasHiddenMembers = existingModel?.hasHiddenMembers ?: false, canGetRevenueStatistics = existingModel?.canGetRevenueStatistics ?: false,
-                hasAggressiveAntiSpamEnabled = existingModel?.hasAggressiveAntiSpamEnabled ?: false, botVerified = existingModel?.botVerified ?: false,
-                usesUnofficialApp = existingModel?.usesUnofficialApp ?: false, canGetStatistics = existingModel?.canGetStatistics ?: false,
-                canToggleAggressiveAntiSpam = existingModel?.canToggleAggressiveAntiSpam ?: false, hasPersonalChat = existingModel?.hasPersonalChat ?: false,
-                canGetStarRevenueStatistics = existingModel?.canGetStarRevenueStatistics ?: false, hasSharedTheme = existingModel?.hasSharedTheme ?: false,
-                canEnablePaidReaction = existingModel?.canEnablePaidReaction ?: false,
-                canEnablePaidMessages = existingModel?.canEnablePaidMessages ?: false, setChatBackground = existingModel?.setChatBackground ?: false,
-                groupInCommonCount = existingModel?.groupInCommonCount ?: 0, canSetStickerSet = existingModel?.canSetStickerSet ?: false,
-                hasPinnedStories = existingModel?.hasPinnedStories ?: false, canSetLocation = existingModel?.canSetLocation ?: false,
-                hasPostedToProfileStories = existingModel?.hasPostedToProfileStories ?: false, unrestrictBoostCount = existingModel?.unrestrictBoostCount ?: 0,
-                wasUpgradedFromBasicGroup = existingModel?.wasUpgradedFromBasicGroup ?: false, administratorCount = existingModel?.administratorCount ?: 0,
-                canHaveSponsoredMessages = existingModel?.canHaveSponsoredMessages ?: false, hasPaidMediaAllowed = existingModel?.hasPaidMediaAllowed ?: false,
-                canHideMembers = existingModel?.canHideMembers ?: false, hasTonWalletCard = existingModel?.hasTonWalletCard ?: false,
-                hasBusinessInfo = existingModel?.hasBusinessInfo ?: false, hasBusinessStartPage = existingModel?.hasBusinessStartPage ?: false,
-                hasBusinessOpeningHours = existingModel?.hasBusinessOpeningHours ?: false, hasBusinessLocation = existingModel?.hasBusinessLocation ?: false,
-                hasPublicPhoto = existingModel?.hasPublicPhoto ?: false, hasBusinessGreetingMessage = existingModel?.hasBusinessGreetingMessage ?: false,
-                isInCommunity = existingModel?.isInCommunity ?: false, restrictedCount = existingModel?.restrictedCount ?: 0,
-                giftCount = existingModel?.giftCount ?: 0, hasGuardBot = existingModel?.hasGuardBot ?: false, canSendGift = existingModel?.canSendGift ?: false,
-                myBoostCount = existingModel?.myBoostCount ?: 0, bannedCount = existingModel?.bannedCount ?: 0, pinnedAlertsOff = pinnedAlertsOff,
-                hasCustomEmojiStickerSet = existingModel?.hasCustomEmojiStickerSet ?: false, mentionAlertsOff = mentionAlertsOff, storiesMuted = storiesMuted,
-                hasPersonalPhoto = existingModel?.hasPersonalPhoto ?: false, showsGiftButton = existingModel?.showsGiftButton ?: false,
-                sponsoredMessagesEnabled = existingModel?.sponsoredMessagesEnabled ?: false, mainProfileTabState = existingModel?.mainProfileTabState ?: 0,
-                voiceNotesRestricted = existingModel?.voiceNotesRestricted ?: false, privateForwards = existingModel?.privateForwards ?: false,
-                privateCalls = existingModel?.privateCalls ?: false, phonePrivacyException = existingModel?.phonePrivacyException ?: false,
-                cannotBeCalled = existingModel?.cannotBeCalled ?: false, memberListUnavailable = existingModel?.memberListUnavailable ?: false,
-                noVideoCalls = existingModel?.noVideoCalls ?: false, hasProfileAudio = existingModel?.hasProfileAudio ?: false, hasCustomSound = hasCustomSound,
-                previewHidden = previewHidden, storyPosterHidden = storyPosterHidden, hasCustomStorySound = hasCustomStorySound,
-                muteUntilEpochSeconds = muteUntilEpochSeconds, historyVisibleToNewMembers = existingModel?.historyVisibleToNewMembers ?: false,
-                hasGroupStickerSet = existingModel?.hasGroupStickerSet ?: false,
+                secondaryMetadata = secondaryMetadata,
             )
 
         synchronized(pendingChats) {
@@ -471,6 +296,289 @@ class ChatModelFlow(
         scheduleChatListFlush()
     }
 }
+
+/**
+ * Carries over [existingModel]'s [ChatSecondaryMetadata] as a single reference,
+ * only allocating a copy when a `TdApi.Chat`-derived or notification-derived
+ * secondary field actually differs from [existingModel]. Normalizes back to
+ * `null` when all secondary fields are at their defaults.
+ */
+private fun resolveChatSecondaryMetadata(
+    chat: TdApi.Chat,
+    type: ChatType,
+    existingModel: ChatModel?,
+    resolveCachedSenderName: (TdApi.MessageSender?) -> String,
+): ChatSecondaryMetadata? {
+    val existing = existingModel?.secondaryMetadata
+    val base = existing ?: ChatSecondaryMetadata.EMPTY
+    val notifValues = resolveNotifSecondaryValues(chat.notificationSettings, base)
+    val welcomeMessageCount = if (chat.hasWelcomeMessages) base.welcomeMessageCount else 0
+    val isTopicsLockedGroup =
+        topicsLockedGroupOf(type, (existingModel?.isForum ?: false) || chat.viewAsTopics, chat.permissions)
+    val messageSenderInfo =
+        extractMessageSenderIdentity(
+            sender = chat.messageSenderId,
+            existingModel = existingModel,
+            targetChatId = chat.id,
+            fallbackChatTitle = chat.title.orEmpty(),
+            resolveCachedSenderName = resolveCachedSenderName,
+        ).toInfoOrNull()
+
+    val notifChanged =
+        hasNotifSecondaryChange(
+            base,
+            notifValues.mentionAlertsOff,
+            notifValues.pinnedAlertsOff,
+            notifValues.storiesMuted,
+            notifValues.previewHidden,
+            notifValues.storyPosterHidden,
+            notifValues.hasCustomStorySound,
+            notifValues.hasCustomSound,
+            notifValues.muteUntilEpochSeconds,
+        )
+    val chatFlagsChanged =
+        hasChatFlagSecondaryChange(base, chat, welcomeMessageCount) ||
+            hasChatUiSecondaryChange(base, chat, messageSenderInfo) ||
+            hasGroupPermissionSecondaryChange(base, type, chat.permissions, isTopicsLockedGroup)
+    if (!notifChanged && !chatFlagsChanged) {
+        return existing
+    }
+    return copyChatSecondaryMetadata(
+        base,
+        chat,
+        type,
+        welcomeMessageCount,
+        isTopicsLockedGroup,
+        messageSenderInfo,
+        notifValues.mentionAlertsOff,
+        notifValues.pinnedAlertsOff,
+        notifValues.storiesMuted,
+        notifValues.previewHidden,
+        notifValues.storyPosterHidden,
+        notifValues.hasCustomStorySound,
+        notifValues.hasCustomSound,
+        notifValues.muteUntilEpochSeconds,
+    )
+}
+
+private class NotifSecondaryValues(
+    val mentionAlertsOff: Boolean,
+    val pinnedAlertsOff: Boolean,
+    val storiesMuted: Boolean,
+    val previewHidden: Boolean,
+    val storyPosterHidden: Boolean,
+    val hasCustomStorySound: Boolean,
+    val hasCustomSound: Boolean,
+    val muteUntilEpochSeconds: Long,
+)
+
+private fun resolveNotifSecondaryValues(
+    notif: TdApi.ChatNotificationSettings?,
+    base: ChatSecondaryMetadata,
+): NotifSecondaryValues =
+    if (notif == null) {
+        NotifSecondaryValues(
+            mentionAlertsOff = base.mentionAlertsOff,
+            pinnedAlertsOff = base.pinnedAlertsOff,
+            storiesMuted = base.storiesMuted,
+            previewHidden = base.previewHidden,
+            storyPosterHidden = base.storyPosterHidden,
+            hasCustomStorySound = base.hasCustomStorySound,
+            hasCustomSound = base.hasCustomSound,
+            muteUntilEpochSeconds = base.muteUntilEpochSeconds,
+        )
+    } else {
+        NotifSecondaryValues(
+            mentionAlertsOff = MentionNotificationsLabel.isOff(notif),
+            pinnedAlertsOff = PinnedNotificationsLabel.isOff(notif),
+            storiesMuted = MutedStoriesLabel.isMuted(notif),
+            previewHidden = PreviewHiddenLabel.isHidden(notif),
+            storyPosterHidden = StoryPosterHiddenLabel.isHidden(notif),
+            hasCustomStorySound = CustomStorySoundLabel.isCustom(notif),
+            hasCustomSound = CustomSoundLabel.isCustom(notif),
+            muteUntilEpochSeconds = MuteDurationLabel.untilEpochSeconds(notif),
+        )
+    }
+
+@Suppress("LongParameterList")
+private fun copyChatSecondaryMetadata(
+    base: ChatSecondaryMetadata,
+    chat: TdApi.Chat,
+    type: ChatType,
+    welcomeMessageCount: Int,
+    isTopicsLockedGroup: Boolean,
+    messageSenderInfo: ChatMessageSenderInfo?,
+    mentionAlertsOff: Boolean,
+    pinnedAlertsOff: Boolean,
+    storiesMuted: Boolean,
+    previewHidden: Boolean,
+    storyPosterHidden: Boolean,
+    hasCustomStorySound: Boolean,
+    hasCustomSound: Boolean,
+    muteUntilEpochSeconds: Long,
+): ChatSecondaryMetadata? {
+    val params = chat.textCompositionParameters
+    val bar = chat.businessBotManageBar
+    val hasEmojiBg = chat.backgroundCustomEmojiId != 0L || chat.profileBackgroundCustomEmojiId != 0L
+    return base.copy(
+        hasScheduledMessages = chat.hasScheduledMessages,
+        hasProtectedContent = chat.hasProtectedContent,
+        viewAsTopics = chat.viewAsTopics,
+        isTranslatable = chat.isTranslatable,
+        hasWelcomeMessages = chat.hasWelcomeMessages,
+        welcomeMessageCount = welcomeMessageCount,
+        cannotBeReported = !chat.canBeReported,
+        defaultDisableNotification = chat.defaultDisableNotification,
+        videoChatState = videoChatStateOf(chat.videoChat),
+        videoChatHasDefaultParticipant = videoChatHasDefaultParticipantOf(chat.videoChat),
+        pendingJoinRequestCount = chat.pendingJoinRequests?.totalCount ?: 0,
+        hasEmojiStatus = chat.emojiStatus != null,
+        emojiStatusExpirationDate = chat.emojiStatus?.expirationDate ?: 0,
+        hasAnimatedChatPhoto = chat.photo?.hasAnimation == true,
+        photoByYou = chat.photo?.isPersonal == true,
+        businessBotPaused = bar?.isBotPaused == true,
+        businessBotCannotReply = bar != null && !bar.isBotPaused && !bar.canBotReply,
+        hasReplyKeyboard = chat.replyMarkupMessageId != 0L,
+        hasGiftColors = chat.upgradedGiftColors != null,
+        hasProfileAccentColor = chat.profileAccentColorId != -1,
+        hasEmojiBackground = hasEmojiBg,
+        hasBusinessBotManageBar = bar != null,
+        actionBarState = chatActionBarState(chat.actionBar),
+        hasTextComposition = params != null,
+        textCompositionFixText = params?.fixText == true,
+        textCompositionAddEmojis = params?.addEmojis == true,
+        aiTranslateLanguage = TextCompositionLabel.normalizeLanguage(params?.translateToLanguageCode),
+        aiStyleName = normalizeAiStyleName(params?.styleName),
+        availableReactionsState = availableReactionsStateOf(chat.availableReactions),
+        hasMessageSenderChoice = chat.messageSenderId != null,
+        messageSenderInfo = messageSenderInfo,
+        isReadOnlyGroup = readOnlyGroupOf(type, chat.permissions),
+        isTextOnlyGroup = textOnlyGroupOf(type, chat.permissions),
+        isReactionsOffGroup = reactionsOffGroupOf(type, chat.permissions),
+        isLinkPreviewsOffGroup = linkPreviewsOffGroupOf(type, chat.permissions),
+        isPinningOffGroup = pinningOffGroupOf(type, chat.permissions),
+        isInvitesOffGroup = invitesOffGroupOf(type, chat.permissions),
+        isOtherMessagesOffGroup = otherMessagesOffGroupOf(type, chat.permissions),
+        isPollsOffGroup = pollsOffGroupOf(type, chat.permissions),
+        isInfoLockedGroup = infoLockedGroupOf(type, chat.permissions),
+        isTopicsLockedGroup = isTopicsLockedGroup,
+        isTagEditableGroup = tagEditableGroupOf(type, chat.permissions),
+        mentionAlertsOff = mentionAlertsOff,
+        pinnedAlertsOff = pinnedAlertsOff,
+        storiesMuted = storiesMuted,
+        previewHidden = previewHidden,
+        storyPosterHidden = storyPosterHidden,
+        hasCustomStorySound = hasCustomStorySound,
+        hasCustomSound = hasCustomSound,
+        muteUntilEpochSeconds = muteUntilEpochSeconds,
+    ).orNullIfEmpty()
+}
+
+@Suppress("LongParameterList")
+private fun hasNotifSecondaryChange(
+    base: ChatSecondaryMetadata,
+    mentionAlertsOff: Boolean,
+    pinnedAlertsOff: Boolean,
+    storiesMuted: Boolean,
+    previewHidden: Boolean,
+    storyPosterHidden: Boolean,
+    hasCustomStorySound: Boolean,
+    hasCustomSound: Boolean,
+    muteUntilEpochSeconds: Long,
+): Boolean =
+    base.mentionAlertsOff != mentionAlertsOff ||
+        base.pinnedAlertsOff != pinnedAlertsOff ||
+        base.storiesMuted != storiesMuted ||
+        base.previewHidden != previewHidden ||
+        base.storyPosterHidden != storyPosterHidden ||
+        base.hasCustomStorySound != hasCustomStorySound ||
+        base.hasCustomSound != hasCustomSound ||
+        base.muteUntilEpochSeconds != muteUntilEpochSeconds
+
+private fun hasChatFlagSecondaryChange(
+    base: ChatSecondaryMetadata,
+    chat: TdApi.Chat,
+    welcomeMessageCount: Int,
+): Boolean =
+    hasChatCoreFlagSecondaryChange(base, chat, welcomeMessageCount) ||
+        hasChatVideoOrEmojiSecondaryChange(base, chat)
+
+private fun hasChatCoreFlagSecondaryChange(
+    base: ChatSecondaryMetadata,
+    chat: TdApi.Chat,
+    welcomeMessageCount: Int,
+): Boolean =
+    base.hasScheduledMessages != chat.hasScheduledMessages ||
+        base.hasProtectedContent != chat.hasProtectedContent ||
+        base.viewAsTopics != chat.viewAsTopics ||
+        base.isTranslatable != chat.isTranslatable ||
+        base.hasWelcomeMessages != chat.hasWelcomeMessages ||
+        base.welcomeMessageCount != welcomeMessageCount ||
+        base.cannotBeReported != !chat.canBeReported ||
+        base.defaultDisableNotification != chat.defaultDisableNotification
+
+private fun hasChatVideoOrEmojiSecondaryChange(
+    base: ChatSecondaryMetadata,
+    chat: TdApi.Chat,
+): Boolean =
+    base.videoChatState != videoChatStateOf(chat.videoChat) ||
+        base.videoChatHasDefaultParticipant != videoChatHasDefaultParticipantOf(chat.videoChat) ||
+        base.pendingJoinRequestCount != (chat.pendingJoinRequests?.totalCount ?: 0) ||
+        base.hasEmojiStatus != (chat.emojiStatus != null) ||
+        base.emojiStatusExpirationDate != (chat.emojiStatus?.expirationDate ?: 0)
+
+private fun hasChatUiSecondaryChange(
+    base: ChatSecondaryMetadata,
+    chat: TdApi.Chat,
+    messageSenderInfo: ChatMessageSenderInfo?,
+): Boolean {
+    val bar = chat.businessBotManageBar
+    val params = chat.textCompositionParameters
+    return base.hasAnimatedChatPhoto != (chat.photo?.hasAnimation == true) ||
+        base.photoByYou != (chat.photo?.isPersonal == true) ||
+        base.businessBotPaused != (bar?.isBotPaused == true) ||
+        base.businessBotCannotReply != (bar?.let { !it.isBotPaused && !it.canBotReply } == true) ||
+        base.hasReplyKeyboard != (chat.replyMarkupMessageId != 0L) ||
+        base.hasGiftColors != (chat.upgradedGiftColors != null) ||
+        base.hasProfileAccentColor != (chat.profileAccentColorId != -1) ||
+        base.hasEmojiBackground != (chat.backgroundCustomEmojiId != 0L || chat.profileBackgroundCustomEmojiId != 0L) ||
+        base.hasBusinessBotManageBar != (bar != null) ||
+        base.actionBarState != chatActionBarState(chat.actionBar) ||
+        hasTextCompositionOrReactionChange(base, chat, params, messageSenderInfo)
+}
+
+private fun hasTextCompositionOrReactionChange(
+    base: ChatSecondaryMetadata,
+    chat: TdApi.Chat,
+    params: TdApi.TextCompositionParameters?,
+    messageSenderInfo: ChatMessageSenderInfo?,
+): Boolean =
+    base.hasTextComposition != (params != null) ||
+        base.textCompositionFixText != (params?.fixText == true) ||
+        base.textCompositionAddEmojis != (params?.addEmojis == true) ||
+        base.aiTranslateLanguage != TextCompositionLabel.normalizeLanguage(params?.translateToLanguageCode) ||
+        base.aiStyleName != normalizeAiStyleName(params?.styleName) ||
+        base.availableReactionsState != availableReactionsStateOf(chat.availableReactions) ||
+        base.hasMessageSenderChoice != (chat.messageSenderId != null) ||
+        base.messageSenderInfo != messageSenderInfo
+
+private fun hasGroupPermissionSecondaryChange(
+    base: ChatSecondaryMetadata,
+    type: ChatType,
+    permissions: TdApi.ChatPermissions?,
+    isTopicsLockedGroup: Boolean,
+): Boolean =
+    base.isReadOnlyGroup != readOnlyGroupOf(type, permissions) ||
+        base.isTextOnlyGroup != textOnlyGroupOf(type, permissions) ||
+        base.isReactionsOffGroup != reactionsOffGroupOf(type, permissions) ||
+        base.isLinkPreviewsOffGroup != linkPreviewsOffGroupOf(type, permissions) ||
+        base.isPinningOffGroup != pinningOffGroupOf(type, permissions) ||
+        base.isInvitesOffGroup != invitesOffGroupOf(type, permissions) ||
+        base.isOtherMessagesOffGroup != otherMessagesOffGroupOf(type, permissions) ||
+        base.isPollsOffGroup != pollsOffGroupOf(type, permissions) ||
+        base.isInfoLockedGroup != infoLockedGroupOf(type, permissions) ||
+        base.isTopicsLockedGroup != isTopicsLockedGroup ||
+        base.isTagEditableGroup != tagEditableGroupOf(type, permissions)
 
 /** BlockedChatLabel code for a TDLib block list. */
 internal fun blockListStateOf(blockList: TdApi.BlockList?): Int =

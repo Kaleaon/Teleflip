@@ -34,6 +34,7 @@ class ConversationDpadViews(
     val btnJumpUnreadReaction: () -> Button? = { null },
     val layoutSavedFilterBanner: () -> View? = { null },
     val btnJumpToBottom: () -> Button? = { null },
+    val inChatSearchButtons: () -> List<Button> = { emptyList() },
 )
 
 @Suppress("LongParameterList")
@@ -52,6 +53,7 @@ class ConversationDpadActions(
     },
     val cycleTopBanner: (Int) -> Boolean = { false },
     val expandTopBannerAndFocus: () -> Boolean = { false },
+    val focusInChatSearchBannerIfVisible: () -> Boolean = { false },
     val visibleJumpPills: () -> List<Button> = { emptyList() },
 )
 
@@ -91,6 +93,11 @@ class ConversationDpadFlow(
             R.id.btn_jump_unread_mention,
             R.id.btn_jump_unread_reaction,
             -> handleUnifiedJumpStripDpad(keyCode, focused, count)
+            R.id.btn_in_chat_search_prev,
+            R.id.btn_in_chat_search_next,
+            R.id.btn_in_chat_search_list,
+            R.id.btn_in_chat_search_close,
+            -> handleInChatSearchBannerDpad(keyCode, focused, count)
             R.id.layout_translation_banner,
             R.id.layout_pinned_banner,
             R.id.layout_saved_filter_banner,
@@ -103,6 +110,40 @@ class ConversationDpadFlow(
             else -> null
         }
 
+    private fun handleInChatSearchBannerDpad(
+        keyCode: Int,
+        focused: View?,
+        count: Int,
+    ): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val buttons = views.inChatSearchButtons().filter { isViewVisible(it) }
+                if (buttons.isNotEmpty()) {
+                    val idx = buttons.indexOfFirst { it === focused }
+                    val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
+                    val target =
+                        if (idx == -1) buttons.first() else buttons[(idx + delta).coerceIn(0, buttons.lastIndex)]
+                    if (!target.requestFocus()) {
+                        target.requestFocusFromTouch()
+                    }
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                actions.focusActiveCallOverlayIfVisible()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (actions.expandTopBannerAndFocus()) {
+                    actions.clearFocusedMessageId()
+                    true
+                } else {
+                    focusZoneBelowTopBanner(count)
+                }
+            }
+            else -> false
+        }
+
     private fun handleConversationActionBannerDpad(
         keyCode: Int,
         focused: View?,
@@ -112,7 +153,9 @@ class ConversationDpadFlow(
             KeyEvent.KEYCODE_DPAD_LEFT -> handleActionBannerHorizontalDpad(isRight = false, focused = focused)
             KeyEvent.KEYCODE_DPAD_RIGHT -> handleActionBannerHorizontalDpad(isRight = true, focused = focused)
             KeyEvent.KEYCODE_DPAD_UP -> {
-                actions.focusActiveCallOverlayIfVisible()
+                if (!actions.focusInChatSearchBannerIfVisible()) {
+                    actions.focusActiveCallOverlayIfVisible()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> focusZoneBelowTopBanner(count)
@@ -158,7 +201,9 @@ class ConversationDpadFlow(
                 true
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
-                actions.focusActiveCallOverlayIfVisible()
+                if (!actions.focusInChatSearchBannerIfVisible()) {
+                    actions.focusActiveCallOverlayIfVisible()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> focusZoneBelowTopBanner(count)
@@ -447,6 +492,9 @@ class ConversationDpadFlow(
                 views.layoutTranslationBanner()?.requestFocus()
             }
             actions.focusActionBannerIfVisible() -> {
+                actions.clearFocusedMessageId()
+            }
+            actions.focusInChatSearchBannerIfVisible() -> {
                 actions.clearFocusedMessageId()
             }
             actions.focusActiveCallOverlayIfVisible() -> {

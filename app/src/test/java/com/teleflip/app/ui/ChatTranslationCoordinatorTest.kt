@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MediaType
@@ -34,8 +35,7 @@ class ChatTranslationCoordinatorTest {
             unreadCount = 0,
             chatType = ChatType.CHANNEL,
             avatarLetters = "CH",
-            isTranslatable = isTranslatable,
-            hasAutomaticTranslation = hasAutomaticTranslation,
+            secondaryMetadata = ChatSecondaryMetadata(isTranslatable = isTranslatable, hasAutomaticTranslation = hasAutomaticTranslation),
         )
 
     private fun textMessage(

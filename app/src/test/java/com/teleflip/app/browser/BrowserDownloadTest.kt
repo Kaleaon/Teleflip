@@ -68,6 +68,112 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testContentDispositionGrammarAndPlusSign() {
+        // Parameter names are case-insensitive, and the RFC 5987
+        // form carries a language tag between the quotes.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; FILENAME=\"report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "réport+final.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; FileName*=UTF-8'en'r%C3%A9port+final.pdf",
+                "application/pdf",
+            ),
+        )
+        // The named charset decodes the bytes, not UTF-8 by fiat.
+        assertEquals(
+            "réport.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=ISO-8859-1''r%E9port.pdf",
+                "application/pdf",
+            ),
+        )
+        // A longer parameter name ending in filename is not it.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; xfilename=\"decoy.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // An escaped quote inside the quoted name is content.
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\\"b.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // A plus in a path segment is a plus, not a space.
+        assertEquals(
+            "a+b.zip",
+            BrowserDownload.filenameFor("https://example.com/a+b.zip", null, "application/zip"),
+        )
+    }
+
+    @Test
+    fun testContentDispositionParametersAreNotTextInsideOtherValues() {
+        // Filename-looking text inside another parameter's quoted
+        // value is that value's content, not a parameter of its own,
+        // even when a semicolon inside the quotes precedes it.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note=\"see; filename=decoy.pdf\"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // The same holds for an unquoted value carrying the text.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note=filename=decoy.pdf; filename=real.pdf",
+                "application/pdf",
+            ),
+        )
+        // A blank RFC 5987 name does not shadow the plain filename
+        // the server sent beside it as the fallback.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // A blank plain name likewise falls through to the URL.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\"",
+                "application/pdf",
+            ),
+        )
+        // A semicolon inside a quoted extended value is content.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=\"UTF-8''a;b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testUrlSegmentUsedWhenNoHeader() {
         assertEquals(
             "photo.jpg",
@@ -80,6 +186,208 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testHostIsNotAFilenameWhenUrlHasNoPath() {
+        // A download served from the site root has no path segment
+        // to name it after: the host is not a filename, so the
+        // MIME fallback names it instead of "example.com".
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com", null, "application/pdf"),
+        )
+        // The query-driven form is the same download.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com?download=1",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com#frag", null, "application/pdf"),
+        )
+        // Credentials, a port, and an IPv6 literal are authority,
+        // not a path segment either.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://user:pass@example.com:8080",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.zip",
+            BrowserDownload.filenameFor("https://[::1]:8080", null, "application/zip"),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("//example.com", null, "application/pdf"),
+        )
+        // A root slash already fell back, and a real path segment
+        // that merely looks like a host is still the filename.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor("https://example.com/", null, "application/pdf"),
+        )
+        assertEquals(
+            "example.com",
+            BrowserDownload.filenameFor(
+                "https://example.com/example.com",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testRepairedSchemeSlashesStillLeaveHostOutOfFilename() {
+        // The loader repairs a special scheme's missing,
+        // single, or extra slashes into the same authority
+        // (https:example.com, https:/example.com and
+        // https:///example.com all load https://example.com/),
+        // so a root download spelled any of those ways has
+        // no path segment either and the MIME fallback names
+        // it, never the host or the scheme token. A real
+        // path after the repaired authority still names the
+        // file, and a doubled slash inside the path is path,
+        // not authority.
+        val rootSpellings =
+            listOf(
+                "https:example.com",
+                "https:/example.com",
+                "https:///example.com",
+                "https:////example.com",
+                "HTTPS:EXAMPLE.COM",
+                "https:user@example.com:8080",
+                "https:[::1]:8080",
+                "ftp:example.com",
+                "ws:example.com",
+                "///example.com",
+                "https:example.com?download=1",
+            )
+        for (url in rootSpellings) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https:example.com/report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https:///example.com/report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com//report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testUrlTailSegmentNamingNothingDoesNotShadowRealSegment() {
+        // A trailing slash leaves an empty last segment, and
+        // the empty tail shadowed the real name before it:
+        // the same download spelled without the slash saved
+        // as report.pdf, with it as download.pdf. A tail
+        // that names nothing — empty, only path parameters,
+        // only dots or spaces once decoded — is skipped for
+        // the last segment that does name the file, while a
+        // path with no naming segment at all still falls
+        // back, and an extension-only tail is a name and
+        // keeps its extension.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/report.pdf/",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/report.pdf//",
+                null,
+                "application/pdf",
+            ),
+        )
+        // The directory spelling names the same file with
+        // and without its trailing slash.
+        assertEquals(
+            "files.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        // A double-dot tail is not a tail naming nothing:
+        // it resolves, leaving the root, so the fallback
+        // names that download (see the dot-segment test).
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%2E%2E",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%20",
+                null,
+                "application/pdf",
+            ),
+        )
+        // Nothing naming anywhere: the MIME fallback, as
+        // before.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/%2E%2E/",
+                null,
+                "application/pdf",
+            ),
+        )
+        // An extension-only tail names something and is not
+        // skipped for the segment before it.
+        assertEquals(
+            "download.zip",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/.zip",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testUrlSegmentPercentDecoded() {
         assertEquals(
             "my file.zip",
@@ -87,6 +395,1231 @@ class BrowserDownloadTest {
                 "https://example.com/my%20file.zip",
                 null,
                 "application/zip",
+            ),
+        )
+    }
+
+    @Test
+    fun testStrayPercentDoesNotBlockDecoding() {
+        // A percent that is not an escape is a literal percent,
+        // not a reason to leave the whole name encoded: the
+        // valid escapes around it still decode.
+        assertEquals(
+            "réport%zz.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/r%C3%A9port%zz.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "100% done file.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/100%25%20done%20file.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "100%_done file.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/100%_done%20file.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        // The same holds in the RFC 5987 form, and a plus beside
+        // the stray percent stays a plus.
+        assertEquals(
+            "réport+%2.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''r%C3%A9port+%2.pdf",
+                "application/pdf",
+            ),
+        )
+        // A trailing lone percent is literal, as before.
+        assertEquals(
+            "100%.pdf",
+            BrowserDownload.filenameFor("https://example.com/100%.pdf", null, "application/pdf"),
+        )
+    }
+
+    @Test
+    fun testUrlPathParametersAreNotPartOfFilename() {
+        // A semicolon in a URL path segment starts path
+        // parameters, not filename text: servlet containers put
+        // the session id there, and it must not ride into the
+        // saved name (nor push a second extension onto it).
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/download;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf;foo=bar;baz=qux",
+                null,
+                "application/pdf",
+            ),
+        )
+        // A segment that is only path parameters names nothing,
+        // so the MIME fallback names that download.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        // An encoded semicolon is filename content, not a
+        // delimiter, and stays.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%3Bb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testBackslashIsAPathSeparatorInDownloadUrl() {
+        // The loader reads a backslash in an http(s) address as a
+        // path separator, so the download namer must too: the
+        // last segment names the file, not the whole tail with
+        // the separators flattened into underscores, and a
+        // backslash-only path is still a path (not the host, and
+        // not no path at all).
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com\\files\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https:\\\\example.com\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "//example.com\\report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        // A backslash path with no file segment still names
+        // nothing, so the MIME fallback names that download.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https:\\\\example.com\\",
+                null,
+                "application/pdf",
+            ),
+        )
+        // An encoded backslash is filename content, not a
+        // separator, and is flattened by the sanitiser as before.
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%5Cb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testSingleQuotedContentDispositionFilename() {
+        // Sloppy servers single-quote the filename instead of
+        // double-quoting it (the platform's own guesser reads
+        // that spelling too). The quotes are quoting, not name
+        // text: left in, the saved file carried them and gained
+        // a second extension, because the quoted tail is not an
+        // extension. A space or semicolon inside the quotes is
+        // name content, as in the double-quoted form.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='report.pdf'",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='my report.pdf'",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='a;b.pdf'; size=12",
+                "application/pdf",
+            ),
+        )
+        // Filename-looking text inside another single-quoted
+        // value is that value's content, not a parameter.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note='see; filename=decoy.pdf'; filename=real.pdf",
+                "application/pdf",
+            ),
+        )
+        // An apostrophe that is not quoting stays: unquoted and
+        // double-quoted names keep theirs, and the RFC 5987
+        // form's own single quotes still parse as before.
+        assertEquals(
+            "O'Brien.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=O'Brien.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "O'Brien.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"O'Brien.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''report.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        // An empty single-quoted name names nothing, so the URL
+        // segment names the download.
+        assertEquals(
+            "from-url.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/from-url.pdf",
+                "attachment; filename=''",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testEscapedPunctuationInContentDispositionFilename() {
+        // A backslash before punctuation is an escape, not name
+        // text: servers that escape the delimiters in a quoted
+        // name mean the punctuation itself, so the backslash
+        // must not ride into the saved name as an underscore.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\;b.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"my\\ report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a,b=c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\,b\\=c.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // The sloppy single-quoted spelling escapes the same way.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='a\\;b.pdf'; size=12",
+                "application/pdf",
+            ),
+        )
+        // A bare value escapes too: the escaped semicolon does
+        // not end the parameter, and an escaped space does not
+        // end the token.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=a\\;b.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=my\\ report.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        // Escaped filename-looking text inside another value is
+        // that value's content, not a parameter of its own.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note=see\\; filename=decoy.pdf; filename=real.pdf",
+                "application/pdf",
+            ),
+        )
+        // A backslash before a letter is no escape: a Windows-
+        // style path still flattens in the sanitiser, and an
+        // escaped backslash is one backslash, flattened too.
+        assertEquals(
+            "a_b_c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\b\\c.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\\\b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDotAndSpaceEdgesDoNotSurviveInFilename() {
+        // Dots and spaces at the edges are trimmed as one edge,
+        // not one pass each: a dot before a space used to leave
+        // the space leading the saved name, and a space before
+        // a trailing dot left it trailing — an invisible edge
+        // the file list cannot show and dedup cannot match.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\". report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"report.pdf .\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/%2E%20.%20report.pdf%20.%20%2E",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2E%20report.pdf%20%2E",
+                "application/pdf",
+            ),
+        )
+        // A name that is only dots and spaces names nothing,
+        // so it shadows nothing: like a blank name, it falls
+        // through to the URL segment instead of landing as
+        // a name made of invisible edges.
+        assertEquals(
+            "x.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\". . .\"",
+                "application/pdf",
+            ),
+        )
+        // Interior dots and spaces are name content and stay,
+        // as do the plain edge trims that already worked.
+        assertEquals(
+            "my . report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"my . report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "hidden.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".hidden.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"  report.pdf...  \"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testExtensionOnlyNameGetsDownloadStem() {
+        // A name that is only an extension has no stem: trimming
+        // its leading dot left the extension standing as the
+        // stem, so ".pdf" saved as "pdf.pdf" — and with a
+        // different MIME type, as "pdf.zip". The fallback stem
+        // names it instead, keeping the extension it arrived
+        // with, however the name arrives.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.zip",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".zip\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.docx",
+            BrowserDownload.filenameFor(
+                "https://example.com/.docx",
+                null,
+                "application/octet-stream",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2Epdf",
+                "application/pdf",
+            ),
+        )
+        // Extra leading dots and a trailing dot or space are
+        // still the same extension-only name.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\" ..pdf. \"",
+                "application/pdf",
+            ),
+        )
+        // A leading dot before a real stem is not extension-
+        // only: the stem stays, as it already did.
+        assertEquals(
+            "hidden.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".hidden.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "tar.gz",
+            BrowserDownload.filenameFor(
+                "https://example.com/.tar.gz",
+                null,
+                "application/zip",
+            ),
+        )
+    }
+
+    @Test
+    fun testDecomposedUnicodeNameSavesInComposedForm() {
+        // The same visible name can arrive composed (é as one
+        // code point) or decomposed (e plus a combining acute),
+        // depending on the server that spelled it. Saved as
+        // spelled, the two are different files on disk: dedup
+        // cannot match them and a re-tap cannot resume the
+        // partial beside the other spelling. The composed form
+        // is the one saved, however the name arrives.
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"cafe\u0301.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/cafe%CC%81.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''cafe%CC%81.pdf",
+                "application/pdf",
+            ),
+        )
+        // Canonical equivalents fold the same way: the angstrom
+        // sign is Å, not a separate spelling of the name.
+        assertEquals(
+            "Å.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u212B.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Compatibility characters are not folded: a ligature
+        // or fullwidth letter is the name as spelled, and the
+        // composed spelling that already worked stays.
+        assertEquals(
+            "ﬁle.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"ﬁle.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"café.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testControlAndBidiCharactersDoNotSurviveInFilename() {
+        // A right-to-left override can make the saved name read
+        // as a different extension than the file really has, so
+        // direction controls are replaced like other controls,
+        // however they arrive: raw in the header, percent-encoded
+        // in the URL segment, or encoded in the RFC 5987 form.
+        assertEquals(
+            "report_fdp.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"report\u202Efdp.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_fdp.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E2%80%AEfdp.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_fdp.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''report%E2%80%AEfdp.pdf",
+                "application/pdf",
+            ),
+        )
+        // DEL and the C1 controls are controls too, as are the
+        // bidi marks and isolates and the line/paragraph
+        // separators: none of them is a visible part of a name.
+        assertEquals(
+            "a_b_c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u007Fb\u0085c.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u200Eb\u2066c\u061Cd\u2028e\u2029f.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Real right-to-left text is a name, not a control: the
+        // letters stay, as do the joiner/non-joiner that Persian
+        // spelling and emoji sequences are written with.
+        assertEquals(
+            "דוח.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"דוח.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "می\u200Cخواهم.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"می\u200Cخواهم.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "👨\u200D👩\u200D👧.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"👨\u200D👩\u200D👧.png\"",
+                "image/png",
+            ),
+        )
+    }
+
+    @Test
+    fun testInvisibleFormatCharactersDoNotSurviveInFilename() {
+        // Format characters with no visible form of their own —
+        // zero-width space, byte-order mark, soft hyphen, word
+        // joiner, invisible operators — are not part of a name:
+        // two names differing only by one look identical in the
+        // downloads folder yet land as two files dedup cannot
+        // match. Replaced like the direction controls, however
+        // they arrive.
+        assertEquals(
+            "a_b_c_d_e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u200Bb\uFEFFc\u00ADd\u2060e.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E2%80%8B.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b_c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%81%A1b%E2%80%8Bc.pdf",
+                "application/pdf",
+            ),
+        )
+        // The joiner/non-joiner and variation selectors are
+        // spelling, not decoration: Persian text and emoji
+        // presentation are written with them, so they stay.
+        assertEquals(
+            "می\u200Cخواهم.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"می\u200Cخواهم.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "❤\uFE0F.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"❤\uFE0F.png\"",
+                "image/png",
+            ),
+        )
+    }
+
+    @Test
+    fun testSupplementaryInvisibleCharactersDoNotSurviveInFilename() {
+        // Invisible characters past the basic plane arrive as
+        // surrogate pairs, which a character-wise map cannot
+        // judge: tag characters and the musical format controls
+        // rode into the saved name whole, and the combining
+        // grapheme joiner (U+034F, a mark, not a format
+        // character) with them. Each is one invisible character,
+        // so each leaves one underscore, however it arrives.
+        assertEquals(
+            "a_b_c_d_e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uDB40\uDC61b\uDB40\uDC62c\uD834\uDD73d\u034Fe.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%F3%A0%81%A1.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%CD%8Fb.pdf",
+                "application/pdf",
+            ),
+        )
+        // Visible supplementary characters are spelling: an
+        // emoji, a Gothic letter and a musical symbol stay, and
+        // so does a subdivision flag, which is written with tag
+        // characters after the black flag.
+        assertEquals(
+            "😀𐍈𝄞.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"😀𐍈𝄞.png\"",
+                "image/png",
+            ),
+        )
+        assertEquals(
+            "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65" +
+                    "\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F.png\"",
+                "image/png",
+            ),
+        )
+    }
+
+    @Test
+    fun testUnassignedAndLoneSurrogateCharactersDoNotSurviveInFilename() {
+        // A noncharacter (U+FDD0, U+FFFE, a plane-ending
+        // U+1FFFE) is permanently not a character for
+        // interchange, an unassigned code point (U+0378) has no
+        // glyph anywhere, and a lone surrogate half is not a
+        // character at all — it cannot even be encoded. All of
+        // them rode into the saved name, where two names
+        // differing only by one look identical yet land as two
+        // files dedup and resume cannot match. Each leaves one
+        // underscore, however it arrives.
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFDD0b\uFFFEc\uD83F\uDFFEd\u0378e\uD800f.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%B7%90.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%CD%B8b.pdf",
+                "application/pdf",
+            ),
+        )
+        // A private-use character is spelling its sender chose
+        // (icon fonts name files with them), so it stays, and
+        // so does an assigned character next to the unassigned
+        // range.
+        assertEquals(
+            "a\uE000b\u0377.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uE000b\u0377.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDefaultIgnorableFillersDoNotSurviveInDownloadName() {
+        // The blank fillers Unicode calls default-ignorable —
+        // the Hangul choseong/jungseong fillers, the Khmer
+        // inherent vowels, the Mongolian vowel separator, and
+        // the Hangul fillers proper — render as nothing, but
+        // they are letters and marks, not format characters,
+        // so the invisible-family judgement never saw them.
+        // Two names differing only by one look identical yet
+        // land as two files dedup and resume cannot match.
+        assertEquals(
+            "a_b_c_d_e_f_g_h.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u115Fb\u1160c\u17B4d\u17B5e\u180Ef\u3164g\uFFA0h.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E3%85%A4.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E1%A0%8Eb.pdf",
+                "application/pdf",
+            ),
+        )
+        // A braille blank is braille spelling — a space with a
+        // width of its own, not a default-ignorable — and the
+        // visible neighbours of the fillers stay with it.
+        assertEquals(
+            "a\u2800b\u3163c\u1820.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2800b\u3163c\u1820.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testUnicodeSpacesSaveAsPlainSpaceInDownloadName() {
+        // A space separator that is not the ASCII space — a
+        // no-break, figure, narrow no-break, medium mathematical
+        // or ideographic space — reads as a space in the saved
+        // name, so the same visible name spelled with one and
+        // spelled with a plain space landed as two files dedup
+        // and resume cannot match. Each saves as the plain
+        // space it reads as, however it arrives.
+        assertEquals(
+            "a b c d e f g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u00A0b\u2007c\u202Fd\u205Fe\u3000f\u2003g.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/my%C2%A0report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E3%80%80b.pdf",
+                "application/pdf",
+            ),
+        )
+        // At the edges a Unicode space trims like a plain one,
+        // and a name of only dots and Unicode spaces names
+        // nothing.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u00A0report.pdf\u3000\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "x.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".\u00A0.\u2007.\u3000\"",
+                "application/pdf",
+            ),
+        )
+        // A braille blank is braille spelling, not a space
+        // separator, and stays as spelled.
+        assertEquals(
+            "a\u2800b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2800b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testPlaceholderCharactersDoNotSurviveInDownloadName() {
+        // The object replacement character stands for an
+        // embedded object that is not in the name, and the
+        // replacement character marks bytes that failed to
+        // decode; neither carries name content, and both
+        // render as a generic placeholder box. They are
+        // symbols, not format characters, so the invisible
+        // judgement never saw them, and two names differing
+        // only by which placeholder they carry looked the
+        // same yet landed as two files. The interlinear
+        // annotation anchors are format characters and
+        // already go; pinned here beside them.
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFFFCb\uFFFDc\uFFF9d\uFFFAe\uFFFBf.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%BF%BC.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EF%BF%BDb.pdf",
+                "application/pdf",
+            ),
+        )
+        // A visible symbol neighbour — a white square, a
+        // ballot box — is spelling the sender chose and
+        // stays, placeholders or not.
+        assertEquals(
+            "a\u25A1b\u2610.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u25A1b\u2610.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testFullwidthStructuralPunctuationSavesAsPlainInDownloadName() {
+        // A fullwidth slash, colon or quote reads as the plain
+        // character no filename here accepts, and a fullwidth
+        // full stop reads as the dot before an extension — yet
+        // both rode in whole: the name looked like a path (or
+        // carried a forbidden mark), and report．pdf gained a
+        // second extension because the dot it visibly has was
+        // not the dot the extension check reads. The fullwidth
+        // forms of the forbidden set and the dot save as the
+        // plain characters they read as, however they arrive.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i_j.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFF0Fb\uFF3Cc\uFF1Ad\uFF0Ae\uFF1Ff" +
+                    "\uFF02g\uFF1Ch\uFF1Ei\uFF5Cj.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%BC%8Epdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EF%BC%8Fb.pdf",
+                "application/pdf",
+            ),
+        )
+        // A fullwidth letter is spelling, not structure, and
+        // stays as spelled beside them.
+        assertEquals(
+            "\uFF46ile.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\uFF46ile.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testSmallFormAndSlashLookalikesSaveAsPlainInDownloadName() {
+        // The fullwidth forms save as plain, but their small-form,
+        // ideographic and halfwidth neighbours rode in whole: a
+        // small colon or fraction slash still reads as the mark
+        // no filename here accepts, and report。pdf gained a
+        // second extension past the full stop it visibly has.
+        // Those lookalikes of the forbidden set and the dot save
+        // as the plain characters they read as, however they
+        // arrive.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i_j_k.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFE55b\uFE56c\uFE61d\uFE64e\uFE65f" +
+                    "\uFE68g\u2044h\u2215i\u29F5j\u29F8k.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E3%80%82pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a.b.c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EF%B9%92b%EF%BD%A1c.pdf",
+                "application/pdf",
+            ),
+        )
+        // A small comma and the halfwidth katakana middle dot
+        // are spelling, not structure, and stay as spelled.
+        assertEquals(
+            "a\uFE50b\uFF65c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFE50b\uFF65c.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDiagonalAndPresentationLookalikesSaveAsPlainInDownloadName() {
+        // The slash operators and small forms already save as
+        // plain, but the remaining diagonals — solidus with
+        // overbar, reverse solidus with stroke, the box-drawing
+        // diagonals — still read as a path separator yet rode
+        // in whole, the vertical colon presentation forms read
+        // as a colon, and report․pdf gained a second extension
+        // past the one-dot leader it visibly has. Those
+        // lookalikes save as the plain characters they read
+        // as, however they arrive.
+        assertEquals(
+            "a_b_c_d_e_f_g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29F6b\u29F7c\u2571d\u2572e" +
+                    "\uFE13f\uFE30g.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E2%80%A4pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A7%B6b.pdf",
+                "application/pdf",
+            ),
+        )
+        // Script punctuation and a broken bar are spelling,
+        // not structure, and stay as spelled.
+        assertEquals(
+            "a\u0589b\u1361c\u00A6d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u0589b\u1361c\u00A6d.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testBigDottedHeavyAndVerticalLookalikesSaveAsPlainInDownloadName() {
+        // The big solidus saves as plain, but its reverse twin
+        // rode in whole, as did the dotted and very heavy
+        // solidus forms; the vertical colon presentation forms
+        // save as plain, but the vertical question mark beside
+        // them read as a forbidden mark yet stayed, and
+        // report︒pdf gained a second extension past the
+        // vertical ideographic full stop it visibly has. Those
+        // lookalikes save as the plain characters they read
+        // as, however they arrive.
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29F9b\u2E4Ac\uFE16d" +
+                    "\uD83D\uDE7Ce\uD83D\uDE7Df.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%B8%92pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A7%B9b.pdf",
+                "application/pdf",
+            ),
+        )
+        // Ornaments and the vertical exclamation mark are
+        // spelling, not structure, and stay as spelled.
+        assertEquals(
+            "a\u2731b\u2753c\u2016d\uFE15e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2731b\u2753c\u2016d\uFE15e.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testRfc2231ContinuationFilenameIsAssembled() {
+        // A long name split across RFC 2231 continuation
+        // segments (filename*0, filename*1, ...) was not read
+        // at all, so the download fell back to the URL segment
+        // or the MIME name and lost the name the server sent.
+        // The segments assemble in index order however they
+        // arrive in the header, quoted or bare.
+        assertEquals(
+            "quarterly report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*1=\".pdf\"; " +
+                    "filename*0=\"quarterly report\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report-final.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=report-; filename*1=final.pdf",
+                "application/pdf",
+            ),
+        )
+        // An encoded first segment names the charset, and a
+        // character split across the segment boundary still
+        // decodes as one character.
+        assertEquals(
+            "r\u00E9port.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0*=UTF-8''r%C3; " +
+                    "filename*1*=%A9port.pdf",
+                "application/pdf",
+            ),
+        )
+        // A plain segment after an encoded one is name text
+        // in the same charset, not percent-encoding.
+        assertEquals(
+            "r\u00E9port final.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0*=UTF-8''r%C3%A9port; " +
+                    "filename*1=\" final.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // The assembled name beats a plain fallback beside
+        // it, and a single RFC 5987 name beats both.
+        assertEquals(
+            "real-name.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"truncated.pdf\"; " +
+                    "filename*0=\"real-\"; filename*1=\"name.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "extended.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\"split-\"; " +
+                    "filename*1=\"name.pdf\"; " +
+                    "filename*=UTF-8''extended.pdf",
+                "application/pdf",
+            ),
+        )
+        // A gap in the segments is not a name: the plain
+        // fallback beside it still counts, and with none the
+        // URL segment names the file.
+        assertEquals(
+            "fallback.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"fallback.pdf\"; " +
+                    "filename*0=\"part-\"; filename*2=\"name.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "from-url.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/from-url.pdf",
+                "attachment; filename*1=\"name.pdf\"",
+                "application/pdf",
             ),
         )
     }
@@ -137,6 +1670,50 @@ class BrowserDownloadTest {
         val filename = BrowserDownload.filenameFor("https://example.com/$longName", null, "application/pdf")
         assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, filename.length)
         assertTrue(filename.endsWith(".pdf"))
+    }
+
+    @Test
+    fun testFilenameCapCoversExtensionBytesAndNumbering() {
+        // The cap is on the finished name: a long bare name that
+        // gains its extension from the MIME type is capped with
+        // the extension inside the limit, not appended past it.
+        val bare =
+            BrowserDownload.filenameFor(
+                "https://example.com/" + "a".repeat(150),
+                null,
+                "application/pdf",
+            )
+        assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, bare.length)
+        assertTrue(bare.endsWith(".pdf"))
+        // The filesystem limit is bytes, not characters: a name
+        // of three-byte characters fits the character cap long
+        // before it fits a 255-byte path component (with room
+        // for the identity sidecar beside it).
+        val wide =
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"" + "漢".repeat(90) + ".pdf\"",
+                "application/pdf",
+            )
+        assertTrue(wide.toByteArray(Charsets.UTF_8).size <= 240)
+        assertTrue(wide.endsWith(".pdf"))
+        // Truncation never splits a surrogate pair: the emoji
+        // that would straddle the cap is left out whole.
+        val emoji =
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"" + "a".repeat(95) + "😀".repeat(10) + ".pdf\"",
+                "application/pdf",
+            )
+        assertEquals("a".repeat(95) + ".pdf", emoji)
+        // A numbered dedup name stays inside the cap too, with
+        // its number and extension intact.
+        val longName = "a".repeat(96) + ".pdf"
+        BrowserDownload.resolveTarget(tempDir, longName, "https://a.example/x", 1L)
+        File(tempDir, longName).writeBytes(ByteArray(1))
+        val numbered = BrowserDownload.resolveTarget(tempDir, longName, "https://b.example/x", 2L)
+        assertTrue(numbered.name.length <= BrowserDownload.MAX_FILENAME_LENGTH)
+        assertTrue(numbered.name.endsWith(" (1).pdf"))
     }
 
     @Test
@@ -227,5 +1804,1529 @@ class BrowserDownloadTest {
         assertEquals("", BrowserDownload.mimeExtension("application/octet-stream"))
         assertEquals("", BrowserDownload.mimeExtension(null))
         assertEquals("png", BrowserDownload.mimeExtension("image/png; charset=utf-8"))
+    }
+
+    @Test
+    fun testMimeExtensionCoversCommonDownloads() {
+        // Only fourteen types were known, so a download the
+        // server named without an extension — or served from
+        // the site root, where the MIME type names it — saved
+        // extensionless for most of what people actually
+        // download: books, documents, pictures, music, video
+        // and archives alike, and no other app could open it
+        // by tapping. The common types now name their
+        // extension, the sloppy alias spellings servers send
+        // count as the type they mean, and a structured
+        // suffix (+json, +xml, +zip) names the format inside
+        // a type nobody listed — while a type with its own
+        // extension keeps it over its suffix (an epub is not
+        // a zip, an svg is not an xml), and a genuinely
+        // unknown type still names nothing.
+        val known =
+            mapOf(
+                "image/svg+xml" to "svg",
+                "image/avif" to "avif",
+                "image/bmp" to "bmp",
+                "image/tiff" to "tiff",
+                "image/x-icon" to "ico",
+                "image/heic" to "heic",
+                "image/jpg" to "jpg",
+                "audio/wav" to "wav",
+                "audio/x-wav" to "wav",
+                "audio/flac" to "flac",
+                "audio/mp4" to "m4a",
+                "audio/aac" to "aac",
+                "audio/opus" to "opus",
+                "audio/midi" to "mid",
+                "video/quicktime" to "mov",
+                "video/x-matroska" to "mkv",
+                "video/x-msvideo" to "avi",
+                "video/mpeg" to "mpg",
+                "video/3gpp" to "3gp",
+                "text/csv" to "csv",
+                "text/markdown" to "md",
+                "text/xml" to "xml",
+                "text/calendar" to "ics",
+                "application/epub+zip" to "epub",
+                "application/x-mobipocket-ebook" to "mobi",
+                "application/msword" to "doc",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+                "application/vnd.ms-excel" to "xls",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+                "application/vnd.ms-powerpoint" to "ppt",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+                "application/vnd.oasis.opendocument.text" to "odt",
+                "application/rtf" to "rtf",
+                "application/x-tar" to "tar",
+                "application/gzip" to "gz",
+                "application/x-bzip2" to "bz2",
+                "application/x-xz" to "xz",
+                "application/x-7z-compressed" to "7z",
+                "application/vnd.rar" to "rar",
+                "application/x-zip-compressed" to "zip",
+                "application/x-iso9660-image" to "iso",
+                "application/wasm" to "wasm",
+                "font/woff2" to "woff2",
+                "application/ld+json" to "json",
+                "application/atom+xml" to "xml",
+                "application/vnd.example+zip" to "zip",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals("", BrowserDownload.mimeExtension("application/x-no-such-thing"))
+        assertEquals("", BrowserDownload.mimeExtension("application/vnd.example+unknown"))
+        // The extension reaches the saved name: a root-served
+        // book and a bare-named document both gain theirs,
+        // and a name that already has one keeps it.
+        assertEquals(
+            "download.epub",
+            BrowserDownload.filenameFor("https://example.com?get=1", null, "application/epub+zip"),
+        )
+        assertEquals(
+            "report.docx",
+            BrowserDownload.filenameFor(
+                "https://example.com/report",
+                null,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor("https://example.com/report.pdf", null, "application/epub+zip"),
+        )
+    }
+
+    @Test
+    fun testLongRealExtensionIsAnExtension() {
+        // An extension was judged short — six characters at
+        // most — so a name already carrying a longer real
+        // one gained a second: notes.markdown saved as
+        // notes.markdown.md, data.geojson as
+        // data.geojson.json, an event.icalendar with .ics
+        // after it. The long real extensions now count as
+        // the extension they are, in any case, however the
+        // name arrives — and the types whose own extension
+        // is long (a torrent, a geojson, a sqlite3
+        // database, an appimage) name a bare download with
+        // it, a geojson keeping its own name over the
+        // +json suffix inside its type. An unknown long
+        // suffix is still not an extension: a name ending
+        // in a word or a date still gains the type's.
+        val named =
+            listOf(
+                Triple("notes.markdown", "text/markdown", "notes.markdown"),
+                Triple("NOTES.MARKDOWN", "text/markdown", "NOTES.MARKDOWN"),
+                Triple("data.geojson", "application/geo+json", "data.geojson"),
+                Triple("data.topojson", "application/json", "data.topojson"),
+                Triple("event.icalendar", "text/calendar", "event.icalendar"),
+                Triple("clip.quicktime", "video/quicktime", "clip.quicktime"),
+                Triple("notes.asciidoc", "text/plain", "notes.asciidoc"),
+                Triple("notes.textile", "text/plain", "notes.textile"),
+                Triple("app.properties", "text/plain", "app.properties"),
+                Triple("ubuntu.torrent", "application/x-bittorrent", "ubuntu.torrent"),
+                Triple("library.sqlite3", "application/vnd.sqlite3", "library.sqlite3"),
+                Triple("tool.appimage", "application/vnd.appimage", "tool.appimage"),
+                Triple("report.something", "application/pdf", "report.something.pdf"),
+                Triple("report.20261227", "application/pdf", "report.20261227.pdf"),
+            )
+        for ((name, mime, expected) in named) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor("https://example.com/$name", null, mime),
+            )
+        }
+        // The long types name a bare download too.
+        assertEquals("torrent", BrowserDownload.mimeExtension("application/x-bittorrent"))
+        assertEquals("geojson", BrowserDownload.mimeExtension("application/geo+json"))
+        assertEquals("sqlite3", BrowserDownload.mimeExtension("application/vnd.sqlite3"))
+        assertEquals("appimage", BrowserDownload.mimeExtension("application/vnd.appimage"))
+        assertEquals(
+            "download.torrent",
+            BrowserDownload.filenameFor("https://example.com?get=1", null, "application/x-bittorrent"),
+        )
+        // A name that is only a long extension gets the
+        // fallback stem, as a short one does.
+        assertEquals(
+            "download.markdown",
+            BrowserDownload.filenameFor("https://example.com/.markdown", null, "text/markdown"),
+        )
+        assertEquals(
+            "download.torrent",
+            BrowserDownload.filenameFor(
+                "https://example.com/get",
+                "attachment; filename=\".torrent\"",
+                "application/x-bittorrent",
+            ),
+        )
+        // The cap keeps a long extension whole.
+        val capped =
+            BrowserDownload.filenameFor(
+                "https://example.com/" + "a".repeat(90) + ".properties",
+                null,
+                "text/plain",
+            )
+        assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, capped.length)
+        assertTrue(capped, capped.endsWith(".properties"))
+    }
+
+    @Test
+    fun testReservedDeviceNameIsNotSavedAsIs() {
+        // Downloads land in the public Downloads folder or on
+        // the SD card, where a reserved device name — CON,
+        // PRN, AUX, NUL, COM1, LPT9, in any case, with or
+        // without an extension after it — is not a file a
+        // PC can open, copy or delete; the name saved as-is
+        // and only failed there. It now saves with a leading
+        // underscore, the rest of the name untouched, while
+        // a name merely starting with those letters
+        // (console, auxiliary, com10) is ordinary spelling
+        // and stays.
+        val named =
+            listOf(
+                Triple("CON", "application/pdf", "_CON.pdf"),
+                Triple("con.txt", "text/plain", "_con.txt"),
+                Triple("Prn", "text/plain", "_Prn.txt"),
+                Triple("AUX.mp3", "audio/mpeg", "_AUX.mp3"),
+                Triple("nul", "application/zip", "_nul.zip"),
+                Triple("COM1", "text/plain", "_COM1.txt"),
+                Triple("lpt9.log", "text/plain", "_lpt9.log"),
+                Triple("com0", "text/plain", "_com0.txt"),
+                Triple("CONIN$", "text/plain", "_CONIN$.txt"),
+                Triple("conout$.txt", "text/plain", "_conout$.txt"),
+                Triple("COM\u00B9.txt", "text/plain", "_COM\u00B9.txt"),
+                Triple("console.txt", "text/plain", "console.txt"),
+                Triple("auxiliary.txt", "text/plain", "auxiliary.txt"),
+                Triple("com10.txt", "text/plain", "com10.txt"),
+                Triple("mycon.txt", "text/plain", "mycon.txt"),
+            )
+        for ((name, mime, expected) in named) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor("https://example.com/$name", null, mime),
+            )
+        }
+        // However the name arrives — a header name, and one
+        // whose reserved stem carries a compound extension.
+        assertEquals(
+            "_con.tar.gz",
+            BrowserDownload.filenameFor(
+                "https://example.com/get",
+                "attachment; filename=\"con.tar.gz\"",
+                "application/gzip",
+            ),
+        )
+        assertEquals(
+            "_aux",
+            BrowserDownload.filenameFor(
+                "https://example.com/get",
+                "attachment; filename=\"aux.\"",
+                null,
+            ),
+        )
+    }
+
+    @Test
+    fun testMarkOrJoinerWithNothingToJoinDoesNotSurviveInDownloadName() {
+        // A combining mark, variation selector or joiner is
+        // spelling only with something to mark or join. With
+        // nothing before it — or only a space, a dot, or a
+        // character the sanitiser replaced — it renders as
+        // nothing (or on a dotted circle), so a name carrying
+        // one looks identical to the same name without it yet
+        // lands as a second file dedup and resume cannot
+        // match. A joiner with nothing joining on either
+        // side, and a variation selector after a letter it
+        // cannot present, are the same invisible difference.
+        // Each stray leaves one underscore, however it
+        // arrives, while a mark on a real base, Persian and
+        // emoji joining, and a selector on a symbol or an
+        // ideograph stay as spelled.
+        val stray =
+            listOf(
+                "\u0301report.pdf" to "_report.pdf",
+                "\u0301\u0300report.pdf" to "__report.pdf",
+                "my \u0301report.pdf" to "my _report.pdf",
+                "\u093Ereport.pdf" to "_report.pdf",
+                "\u20E3.png" to "_.png",
+                "\uFE0Freport.png" to "_report.png",
+                "report\uFE0F.pdf" to "report_.pdf",
+                "report\u180B.pdf" to "report_.pdf",
+                "a/\u0301b.pdf" to "a__b.pdf",
+                "\u200Dreport.pdf" to "_report.pdf",
+                "report\u200D.pdf" to "report_.pdf",
+                "my \u200C report.pdf" to "my _ report.pdf",
+                "(\u200Dreport.pdf" to "(_report.pdf",
+            )
+        for ((name, expected) in stray) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+        assertEquals(
+            "_report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/%CC%81report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "_report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%E2%80%8Dreport.pdf",
+                "application/pdf",
+            ),
+        )
+        // Spelling stays: a mark on its base (an uncomposable
+        // accent, a vowel sign, a keycap), a selector on a
+        // symbol, a digit, an ideograph or a Mongolian
+        // letter, joining between letters and emoji, and a
+        // skin-tone swatch, which is visible on its own.
+        val spelled =
+            listOf(
+                "report\u0301.pdf",
+                "\u0915\u093E.pdf",
+                "1\uFE0F\u20E3.png",
+                "\u845B\uDB40\uDD00.pdf",
+                "\u1820\u180B.pdf",
+                "\u0915\u094D\u200D\u0937.pdf",
+                "\uD83C\uDFFD.png",
+            )
+        for (name in spelled) {
+            assertEquals(
+                name,
+                name,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun testFourthMongolianSelectorAndEmojiPunctuationBasesInDownloadName() {
+        // The fourth Mongolian free variation selector is
+        // spelling only on a Mongolian letter, like the
+        // first three; after an ordinary letter it renders
+        // as nothing, so the name carrying it looks
+        // identical to the same name without it yet lands
+        // as a second file. The other way, an emoji
+        // presentation selector is spelling after the
+        // punctuation and letter bases emoji are written
+        // with — double exclamation,
+        // exclamation question, information, wavy dash and
+        // part alternation mark — not only after a symbol,
+        // a digit, an ideograph or the number sign; a
+        // selector after ordinary punctuation is still
+        // stray.
+        val stray =
+            listOf(
+                "report᠏.pdf" to "report_.pdf",
+                "᠏report.pdf" to "_report.pdf",
+                "wow!️.png" to "wow!_.png",
+                "*️⃣.png" to "___.png",
+            )
+        for ((name, expected) in stray) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E1%A0%8F.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''report%E1%A0%8F.pdf",
+                "application/pdf",
+            ),
+        )
+        val spelled =
+            listOf(
+                "ᠠ᠏.pdf",
+                "‼️.png",
+                "⁉️.png",
+                "ℹ️.png",
+                "〰️.png",
+                "〽️.png",
+            )
+        for (name in spelled) {
+            assertEquals(
+                name,
+                name,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun testFilenameCapDoesNotLeaveHalfASequence() {
+        // The cap cuts the finished name to length, but a cut
+        // through a written sequence leaves the half the
+        // sanitiser would never have saved: a joiner whose
+        // next character was cut renders as nothing before
+        // the extension, half a flag is a boxed letter, and
+        // flag tags without their cancel tag are invisible.
+        // The cut backs off the incomplete tail instead,
+        // however the name arrived, and a numbered dedup
+        // name gives up the same tail before its number.
+        // A sequence that fits whole, and a short name the
+        // cap never cuts, stay as spelled.
+        val woman = "\uD83D\uDC69"
+        val joiner = "\u200D"
+        val capped =
+            listOf(
+                // Joiner at the cut.
+                "a".repeat(93) + woman + joiner + woman + "b".repeat(10) + ".pdf" to
+                    "a".repeat(93) + woman + ".pdf",
+                // Half a flag: one regional indicator of the
+                // pair, and one behind a space the edge trim
+                // would have exposed it from.
+                "a".repeat(94) + "\uD83C\uDDEC\uD83C\uDDE7" + "b".repeat(10) + ".pdf" to
+                    "a".repeat(94) + ".pdf",
+                "a".repeat(93) + "\uD83C\uDDEC " + "b".repeat(10) + ".pdf" to
+                    "a".repeat(93) + ".pdf",
+                // Flag tags whose cancel tag was cut: the black
+                // flag they spelled from stays, the tags go.
+                "a".repeat(92) + "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62" +
+                    "\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F" +
+                    "b".repeat(10) + ".pdf" to
+                    "a".repeat(92) + "\uD83C\uDFF4.pdf",
+            )
+        for ((name, expected) in capped) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+        assertEquals(
+            "a".repeat(93) + woman + ".pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/" + "a".repeat(93) +
+                    "%F0%9F%91%A9%E2%80%8D%F0%9F%91%A9" + "b".repeat(10) + ".pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        // Numbered dedup: the stem budget is the cap less the
+        // number and extension, and the same tail backs off.
+        val longName = "a".repeat(89) + woman + joiner + woman + "b".repeat(10) + ".pdf"
+        val cappedName =
+            BrowserDownload.filenameFor("https://example.com/x", "attachment; filename=\"$longName\"", "application/pdf")
+        BrowserDownload.resolveTarget(tempDir, cappedName, "https://a.example/x", 1L)
+        File(tempDir, cappedName).writeBytes(ByteArray(1))
+        val numbered = BrowserDownload.resolveTarget(tempDir, cappedName, "https://b.example/x", 2L)
+        assertEquals("a".repeat(89) + woman + " (1).pdf", numbered.name)
+        // Spelling stays: each sequence whole at exactly the
+        // cap, and a lone regional indicator in a short name
+        // the cap never cuts.
+        val spelled =
+            listOf(
+                "a".repeat(91) + woman + joiner + woman + ".pdf",
+                "a".repeat(92) + "\uD83C\uDDEC\uD83C\uDDE7.pdf",
+                "a".repeat(82) + "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62" +
+                    "\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F.pdf",
+                "\uD83C\uDDEC.png",
+            )
+        for (name in spelled) {
+            assertEquals(
+                name,
+                name,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun testNumberedNameSplitsOnlyARealExtension() {
+        // A numbered dedup name split at the last dot
+        // whatever followed it, so a suffix the extension
+        // check had already judged not an extension — a
+        // long unknown word, a hyphenated tail — was
+        // preserved whole as if it were one: the number
+        // landed in the middle of the name, and a suffix
+        // near the cap pushed the numbered name past it
+        // with the stem lost to the fallback. The number
+        // now goes after the whole name unless the suffix
+        // is a real extension, short or long, and the
+        // numbered name stays inside the cap.
+        fun numbered(filename: String): String {
+            val dir = File(tempDir, "case" + filename.hashCode())
+            val name =
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$filename\"",
+                    null,
+                )
+            BrowserDownload.resolveTarget(dir, name, "https://a.example/x", 1L)
+            File(dir, name).writeBytes(ByteArray(1))
+            return BrowserDownload.resolveTarget(dir, name, "https://b.example/x", 2L).name
+        }
+        assertEquals("a." + "b".repeat(94) + " (1)", numbered("a." + "b".repeat(97)))
+        assertEquals("report.tar-gz (1)", numbered("report.tar-gz"))
+        assertEquals("report.1234567 (1)", numbered("report.1234567"))
+        // A real extension still splits, short, long, and
+        // the last of several.
+        assertEquals("report (1).pdf", numbered("report.pdf"))
+        assertEquals("notes (1).markdown", numbered("notes.markdown"))
+        assertEquals("archive.tar (1).gz", numbered("archive.tar.gz"))
+        assertEquals("report (1).123456", numbered("report.123456"))
+    }
+
+    @Test
+    fun testNameOfOnlyDotsAndSpacesShadowsNothing() {
+        // A header name of only dots and spaces is not blank
+        // text, so it shadowed every fallback beside it —
+        // then the sanitiser trimmed it to nothing and the
+        // download landed as "download.pdf" although the
+        // server (or the URL) had sent a real name. A name
+        // that names nothing now falls through exactly as
+        // a blank one does, in each header form.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"..\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2E%2E; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\" . \"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Unicode spaces and a lookalike dot name nothing
+        // either: they save as the plain space and dot the
+        // edge trim removes.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\u3000\uFF0E\u00A0\"",
+                "application/pdf",
+            ),
+        )
+        // With no real name anywhere the MIME fallback
+        // still names it, and an extension-only name is a
+        // name — it keeps its extension on the fallback
+        // stem instead of falling through.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/",
+                "attachment; filename=\"...\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\".pdf\"",
+                "application/zip",
+            ),
+        )
+    }
+
+    @Test
+    fun testNameOfOnlyInvisiblesShadowsNothing() {
+        // A name of only invisible characters — a zero-width
+        // space, a byte-order mark, a blank filler, a stray
+        // mark or joiner with nothing to join — is not blank
+        // text and not only dots and spaces, so it shadowed
+        // every fallback beside it, then the sanitiser
+        // replaced each invisible with an underscore and the
+        // download landed as "_.pdf" although a real name
+        // had been sent. A name with no visible character in
+        // it now falls through exactly as a blank one does,
+        // in each header form and as a URL tail segment.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\u200B\uFEFF\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%E2%80%8B; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\"\u3164\"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // A stray combining mark, a lone joiner, and a lone
+        // variation selector name nothing either: each is
+        // spelling only on a base this name does not have.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"\u0301\u200D\uFE0F\"",
+                "application/pdf",
+            ),
+        )
+        // The same tail in a URL does not shadow the real
+        // segment before it.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%E2%80%8B",
+                null,
+                "application/pdf",
+            ),
+        )
+        // With no real name anywhere the MIME fallback
+        // still names it, not an underscore; and an
+        // invisible beside a real stem is still just
+        // replaced in place, the name itself standing.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/",
+                "attachment; filename=\"\u200B\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u200Bb.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testNameOfOnlyForbiddenCharactersShadowsNothing() {
+        // A name of only characters no filename here accepts
+        // — asterisks, a colon, a question mark, or a
+        // lookalike of one — is not blank and not only dots
+        // and invisibles, so it shadowed every fallback
+        // beside it, then the sanitiser replaced each one
+        // with an underscore and the download landed as
+        // "__.pdf" although a real name had been sent. A
+        // name with no character the sanitiser saves as
+        // itself now falls through exactly as a blank one
+        // does, in each header form and as a URL tail.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"***\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%3A%3F; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\"\uFF0A\u2044\"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Forbidden characters mixed with the dots, spaces
+        // and invisibles that already named nothing still
+        // name nothing together.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"* . \u200B|\"",
+                "application/pdf",
+            ),
+        )
+        // The same tail in a URL does not shadow the real
+        // segment before it.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%2A%2A",
+                null,
+                "application/pdf",
+            ),
+        )
+        // With no real name anywhere the MIME fallback
+        // still names it, not underscores; a forbidden
+        // character beside a real stem is still just
+        // replaced in place, and an underscore the sender
+        // actually spelled is a name and stays.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/",
+                "attachment; filename=\"***\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a*b.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"_\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testResolveTargetResumesWhenSizeWasUnknown() {
+        // A size the server never stated (-1) is not a
+        // different size: a partial fetched without a
+        // length, re-tapped when the server states one
+        // (or the other way round), is the same download
+        // and resumes the same file instead of starting
+        // a numbered copy from scratch. The sidecar
+        // learns the stated size; a known size is never
+        // forgotten for an unknown one.
+        val target =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", -1L)
+        target.writeBytes(ByteArray(100))
+        val resumed =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        assertEquals(target, resumed)
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(target),
+        )
+        val known =
+            BrowserDownload.resolveTarget(tempDir, "other.pdf", "https://example.com/other.pdf", 2048L)
+        known.writeBytes(ByteArray(100))
+        val resumedUnknown =
+            BrowserDownload.resolveTarget(tempDir, "other.pdf", "https://example.com/other.pdf", -1L)
+        assertEquals(known, resumedUnknown)
+        assertEquals(
+            "https://example.com/other.pdf" to 2048L,
+            DownloadIdentity.readIdentity(known),
+        )
+        // An unknown size does not make another URL the
+        // same download, and two stated sizes that
+        // differ still dedup.
+        val first =
+            BrowserDownload.resolveTarget(tempDir, "third.pdf", "https://a.example/third.pdf", -1L)
+        first.writeBytes(ByteArray(10))
+        val second =
+            BrowserDownload.resolveTarget(tempDir, "third.pdf", "https://b.example/third.pdf", -1L)
+        assertEquals(File(tempDir, "third (1).pdf"), second)
+        val stated =
+            BrowserDownload.resolveTarget(tempDir, "fourth.pdf", "https://example.com/fourth.pdf", 1024L)
+        stated.writeBytes(ByteArray(10))
+        val changed =
+            BrowserDownload.resolveTarget(tempDir, "fourth.pdf", "https://example.com/fourth.pdf", 2048L)
+        assertEquals(File(tempDir, "fourth (1).pdf"), changed)
+    }
+
+    @Test
+    fun testRepeatedFilenameParameterNamingNothingShadowsNothing() {
+        // A repeated filename parameter whose first value
+        // names nothing (only forbidden characters, only
+        // invisibles, only dots) must not shadow the real
+        // name in the second one, in either the plain or
+        // the RFC 5987 form; a first real name still wins
+        // over a second.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"***\"; filename=\"report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2A%2A%2A; filename*=UTF-8''report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "first.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"first.pdf\"; filename=\"second.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testRepeatedContinuationSegmentNamingNothingShadowsNothing() {
+        // A repeated RFC 2231 continuation segment whose
+        // first value names nothing (empty, or only
+        // forbidden characters) must not shadow the real
+        // fragment in the second one, plain or encoded;
+        // a first real fragment still wins over a second.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=; filename*0=report; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=report; filename*1=***; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0*=UTF-8''%2A%2A%2A; filename*0*=UTF-8''report; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "first.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=first; filename*0=second; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDotSegmentsResolveBeforeNamingDownload() {
+        // The loader resolves dot segments before loading:
+        // /files/.. is the site root, so that download is
+        // named by the MIME fallback, not after the
+        // directory the address leaves. The encoded
+        // spellings are dot segments too, a backslash
+        // spelling likewise, and a tab inside one is
+        // removed before parsing like everywhere else in
+        // the address. A single dot leaves its directory
+        // standing, an empty segment is what a following
+        // double dot leaves, and a real file after the
+        // resolution still names the download.
+        for (url in listOf(
+            "https://example.com/files/..",
+            "https://example.com/files/../",
+            "https://example.com/a/b/../..",
+            "https://example.com/files/%2e%2e",
+            "https://example.com/files/.%2E",
+            "https://example.com/files/%2e.",
+            "https://example.com/files\\..",
+            "https://example.com/files/.\t.",
+        )) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "files.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/.",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a//..",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/b/../../report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/./report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testAddressEdgeControlsAndSpacesStripBeforeNamingDownload() {
+        // The loader strips leading and trailing C0
+        // controls and spaces before parsing, so a root
+        // download spelled with them still has no path
+        // segment to name it after its host, however its
+        // scheme slashes are spelled, and one after a
+        // real filename is not filename content. A
+        // no-break space is not stripped, and a control
+        // inside the filename stays content.
+        for (url in listOf(
+            " https:example.com",
+            "\u0001https:/example.com",
+            " //example.com",
+            "\u0000https://example.com ",
+        )) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                " https:example.com/report.pdf\u0001 ",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "https_example.com",
+            BrowserDownload.filenameFor(
+                "\u00A0https:example.com",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report\u0001.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDotSegmentWithPathParametersStillResolves() {
+        // Path parameters are not segment text, so a dot
+        // segment carrying them — the session-rewritten
+        // parent link a servlet container sends — is
+        // still a dot segment: /report.pdf/..;jsessionid
+        // is the site root and names nothing, not the
+        // file the address leaves, and the encoded dot
+        // spellings resolve the same way. A single dot
+        // with parameters leaves its directory standing,
+        // a real file after the resolution still names
+        // the download, and an encoded semicolon is
+        // filename content, not a parameter.
+        for (url in listOf(
+            "https://example.com/report.pdf/..;jsessionid=ABC123",
+            "https://example.com/files/%2e%2e;jsessionid=ABC123",
+            "https://example.com/files/.%2E;jsessionid=ABC123",
+        )) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "a.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/b/..;jsessionid=ABC123/",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "files.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/.;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/b/..;jsessionid=ABC123/report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            ";jsessionid=ABC123.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/..%3Bjsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testRemainingDiagonalOperatorsSaveAsPlainInDownloadName() {
+        // The set minus reads as the reverse solidus and
+        // the double and triple solidus operators read as
+        // the path separators they are spelled with, yet
+        // all three rode into the saved name whole, so a
+        // name could look like a path while being one
+        // file. They save as the plain characters they
+        // read as, however they arrive, and a name of
+        // only them names nothing and shadows no real
+        // name beside it. A circled reverse solidus is an
+        // ornament, not structure, and stays as spelled.
+        assertEquals(
+            "a_b_c_d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2216b\u2AFDc\u2AFBd.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%88%96b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%AB%BD" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2216\u2AFD\u2AFB\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u29B8b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29B8b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testOperatorAndTypographicLookalikesSaveAsPlainInDownloadName() {
+        // The asterisk operator and low asterisk read as
+        // the asterisk, the vertical line extension as
+        // the vertical line, the Z notation type colon,
+        // tricolon and triple colon operator as the
+        // colon, and the double question mark as the
+        // question mark, yet all seven rode into the
+        // saved name whole, so a name could read as
+        // carrying characters no filename here accepts
+        // while being one file. They save as the plain
+        // characters they read as, however they arrive,
+        // and a name of only them names nothing and
+        // shadows no real name beside it. A heavy
+        // asterisk and a question mark ornament are
+        // ornaments, not structure, and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2217b\u204Ec" +
+                    "\u23D0d\u2982e\u205Df\u2AF6g\u2047h.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%88%97b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%81%87" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2217\u204E\u23D0" +
+                    "\u2982\u205D\u2AF6\u2047\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u2731b\u2753c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2731b\u2753c.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDoublePrimeQuotationLookalikesSaveAsPlainInDownloadName() {
+        // The double prime, quadruple prime, modifier
+        // double prime, and the reversed, plain and low
+        // double prime quotation marks all read as the
+        // double quote, yet all six rode into the saved
+        // name whole, so a name could read as carrying a
+        // character no filename here accepts while being
+        // one file. They save as the plain character
+        // they read as, however they arrive, and a name
+        // of only them names nothing and shadows no
+        // real name beside it. Curly double quotes and
+        // a heavy double comma quotation ornament are
+        // typographic spelling, not structure, and stay
+        // as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2033b\u2057c" +
+                    "\u02BAd\u301De\u301Ef\u301Fg.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%80%B3b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E3%80%9E" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2033\u2057\u02BA" +
+                    "\u301D\u301E\u301F\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u201Cb\u201Dc\u275Dd.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u201Cb\u201Dc" +
+                    "\u275Dd.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testVerticalBarLookalikesSaveAsPlainInDownloadName() {
+        // The light, medium and heavy vertical bars,
+        // divides and parallel to, and the box-drawing
+        // light, heavy and double verticals all read as
+        // the vertical line, yet all eight rode into the
+        // saved name whole, so a name could read as
+        // carrying a character no filename here accepts
+        // while being one file.
+        // They save as the plain character they read as,
+        // however they arrive, and a name of only them
+        // names nothing and shadows no real name beside
+        // it. A broken bar, a double vertical line and a
+        // dental click letter are spelling, not
+        // structure, and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2758b\u2759c" +
+                    "\u275Ad\u2223e\u2225f" +
+                    "\u2502g\u2503h\u2551i.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%9D%98b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%94%82" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2758\u2759\u275A" +
+                    "\u2223\u2225\u2502\u2503\u2551\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u00A6b\u2016c\u01C0d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u00A6b\u2016c\u01C0d.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testVerticalDelimiterLookalikesSaveAsPlainInDownloadName() {
+        // The integral extension, the triple vertical
+        // bar delimiter and binary relation, the white
+        // vertical bar, and does not divide and not
+        // parallel to all read as the vertical line,
+        // yet all six rode into the saved name whole,
+        // so a name could read as carrying a character
+        // no filename here accepts while being one
+        // file. They save as the plain character they
+        // read as, however they arrive, and a name of
+        // only them names nothing and shadows no real
+        // name beside it. Lateral and alveolar click
+        // letters and a CJK vertical stroke are
+        // spelling, not structure, and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u23AEb\u2980c" +
+                    "\u2AF4d\u2AFEe\u2224f\u2226g.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%8E%AEb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A6%80" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u23AE\u2980" +
+                    "\u2AF4\u2AFE\u2224\u2226\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u01C1b\u01C2c\u4E28d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u01C1b\u01C2c" +
+                    "\u4E28d.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testAngleBracketLookalikesSaveAsPlainInDownloadName() {
+        // The mathematical and CJK angle brackets, the
+        // mathematical double angle brackets, the curved
+        // angle brackets, the vertical presentation
+        // forms for the single and double angle
+        // brackets, and the deprecated left- and
+        // right-pointing angle brackets all read as the
+        // less-than and greater-than signs, yet all
+        // rode into the saved name whole, so a name
+        // could read as carrying characters no filename
+        // here accepts while being one file. They save
+        // as the plain character they read as, however
+        // they arrive, and a name of only them names
+        // nothing and shadows no real name beside it.
+        // Guillemets and a heavy angle quotation
+        // ornament are spelling, not structure, and
+        // stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i_j_k_l_m_n_o.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u27E8b\u27E9c" +
+                    "\u3008d\u3009e\u27EAf\u27EBg" +
+                    "\u29FCh\u29FDi\uFE3Fj\uFE40k" +
+                    "\uFE3Dl\uFE3Em\u2329n\u232Ao.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%9F%A8b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E3%80%88" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u27E8\u27E9" +
+                    "\u3008\u3009\u27EA\u27EB\u29FC" +
+                    "\u29FD\uFE3F\uFE40\uFE3D\uFE3E" +
+                    "\u2329\u232A\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u00ABb\u00BBc\u2039d\u203Ae\u276Ef.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u00ABb\u00BBc" +
+                    "\u2039d\u203Ae\u276Ef.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testRemainingPrimeLookalikesSaveAsPlainInDownloadName() {
+        // The triple prime, the reversed double and
+        // triple primes, and the modifier double
+        // apostrophe all read as the double quote,
+        // yet all four rode into the saved name whole,
+        // so a name could read as carrying a character
+        // no filename here accepts while being one
+        // file. They save as the plain character they
+        // read as, however they arrive, and a name of
+        // only them names nothing and shadows no real
+        // name beside it. Heavy double comma quotation
+        // ornaments are spelling, not structure, and
+        // stay as spelled.
+        assertEquals(
+            "a_b_c_d_e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2034b\u2036c" +
+                    "\u2037d\u02EEe.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%80%B4b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%CB%AE" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2034\u2036" +
+                    "\u2037\u02EE\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u275Db\u275Ec.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u275Db\u275Ec.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testModifierLetterLookalikesSaveAsPlainInDownloadName() {
+        // The modifier letter arrowheads, vertical
+        // lines and colons all read as less-than,
+        // greater-than, the vertical line or the
+        // colon, yet all eight rode into the saved
+        // name whole, so a name could read as
+        // carrying characters no filename here
+        // accepts while being one file. They save
+        // as the plain character they read as,
+        // however they arrive, and a name of only
+        // them names nothing and shadows no real
+        // name beside it. A modifier prime and a
+        // turned comma are spelling, not structure,
+        // and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u02C2b\u02C3c" +
+                    "\u02C8d\u02CCe\u02D0f\u02D1g" +
+                    "\u02F8h\uA789i.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%CB%88b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EA%9E%89" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u02C2\u02C3" +
+                    "\u02C8\u02CC\u02D0\u02D1\u02F8" +
+                    "\uA789\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u02B9b\u02BBc.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u02B9b\u02BBc.pdf\"",
+                "application/pdf",
+            ),
+        )
     }
 }

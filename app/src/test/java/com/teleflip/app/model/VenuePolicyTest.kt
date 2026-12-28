@@ -50,7 +50,33 @@ class VenuePolicyTest {
     fun `row labels carry the coordinates`() {
         assertEquals(
             "📍 Diner\n12 Main St\n40.6900, -89.5800",
-            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58),
+            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58).resolveForTest(),
+        )
+    }
+
+    @Test
+    fun `labels carry the provider category when present`() {
+        assertEquals(
+            "📍 Joe's Diner (restaurant)\n12 Main St",
+            VenuePolicy.label("Joe's Diner", "12 Main St", "restaurant"),
+        )
+        assertEquals(
+            "📍 12 Main St (cafe)",
+            VenuePolicy.label("", "12 Main St", "cafe"),
+        )
+        assertEquals("📍 [Venue] (park)", VenuePolicy.label("", "", "park"))
+        assertEquals(
+            "📍 Diner\n12 Main St",
+            VenuePolicy.label("Diner", "12 Main St", "  "),
+        )
+        assertEquals("fast food", VenuePolicy.cleanType("  fast\n food "))
+        assertEquals(
+            VenuePolicy.MAX_TYPE_LENGTH,
+            VenuePolicy.cleanType("z".repeat(500)).length,
+        )
+        assertEquals(
+            "📍 Diner (restaurant)\n12 Main St\n40.6900, -89.5800",
+            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58, type = "restaurant").resolveForTest(),
         )
     }
 

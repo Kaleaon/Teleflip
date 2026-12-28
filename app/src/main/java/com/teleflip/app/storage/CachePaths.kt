@@ -71,16 +71,34 @@ internal fun moveFile(
     src: File,
     dest: File,
 ): Boolean {
-    // renameTo(2) replaces an existing destination on POSIX: never
-    // clobber a file that is already at the target.
     if (dest.exists()) return false
+    val parent = dest.parentFile ?: return false
+    var temp: File? = null
     return try {
-        if (src.renameTo(dest)) return true
-        dest.parentFile?.mkdirs()
-        src.copyTo(dest, overwrite = false)
+        parent.mkdirs()
+        val staging = File.createTempFile(".cache-move-", ".tmp", parent)
+        temp = staging
+        src.copyTo(staging, overwrite = true)
+        if (!fileDigest(src).contentEquals(fileDigest(staging))) return false
+        // No REPLACE_EXISTING: a concurrent destination is preserved.
+        java.nio.file.Files.move(staging.toPath(), dest.toPath())
         src.delete()
-        true
     } catch (ignored: Exception) {
         false
+    } finally {
+        temp?.delete()
     }
+}
+
+private fun fileDigest(file: File): ByteArray {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(8192)
+        var count = input.read(buffer)
+        while (count >= 0) {
+            digest.update(buffer, 0, count)
+            count = input.read(buffer)
+        }
+    }
+    return digest.digest()
 }

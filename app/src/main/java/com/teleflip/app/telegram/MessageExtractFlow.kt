@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.calls.CallLabels
 import com.teleflip.app.model.ChecklistTask
+import com.teleflip.app.model.ContactCardLabel
 import com.teleflip.app.model.DiceGamePolicy
 import com.teleflip.app.model.GiveawayBoostPolicy
 import com.teleflip.app.model.InvoicePaymentPolicy
@@ -9,8 +10,10 @@ import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageContentLabel
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.PollCountryCodesLabel
 import com.teleflip.app.model.ServiceMessageLabel
 import com.teleflip.app.model.StarGiftPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.VenuePolicy
 import org.drinkless.tdlib.TdApi
 
@@ -24,7 +27,14 @@ import org.drinkless.tdlib.TdApi
  * TelegramManager keeps delegating stubs with the original
  * signatures and visibility.
  */
-class MessageExtractFlow {
+class MessageExtractFlow(
+    private val resolveText: (UiText) -> String = { uiText ->
+        when (uiText) {
+            is UiText.Dynamic -> uiText.value
+            else -> error("UiText resolver not configured for $uiText")
+        }
+    },
+) {
     private val remainingContent = RemainingContentFlow()
 
     fun extractStickerInfo(content: TdApi.MessageContent?): Triple<String, Boolean, Long> {
@@ -33,7 +43,14 @@ class MessageExtractFlow {
             val sticker = (content as TdApi.MessageSticker).sticker
             if (sticker != null) {
                 val emoji = sticker.emoji ?: ""
-                val isPremium = sticker.fullType?.javaClass?.simpleName?.contains("Premium") == true
+                // Slice 684: TDLib has no StickerFullTypePremium;
+                // a premium sticker is a regular sticker carrying
+                // a premiumAnimation file (same signal the inline
+                // mapping uses). The old class-name check could
+                // never match, so isPremiumSticker was always
+                // false and the premium effect never fired.
+                val isPremium =
+                    (sticker.fullType as? TdApi.StickerFullTypeRegular)?.premiumAnimation != null
                 return Triple(emoji, isPremium, sticker.setId)
             }
         }
@@ -192,20 +209,29 @@ class MessageExtractFlow {
     ): MessageModel =
         when (content) {
             is TdApi.MessageLocation ->
-                model.copy(latitude = extractLatitude(content), longitude = extractLongitude(content))
+                model.copy(
+                    latitude = extractLatitude(content),
+                    longitude = extractLongitude(content),
+                    locationAccuracyMeters = extractLocationAccuracy(content),
+                )
             is TdApi.MessageVenue ->
                 model.copy(
                     latitude = extractLatitude(content),
                     longitude = extractLongitude(content),
+                    locationAccuracyMeters = extractLocationAccuracy(content),
                     venueTitle = content.venue?.title ?: model.venueTitle,
                     venueAddress = content.venue?.address ?: model.venueAddress,
+                    venueType = content.venue?.type ?: model.venueType,
                 )
             is TdApi.MessageLiveLocation ->
                 model.copy(
                     latitude = extractLatitude(content),
                     longitude = extractLongitude(content),
+                    locationAccuracyMeters = extractLocationAccuracy(content),
                     livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
                     liveExpiresInSeconds = content.expiresIn,
+                    liveHeadingDegrees = content.location?.heading ?: model.liveHeadingDegrees,
+                    liveProximityRadiusMeters = content.location?.proximityAlertRadius ?: model.liveProximityRadiusMeters,
                 )
             else -> model
         }
@@ -228,6 +254,16 @@ class MessageExtractFlow {
             else -> 0.0
         }
 
+    // Pin precision (Location.horizontalAccuracy, slice 583);
+    // 0 when TDLib does not know it. Display only.
+    fun extractLocationAccuracy(content: TdApi.MessageContent?): Double =
+        when (content) {
+            is TdApi.MessageLocation -> content.location?.horizontalAccuracy ?: 0.0
+            is TdApi.MessageVenue -> content.venue?.location?.horizontalAccuracy ?: 0.0
+            is TdApi.MessageLiveLocation -> content.location?.location?.horizontalAccuracy ?: 0.0
+            else -> 0.0
+        }
+
     fun applyInvoiceFields(
         model: MessageModel,
         content: TdApi.MessageContent?,
@@ -240,6 +276,7 @@ class MessageExtractFlow {
                     invoiceCurrency = content.currency.orEmpty(),
                     invoiceTotalAmount = content.totalAmount,
                     invoiceIsTest = content.isTest,
+                    invoiceNeedShippingAddress = content.needShippingAddress,
                     invoiceReceiptMessageId = content.receiptMessageId,
                 )
             is TdApi.MessagePaymentSuccessful ->
@@ -273,6 +310,7 @@ class MessageExtractFlow {
                     id = task.id,
                     text = task.text?.text.orEmpty(),
                     isDone = task.completedBy != null,
+                    completionDateSeconds = if (task.completedBy != null) task.completionDate else 0,
                 )
             }
         return model.copy(
@@ -327,6 +365,7 @@ class MessageExtractFlow {
                         totalAmount = invoice.totalAmount,
                         isTest = invoice.isTest,
                         isPaid = invoice.receiptMessageId != 0L,
+                        needShippingAddress = invoice.needShippingAddress,
                     ),
                 )
             }
@@ -357,38 +396,37 @@ class MessageExtractFlow {
             else -> null
         }
 
+    /** Giveaway announcement row; parameters flattened. */
+    private fun giveawayAnnouncementText(giveaway: TdApi.MessageGiveaway): String {
+        val params = giveaway.parameters
+        return GiveawayBoostPolicy.giveawayLabel(
+            GiveawayBoostPolicy.Giveaway(
+                winnerCount = giveaway.winnerCount,
+                monthCount =
+                    (giveaway.prize as? TdApi.GiveawayPrizePremium)
+                        ?.monthCount ?: 0,
+                starCount =
+                    (giveaway.prize as? TdApi.GiveawayPrizeStars)
+                        ?.starCount ?: 0,
+                winnersSelectionDate = params?.winnersSelectionDate ?: 0,
+                prizeDescription = params?.prizeDescription.orEmpty(),
+                onlyNewMembers = params?.onlyNewMembers ?: false,
+                hasPublicWinners = params?.hasPublicWinners ?: false,
+                additionalChatCount = params?.additionalChatIds?.size ?: 0,
+                countryCodes =
+                    PollCountryCodesLabel.encode(params?.countryCodes),
+            ),
+        )
+    }
+
     /**
      * C13: giveaway, gift-code, gifted-Premium/Stars and
      * chat-boost message rows; null for other content.
      */
     private fun giveawayBoostText(content: TdApi.MessageContent): String? =
         when (content.constructor) {
-            TdApi.MessageGiveaway.CONSTRUCTOR -> {
-                val giveaway = content as TdApi.MessageGiveaway
-                GiveawayBoostPolicy.giveawayLabel(
-                    GiveawayBoostPolicy.Giveaway(
-                        winnerCount = giveaway.winnerCount,
-                        monthCount =
-                            (
-                                giveaway.prize as?
-                                    TdApi.GiveawayPrizePremium
-                            )
-                                ?.monthCount ?: 0,
-                        starCount =
-                            (
-                                giveaway.prize as?
-                                    TdApi.GiveawayPrizeStars
-                            )
-                                ?.starCount ?: 0,
-                        winnersSelectionDate =
-                            giveaway.parameters?.winnersSelectionDate ?: 0,
-                        prizeDescription =
-                            giveaway.parameters?.prizeDescription.orEmpty(),
-                        onlyNewMembers =
-                            giveaway.parameters?.onlyNewMembers ?: false,
-                    ),
-                )
-            }
+            TdApi.MessageGiveaway.CONSTRUCTOR ->
+                giveawayAnnouncementText(content as TdApi.MessageGiveaway)
             TdApi.MessageGiveawayWinners.CONSTRUCTOR -> {
                 val winners = content as TdApi.MessageGiveawayWinners
                 GiveawayBoostPolicy.winnersLabel(
@@ -409,6 +447,10 @@ class MessageExtractFlow {
                         unclaimedPrizeCount = winners.unclaimedPrizeCount,
                         wasRefunded = winners.wasRefunded,
                         prizeDescription = winners.prizeDescription.orEmpty(),
+                        onlyNewMembers = winners.onlyNewMembers,
+                        actualWinnersSelectionDate =
+                            winners.actualWinnersSelectionDate,
+                        additionalChatCount = winners.additionalChatCount,
                     ),
                 )
             }
@@ -522,21 +564,28 @@ class MessageExtractFlow {
         giveawayBoostText(content)?.let { return it }
         giftBoostText(content)?.let { return it }
         invoiceOrReceiptText(content)?.let { return it }
-        serviceMessageText(content)?.let { return it }
-        contentMessageText(content)?.let { return it }
-        remainingContent.text(content)?.let { return it }
+        serviceMessageText(content)?.let { return resolveText(it) }
+        contentMessageText(content)?.let { return resolveText(it) }
+        remainingContent.text(content)?.let { return resolveText(it) }
         return when (content.constructor) {
             TdApi.MessageText.CONSTRUCTOR -> (content as TdApi.MessageText).text.text
             TdApi.MessagePhoto.CONSTRUCTOR -> "📷 [Photo] " + (content as TdApi.MessagePhoto).caption.text
             TdApi.MessageContact.CONSTRUCTOR -> {
                 val c = (content as TdApi.MessageContact).contact
-                "Contact: ${c.firstName} ${c.lastName}\n${c.phoneNumber}".trim()
+                resolveText(
+                    ContactCardLabel.format(
+                        firstName = c.firstName.orEmpty(),
+                        lastName = c.lastName.orEmpty(),
+                        phoneNumber = c.phoneNumber.orEmpty(),
+                        hasVcard = !c.vcard.isNullOrBlank(),
+                    ),
+                )
             }
             TdApi.MessageVoiceNote.CONSTRUCTOR -> "🎤 [Voice Note]"
             TdApi.MessageLocation.CONSTRUCTOR -> "📍 [Location]"
             TdApi.MessageVenue.CONSTRUCTOR -> {
                 val venue = (content as TdApi.MessageVenue).venue
-                VenuePolicy.label(venue?.title ?: "", venue?.address ?: "")
+                VenuePolicy.label(venue?.title ?: "", venue?.address ?: "", venue?.type ?: "")
             }
             TdApi.MessageLiveLocation.CONSTRUCTOR ->
                 if ((content as TdApi.MessageLiveLocation).expiresIn > 0) {
@@ -605,7 +654,7 @@ class MessageExtractFlow {
 // calls, proximity alerts, stake dice, shared-user/chat bot
 // replies, and unsupported content. Wording lives in
 // MessageContentLabel; this dispatch only supplies fields.
-private fun contentMessageText(content: TdApi.MessageContent): String? =
+private fun contentMessageText(content: TdApi.MessageContent): UiText? =
     when (content.constructor) {
         TdApi.MessageChecklist.CONSTRUCTOR -> {
             val list = (content as TdApi.MessageChecklist).list
@@ -632,7 +681,14 @@ private fun contentMessageText(content: TdApi.MessageContent): String? =
         }
         TdApi.MessageGame.CONSTRUCTOR -> {
             val game = (content as TdApi.MessageGame).game
-            MessageContentLabel.gameLabel(game?.title.orEmpty(), game?.description.orEmpty())
+            MessageContentLabel.gameLabel(
+                game?.title.orEmpty(),
+                game?.description.orEmpty(),
+                game?.text?.text.orEmpty(),
+                game?.shortName.orEmpty(),
+                game?.photo != null,
+                game?.animation != null,
+            )
         }
         TdApi.MessageGroupCall.CONSTRUCTOR -> {
             val call = content as TdApi.MessageGroupCall
@@ -649,7 +705,7 @@ private fun contentMessageText(content: TdApi.MessageContent): String? =
 
 // Split from contentMessageText so neither dispatch adds a
 // detekt complexity smell (same pattern as slice 236).
-private fun otherContentMessageText(content: TdApi.MessageContent): String? =
+private fun otherContentMessageText(content: TdApi.MessageContent): UiText? =
     when (content.constructor) {
         TdApi.MessageProximityAlertTriggered.CONSTRUCTOR ->
             MessageContentLabel.proximityAlertLabel(
@@ -670,7 +726,7 @@ private fun otherContentMessageText(content: TdApi.MessageContent): String? =
                         .ifBlank { user.username.orEmpty().let { if (it.isBlank()) "" else "@$it" } }
                 },
             )
-        TdApi.MessageUnsupported.CONSTRUCTOR -> "⚠️ [Unsupported message]"
+        TdApi.MessageUnsupported.CONSTRUCTOR -> UiText.of("⚠️ [Unsupported message]")
         else -> null
     }
 
@@ -678,7 +734,7 @@ private fun otherContentMessageText(content: TdApi.MessageContent): String? =
 // (parity §3.4); parameterized wording lives in
 // ServiceMessageLabel, plain labels are a constructor map so
 // this dispatch stays under the detekt complexity threshold.
-private fun serviceMessageText(content: TdApi.MessageContent): String? =
+private fun serviceMessageText(content: TdApi.MessageContent): UiText? =
     when (content.constructor) {
         TdApi.MessageChatSetMessageAutoDeleteTime.CONSTRUCTOR ->
             ServiceMessageLabel.autoDeleteLabel(
@@ -700,7 +756,7 @@ private fun serviceMessageText(content: TdApi.MessageContent): String? =
             ServiceMessageLabel.gameScoreLabel(
                 (content as TdApi.MessageGameScore).score,
             )
-        else -> plainServiceLabels[content.constructor]
+        else -> plainServiceLabels[content.constructor]?.let { UiText.of(it) }
     }
 
 private val plainServiceLabels =

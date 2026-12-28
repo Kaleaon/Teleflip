@@ -16,7 +16,9 @@ import com.teleflip.app.model.InlineBotSwitchPm
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.model.ParsedInlineQuery
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -64,6 +66,7 @@ class InlineBotDrawerController(
     private val host: InlineBotDrawerHost,
     private val getBinding: () -> InlineBotDrawerBinding? = { null },
     private val setBinding: (InlineBotDrawerBinding?) -> Unit = {},
+    private val openInlineWebApp: (Long, Long, String, String) -> Unit = { _, _, _, _ -> },
 ) {
     private val drawerContainer: View?
         get() = getBinding()?.drawerContainer
@@ -356,9 +359,9 @@ class InlineBotDrawerController(
 
     private fun showLoading(username: String) {
         drawerContainer?.visibility = View.VISIBLE
-        tvHeader?.text = "@$username • Loading…"
+        tvHeader?.let { it.text = it.context.getString(R.string.ui_inlinebotdrawercontroller_loading, username) }
         btnSwitchPm?.visibility = View.GONE
-        tvStatus?.text = "Searching @$username…"
+        tvStatus?.let { it.text = it.context.getString(R.string.ui_inlinebotdrawercontroller_searching, username) }
         tvStatus?.visibility = View.VISIBLE
         rvResults?.visibility = View.GONE
         host.activeChat()?.let { host.updateComposeSoftkeys(it) }
@@ -370,7 +373,7 @@ class InlineBotDrawerController(
     ) {
         val hadDrawerFocus = isFocusInsideDrawer()
         drawerContainer?.visibility = View.VISIBLE
-        tvHeader?.text = "@$username • Error"
+        tvHeader?.let { it.text = it.context.getString(R.string.ui_inlinebotdrawercontroller_error, username) }
         btnSwitchPm?.visibility = View.GONE
         tvStatus?.text = message
         tvStatus?.visibility = View.VISIBLE
@@ -406,11 +409,12 @@ class InlineBotDrawerController(
                 val suffix = if (activeNextOffset.isNotBlank()) "+" else ""
                 "${currentResults.size}$suffix results"
             }
-        tvHeader?.text = "@${page.botUsername} • $countLabel"
+        tvHeader?.let { it.text = it.context.getString(R.string.ui_inlinebotdrawercontroller_text, page.botUsername, countLabel) }
 
         val pm = page.switchPm
         if (pm != null) {
-            btnSwitchPm?.text = "⚙ ${pm.text}"
+            btnSwitchPm?.text =
+                if (pm.webAppUrl.isNotBlank()) MiniAppPolicy.buttonLabel(pm.text) else "⚙ ${pm.text}"
             btnSwitchPm?.visibility = View.VISIBLE
         } else {
             btnSwitchPm?.visibility = View.GONE
@@ -418,7 +422,9 @@ class InlineBotDrawerController(
 
         if (currentResults.isEmpty()) {
             tvStatus?.text =
-                if (pm != null) {
+                if (pm != null && pm.webAppUrl.isNotBlank()) {
+                    "No results yet. Select \"${pm.text}\" to open its Mini App."
+                } else if (pm != null) {
                     "No results yet. Select \"${pm.text}\" to configure @${page.botUsername}."
                 } else {
                     "No inline results returned by @${page.botUsername}."
@@ -469,6 +475,11 @@ class InlineBotDrawerController(
         val pm = activeSwitchPm ?: return
         val botId = activeBotUserId
         if (botId == 0L) return
+        if (pm.webAppUrl.isNotBlank()) {
+            val chatId = host.activeChat()?.id ?: return
+            openInlineWebApp(chatId, botId, pm.text, pm.webAppUrl)
+            return
+        }
         telegramManager.inlineBots.openSwitchPmChat(botId, pm.parameter) { result ->
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -539,10 +550,20 @@ class InlineBotDrawerController(
             title = "Send: ${item.title.take(24)}",
             options =
                 listOf(
-                    MenuOption(1, "Send now") { sendResult(item) },
-                    MenuOption(2, "Send silently") { sendResult(item, disableNotification = true) },
-                    MenuOption(3, "Schedule send…") { promptScheduleInlineResult(item, silent = false) },
-                    MenuOption(4, "Schedule silently…") { promptScheduleInlineResult(item, silent = true) },
+                    MenuOption(1, UiText.resource(R.string.menu_inline_bot_drawer_controller_send_now)) { sendResult(item) },
+                    MenuOption(2, UiText.resource(R.string.menu_inline_bot_drawer_controller_send_silently)) { sendResult(item, disableNotification = true) },
+                    MenuOption(3, UiText.resource(R.string.menu_inline_bot_drawer_controller_schedule_send)) {
+                        promptScheduleInlineResult(
+                            item,
+                            silent = false,
+                        )
+                    },
+                    MenuOption(4, UiText.resource(R.string.menu_inline_bot_drawer_controller_schedule_silently)) {
+                        promptScheduleInlineResult(
+                            item,
+                            silent = true,
+                        )
+                    },
                 ),
         ).show()
     }

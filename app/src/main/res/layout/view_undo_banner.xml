@@ -15,7 +15,7 @@
     android:clickable="true"
     android:focusable="true"
     android:accessibilityLiveRegion="polite"
-    android:contentDescription="Undo pending action banner">
+    android:contentDescription="@string/layout_view_undo_banner_undo_pending_action_banner">
 
     <TextView
         android:id="@+id/tv_undo_banner_text"
@@ -33,7 +33,7 @@
         android:id="@+id/tv_undo_banner_action"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="RSK: Undo"
+        android:text="@string/layout_view_undo_banner_rsk_undo"
         android:textColor="?attr/tfFocusGold"
         android:textSize="12sp"
         android:textStyle="bold"

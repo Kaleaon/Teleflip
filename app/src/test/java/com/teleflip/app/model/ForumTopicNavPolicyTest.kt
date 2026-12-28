@@ -87,6 +87,28 @@ class ForumTopicNavPolicyTest {
     }
 
     @Test
+    fun sortTopicsOrdersByServerOrderWithinPinGroups() {
+        // Slice 527: TdApi.ForumTopic.order descending
+        // within each pin group, so an appended or
+        // page-merged topic lands in server order.
+        // Unknown order (0) sinks below known order
+        // but keeps its relative place among unknowns.
+        val topics =
+            listOf(
+                ForumTopicModel(topicId = 2L, name = "B", order = 10L),
+                ForumTopicModel(topicId = 3L, name = "C", isPinned = true, order = 5L),
+                ForumTopicModel(topicId = 4L, name = "D", order = 30L),
+                ForumTopicModel(topicId = 5L, name = "E", isPinned = true, order = 9L),
+                ForumTopicModel(topicId = 6L, name = "F"),
+                ForumTopicModel(topicId = 7L, name = "G"),
+            )
+        assertEquals(
+            listOf(5L, 3L, 4L, 2L, 6L, 7L),
+            ForumTopicNavPolicy.sortTopics(topics).map { it.topicId },
+        )
+    }
+
+    @Test
     fun topicLabelShowsUnreadClosedPinnedAndActive() {
         val topic =
             ForumTopicModel(
@@ -98,14 +120,70 @@ class ForumTopicNavPolicyTest {
             )
         assertEquals(
             "✓ 📌 💬 Announcements (3 unread) 🔒",
-            ForumTopicNavPolicy.topicLabel(topic, activeTopicId = 7L),
+            ForumTopicNavPolicy.topicLabel(topic, activeTopicId = 7L).resolveForTest(),
+        )
+        assertEquals(
+            "💬 2024 (auto-named)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 9L, name = "2024", isNameImplicit = true),
+                activeTopicId = 7L,
+            ).resolveForTest(),
+        )
+        assertEquals(
+            "💬 Help (5 unread) (2 unread mentions)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, unreadMentionCount = 2),
+                activeTopicId = 7L,
+            ).resolveForTest(),
+        )
+        assertEquals(
+            "💬 Help (1 unread mention)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadMentionCount = 1),
+                activeTopicId = 7L,
+            ).resolveForTest(),
+        )
+        assertEquals(
+            "💬 Help (5 unread) (2 unread mentions, 1 unread reaction, 3 unread poll votes)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(
+                    topicId = 10L,
+                    name = "Help",
+                    unreadCount = 5,
+                    unreadMentionCount = 2,
+                    unreadReactionCount = 1,
+                    unreadPollVoteCount = 3,
+                ),
+                activeTopicId = 7L,
+            ).resolveForTest(),
+        )
+        assertEquals(
+            "💬 Help (1 unread poll vote)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadPollVoteCount = 1),
+                activeTopicId = 7L,
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 General",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 1L, name = "General"),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
+        )
+        assertEquals(
+            "💬 Help (draft) (5 unread)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, hasDraft = true),
+                activeTopicId = 7L,
+            ).resolveForTest(),
+        )
+        assertEquals(
+            "💬 Help (muted) (5 unread)",
+            ForumTopicNavPolicy.topicLabel(
+                ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, isMuted = true),
+                activeTopicId = 7L,
+            ).resolveForTest(),
         )
     }
 
@@ -168,8 +246,10 @@ class ForumTopicNavPolicyTest {
                 name = "New",
                 isClosed = true,
                 isHidden = false,
+                isNameImplicit = true,
             )
         assertEquals("New", updated[0].name)
+        assertTrue(updated[0].isNameImplicit)
         assertTrue(updated[0].isClosed)
         assertEquals(3, updated[0].unreadCount)
         assertTrue(updated[0].isPinned)
@@ -195,8 +275,10 @@ class ForumTopicNavPolicyTest {
                 name = "Fresh",
                 isClosed = false,
                 isHidden = false,
+                isNameImplicit = true,
             )
         assertEquals(listOf(7L, 9L), appended.map { it.topicId })
+        assertTrue(appended[1].isNameImplicit)
     }
 
     @Test
@@ -211,6 +293,45 @@ class ForumTopicNavPolicyTest {
         // Unknown topic: no invented blank row.
         val unchanged = ForumTopicNavPolicy.applyTopicPin(topics, topicId = 99L, isPinned = true)
         assertEquals(listOf(2L, 3L), unchanged.map { it.topicId })
+        // Slice 520: live draft presence folds in and
+        // clears again; omitting it keeps the cached value.
+        val drafted = ForumTopicNavPolicy.applyTopicPin(topics, topicId = 2L, isPinned = false, hasDraft = true)
+        assertTrue(drafted.first { it.topicId == 2L }.hasDraft)
+        val kept = ForumTopicNavPolicy.applyTopicPin(drafted, topicId = 2L, isPinned = true)
+        assertTrue(kept.first { it.topicId == 2L }.hasDraft)
+        val cleared = ForumTopicNavPolicy.applyTopicPin(drafted, topicId = 2L, isPinned = false, hasDraft = false)
+        assertEquals(false, cleared.first { it.topicId == 2L }.hasDraft)
+        // Slice 521: live unread mention / reaction /
+        // poll-vote counts fold in, clear to zero, and
+        // clamp negatives; omitting them keeps cached.
+        val counted =
+            ForumTopicNavPolicy.applyTopicPin(
+                topics,
+                topicId = 2L,
+                isPinned = false,
+                unreadMentionCount = 2,
+                unreadReactionCount = 1,
+                unreadPollVoteCount = 3,
+            )
+        val countedTopic = counted.first { it.topicId == 2L }
+        assertEquals(2, countedTopic.unreadMentionCount)
+        assertEquals(1, countedTopic.unreadReactionCount)
+        assertEquals(3, countedTopic.unreadPollVoteCount)
+        val keptCounts = ForumTopicNavPolicy.applyTopicPin(counted, topicId = 2L, isPinned = true)
+        assertEquals(2, keptCounts.first { it.topicId == 2L }.unreadMentionCount)
+        val zeroed =
+            ForumTopicNavPolicy.applyTopicPin(
+                counted,
+                topicId = 2L,
+                isPinned = false,
+                unreadMentionCount = -1,
+                unreadReactionCount = 0,
+                unreadPollVoteCount = 0,
+            )
+        val zeroedTopic = zeroed.first { it.topicId == 2L }
+        assertEquals(0, zeroedTopic.unreadMentionCount)
+        assertEquals(0, zeroedTopic.unreadReactionCount)
+        assertEquals(0, zeroedTopic.unreadPollVoteCount)
     }
 
     @Test

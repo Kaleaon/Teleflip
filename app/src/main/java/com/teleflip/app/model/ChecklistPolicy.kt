@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
 /**
  * Pure checklist presentation, validation, and permission rules.
  * Keeps UI and TDLib callers consistent and plain-JUnit testable.
@@ -21,10 +26,25 @@ object ChecklistPolicy {
         return "$title • $done/${msg.checklistTasks.size} done"
     }
 
-    fun taskRowLabel(task: ChecklistTask): String {
+    fun taskRowLabel(
+        task: ChecklistTask,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): String {
         val box = if (task.isDone) "☑" else "☐"
         val label = task.text.trim().ifEmpty { "Task" }
-        return "$box $label"
+        // Slice 582: a done task names when it
+        // was completed (TDLib completionDate);
+        // 0 / not done renders nothing extra.
+        val done =
+            if (task.isDone && task.completionDateSeconds > 0) {
+                " · done " +
+                    SimpleDateFormat("MMM d", Locale.US)
+                        .apply { this.timeZone = timeZone }
+                        .format(Date(task.completionDateSeconds * 1000L))
+            } else {
+                ""
+            }
+        return "$box $label$done"
     }
 
     fun formatBubbleBadge(msg: MessageModel): String {

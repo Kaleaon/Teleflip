@@ -30,7 +30,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="✏️ Edit Profile"
+                    android:text="@string/layout_dialog_edit_profile_edit_profile"
                     android:textColor="?attr/tfFocusGold"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -59,10 +59,11 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/btn_edit_profile_cancel"
                 android:nextFocusDown="@+id/liv_edit_profile_last_name"
-                app:inputLabel="First Name:"
-                app:inputHint="First Name"
+                app:inputLabel="@string/layout_dialog_edit_profile_first_name"
+                app:inputHint="@string/layout_dialog_edit_profile_first_name_2"
                 app:inputType="text"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="givenName" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_edit_profile_last_name"
@@ -71,48 +72,100 @@
                 android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/liv_edit_profile_first_name"
                 android:nextFocusDown="@+id/liv_edit_profile_username"
-                app:inputLabel="Last Name:"
-                app:inputHint="Last Name"
+                app:inputLabel="@string/layout_dialog_edit_profile_last_name"
+                app:inputHint="@string/layout_dialog_edit_profile_last_name_2"
                 app:inputType="text"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="familyName" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_edit_profile_username"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="8dp"
+                android:layout_marginBottom="2dp"
                 android:nextFocusUp="@+id/liv_edit_profile_last_name"
                 android:nextFocusDown="@+id/liv_edit_profile_bio"
-                app:inputLabel="Username:"
-                app:inputHint="Username (@username)"
+                app:inputLabel="@string/layout_dialog_edit_profile_username"
+                app:inputHint="@string/layout_dialog_edit_profile_username_username"
                 app:inputType="text"
-                app:inputSingleLine="true" />
+                app:inputSingleLine="true"
+                app:inputAutofillHint="username" />
+
+            <TextView
+                android:id="@+id/tv_edit_profile_username_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/layout_dialog_edit_profile_leave_blank_to_remove_handle"
+                android:textColor="?attr/tfTextHint"
+                android:textSize="12sp"
+                android:layout_marginBottom="8dp" />
 
             <com.teleflip.app.ui.LabeledInputView
                 android:id="@+id/liv_edit_profile_bio"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="10dp"
+                android:layout_marginBottom="8dp"
                 android:nextFocusUp="@+id/liv_edit_profile_username"
-                android:nextFocusDown="@+id/btn_edit_profile_save"
-                app:inputLabel="Bio:"
-                app:inputHint="Bio (About you)"
+                android:nextFocusDown="@+id/liv_edit_profile_birthdate"
+                app:inputLabel="@string/layout_dialog_edit_profile_bio"
+                app:inputHint="@string/layout_dialog_edit_profile_bio_about_you"
                 app:inputType="text"
                 app:inputSingleLine="true" />
+
+            <com.teleflip.app.ui.LabeledInputView
+                android:id="@+id/liv_edit_profile_birthdate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="2dp"
+                android:nextFocusUp="@+id/liv_edit_profile_bio"
+                android:nextFocusDown="@+id/btn_edit_profile_personal_channel"
+                app:inputLabel="@string/layout_dialog_edit_profile_birthdate"
+                app:inputHint="@string/layout_dialog_edit_profile_yyyy_mm_dd_or_mm_dd"
+                app:inputType="text"
+                app:inputSingleLine="true" />
+
+            <TextView
+                android:id="@+id/tv_edit_profile_birthdate_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/layout_dialog_edit_profile_yyyy_mm_dd_or_mm_dd"
+                android:textColor="?attr/tfTextHint"
+                android:textSize="12sp"
+                android:layout_marginBottom="8dp" />
+
+            <Button
+                android:id="@+id/btn_edit_profile_personal_channel"
+                style="@style/Widget.TeleFlip.Button.Compact38"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/layout_dialog_edit_profile_personal_channel_none"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="13sp"
+                android:gravity="start|center_vertical"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/liv_edit_profile_birthdate"
+                android:nextFocusDown="@+id/btn_edit_profile_save"
+                android:layout_marginBottom="10dp" />
 
             <Button
                 android:id="@+id/btn_edit_profile_save"
                 style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Save Profile"
+                android:text="@string/layout_dialog_edit_profile_save_profile"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/liv_edit_profile_bio"
+                android:nextFocusUp="@+id/btn_edit_profile_personal_channel"
                 android:nextFocusDown="@+id/btn_edit_profile_cancel"
                 android:layout_marginBottom="6dp" />
 
@@ -121,7 +174,7 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Cancel"
+                android:text="@string/layout_dialog_edit_profile_cancel"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"

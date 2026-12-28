@@ -1,72 +1,52 @@
 package com.teleflip.app.model
 
-/**
- * Display label for a chat's unread mention / reaction /
- * poll-vote counts. TDLib carries them on `TdApi.Chat`
- * (`unreadMentionCount`, `unreadReactionCount`,
- * `unreadPollVoteCount`) and keeps them live with the
- * matching `UpdateChatUnread*` updates; they were dropped
- * everywhere, so a group chat where the user was @-mentioned
- * (or a poll they created got votes) looked like any other
- * unread chat in the list. Display only: rendering this
- * label never marks anything read — that still happens only
- * when the chat is actually opened.
- */
+import com.teleflip.app.R
+
 object ChatUnreadCountsLabel {
-    /** True when any of the three counts is positive. */
     fun hasAny(
         unreadMentionCount: Int,
         unreadReactionCount: Int,
         unreadPollVoteCount: Int,
     ): Boolean = unreadMentionCount > 0 || unreadReactionCount > 0 || unreadPollVoteCount > 0
 
-    /**
-     * Meta-line suffix appended after the chat-list time,
-     * e.g. " · @2 · 1 reaction · 2 poll votes" — or null
-     * when all three counts are zero.
-     */
     fun metaSuffix(
         unreadMentionCount: Int,
         unreadReactionCount: Int,
         unreadPollVoteCount: Int,
-    ): String? {
-        val parts = mutableListOf<String>()
-        if (unreadMentionCount > 0) parts += "@$unreadMentionCount"
-        if (unreadReactionCount == 1) {
-            parts += "1 reaction"
-        } else if (unreadReactionCount > 1) {
-            parts += "$unreadReactionCount reactions"
+    ): UiText? {
+        val parts = mutableListOf<UiText>()
+        if (unreadMentionCount > 0) {
+            parts += UiText.resource(R.string.label_unread_mention_short, unreadMentionCount)
         }
-        if (unreadPollVoteCount == 1) {
-            parts += "1 poll vote"
-        } else if (unreadPollVoteCount > 1) {
-            parts += "$unreadPollVoteCount poll votes"
+        if (unreadReactionCount > 0) {
+            parts += UiText.plural(R.plurals.label_unread_reactions_short, unreadReactionCount, unreadReactionCount)
         }
-        return if (parts.isEmpty()) null else parts.joinToString(separator = " · ", prefix = " · ")
+        if (unreadPollVoteCount > 0) {
+            parts += UiText.plural(R.plurals.label_unread_poll_votes_short, unreadPollVoteCount, unreadPollVoteCount)
+        }
+        if (parts.isEmpty()) return null
+        return UiText.resource(
+            R.string.label_meta_suffix,
+            UiText.joined(parts, UiText.resource(R.string.label_dot_separator)),
+        )
     }
 
-    /** Spoken form for accessibility, or null if all zero. */
     fun contentDescription(
         unreadMentionCount: Int,
         unreadReactionCount: Int,
         unreadPollVoteCount: Int,
-    ): String? {
-        val parts = mutableListOf<String>()
-        if (unreadMentionCount == 1) {
-            parts += "1 unread mention"
-        } else if (unreadMentionCount > 1) {
-            parts += "$unreadMentionCount unread mentions"
+    ): UiText? {
+        val parts = mutableListOf<UiText>()
+        if (unreadMentionCount > 0) {
+            parts += UiText.plural(R.plurals.label_unread_mentions_cd, unreadMentionCount, unreadMentionCount)
         }
-        if (unreadReactionCount == 1) {
-            parts += "1 unread reaction"
-        } else if (unreadReactionCount > 1) {
-            parts += "$unreadReactionCount unread reactions"
+        if (unreadReactionCount > 0) {
+            parts += UiText.plural(R.plurals.label_unread_reactions_cd, unreadReactionCount, unreadReactionCount)
         }
-        if (unreadPollVoteCount == 1) {
-            parts += "1 unread poll vote"
-        } else if (unreadPollVoteCount > 1) {
-            parts += "$unreadPollVoteCount unread poll votes"
+        if (unreadPollVoteCount > 0) {
+            parts += UiText.plural(R.plurals.label_unread_poll_votes_cd, unreadPollVoteCount, unreadPollVoteCount)
         }
-        return if (parts.isEmpty()) null else parts.joinToString(separator = ", ")
+        if (parts.isEmpty()) return null
+        return UiText.joined(parts, UiText.resource(R.string.label_list_separator))
     }
 }

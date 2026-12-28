@@ -4,6 +4,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.GroupInfoEditPolicy
 import com.teleflip.app.model.InviteLinkPolicy
 import com.teleflip.app.model.JoinRequestPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,7 +37,7 @@ class InviteJoinFlow(
         onResult: (List<InviteLinkPolicy.InviteLinkInfo>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {
@@ -73,7 +74,7 @@ class InviteJoinFlow(
                 onInvalid = { onResult(null, it) },
             ) ?: return
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {
@@ -123,7 +124,7 @@ class InviteJoinFlow(
                 onInvalid = { onResult(null, it) },
             ) ?: return
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {
@@ -196,7 +197,7 @@ class InviteJoinFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {
@@ -264,7 +265,7 @@ class InviteJoinFlow(
         onResult: (List<JoinRequestPolicy.RequestInfo>, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(emptyList(), "TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {
@@ -274,12 +275,16 @@ class InviteJoinFlow(
                     sendQuery(
                         TdApi.GetChatJoinRequests(chatId, "", "", null, 100),
                     ) as TdApi.ChatJoinRequests
+                val rawRequests = result.requests.toList()
+                val users =
+                    UserBatchResolver.resolveUsers(
+                        userIds = rawRequests.map { it.userId },
+                        userCache = userCache,
+                        sendQuery = sendQuery,
+                    )
                 val requests =
-                    result.requests.map { request ->
-                        val user =
-                            userCache[request.userId]
-                                ?: (sendQuery(TdApi.GetUser(request.userId)) as TdApi.User)
-                                    .also { userCache[request.userId] = it }
+                    rawRequests.map { request ->
+                        val user = users.getValue(request.userId)
                         JoinRequestPolicy.RequestInfo(
                             userId = request.userId,
                             name = "${user.firstName} ${user.lastName}".trim(),
@@ -291,6 +296,8 @@ class InviteJoinFlow(
                         )
                     }
                 withContext(Dispatchers.Main) { onResult(requests, null) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) { onResult(emptyList(), e.message) }
             }
@@ -305,7 +312,7 @@ class InviteJoinFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {
@@ -328,7 +335,7 @@ class InviteJoinFlow(
         onResult: (Boolean, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("InviteJoinFlow"))
             return
         }
         scope.launch {

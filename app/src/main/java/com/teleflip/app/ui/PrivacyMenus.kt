@@ -3,12 +3,18 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
+import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.UiText
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.PrivacyRuleConfig
 import com.teleflip.app.telegram.PrivacyRulePolicy
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.telegram.UserHydration
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
@@ -17,9 +23,10 @@ import com.teleflip.app.telegram.privacyUser
 import com.teleflip.app.telegram.setAccountTtl
 import com.teleflip.app.telegram.setArchiveChatListSettings
 import com.teleflip.app.telegram.setPrivacyRules
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.drinkless.tdlib.TdApi
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 
 /**
  * Keypad-first coordinator for Telegram privacy categories, base audience
@@ -33,6 +40,7 @@ class PrivacyMenus(
     private val menu: (String, List<MenuOption>) -> Unit,
     private val confirm: (String, String, () -> Unit) -> Unit,
     private val notify: (String, Boolean) -> Unit,
+    private val maxConcurrentFetches: Int = UserHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     data class PrivacyCategory(
         val name: String,
@@ -51,7 +59,7 @@ class PrivacyMenus(
                     openCategory(category)
                 }
             } +
-                MenuOption(PRIVACY_CATEGORIES.size + 1, "Archive & mute non-contacts") {
+                MenuOption(PRIVACY_CATEGORIES.size + 1, UiText.resource(R.string.menu_privacy_menus_archive_mute_non_contacts)) {
                     toggleArchiveAndMuteNonContacts()
                 }
         menu("Privacy", options)
@@ -257,7 +265,7 @@ class PrivacyMenus(
         val options =
             PrivacyRulePolicy.ACCOUNT_TTL_PRESETS.mapIndexed { index, preset ->
                 val prefix = if (preset.days == currentDays) "✓ " else ""
-                MenuOption(index + 1, "$prefix${preset.label}") {
+                MenuOption(index + 1, UiText.resource(R.string.menu_privacy_menus_option, prefix, preset.label)) {
                     if (PrivacyRulePolicy.isShorteningTtl(currentDays, preset.days)) {
                         confirm(
                             "Shorten auto-delete timer?",
@@ -369,18 +377,24 @@ class PrivacyMenus(
             onComplete(emptyMap())
             return
         }
-        val resolved = ConcurrentHashMap<Long, String>()
-        val remaining = AtomicInteger(missingIds.size)
-        missingIds.forEach { userId ->
-            api().privacyUser(userId) { result ->
-                val label =
-                    result.getOrNull()?.let { user -> formatTdUserName(user, userId) }
-                        ?: "User #$userId"
-                resolved[userId] = label
-                if (remaining.decrementAndGet() == 0) {
-                    onComplete(resolved)
+        @Suppress("USELESS_ELVIS")
+        val userCache = manager.userCache ?: BoundedCache(TelegramManager.USER_CACHE_LIMIT)
+        activity.lifecycleScope.launch {
+            val hydrated =
+                UserHydration.hydrateUsers(
+                    userIds = missingIds,
+                    userCache = userCache,
+                    maxConcurrency = maxConcurrentFetches,
+                ) { userId ->
+                    fetchPrivacyUser(userId)
                 }
-            }
+            val byId = hydrated.associateBy { it.id }
+            val resolved =
+                missingIds.associateWith { userId ->
+                    byId[userId]?.let { user -> formatTdUserName(user, userId) }
+                        ?: "User #$userId"
+                }
+            onComplete(resolved)
         }
     }
 
@@ -392,20 +406,38 @@ class PrivacyMenus(
             onComplete(emptyMap())
             return
         }
-        val resolved = ConcurrentHashMap<Long, String>()
-        val remaining = AtomicInteger(missingIds.size)
-        missingIds.forEach { chatId ->
-            api().chat(chatId) { result ->
-                val label =
-                    result.getOrNull()?.title?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: "Chat #$chatId"
-                resolved[chatId] = label
-                if (remaining.decrementAndGet() == 0) {
-                    onComplete(resolved)
+        val cachedTitle = ChatHydration.cachedChatTitleLookup(manager)
+        activity.lifecycleScope.launch {
+            val fetchedTitles =
+                ChatHydration.hydrateChatTitles(
+                    chatIds = missingIds,
+                    cachedTitle = cachedTitle,
+                    maxConcurrency = maxConcurrentFetches,
+                ) { chatId ->
+                    ChatHydration.fetchChat(api(), chatId)
+                }
+            val resolved =
+                missingIds.associateWith { chatId ->
+                    fetchedTitles[chatId] ?: "Chat #$chatId"
+                }
+            onComplete(resolved)
+        }
+    }
+
+    private suspend fun fetchPrivacyUser(userId: Long): TdApi.User? =
+        suspendCancellableCoroutine { continuation ->
+            try {
+                api().privacyUser(userId) { result ->
+                    if (continuation.isActive) {
+                        continuation.resume(result.getOrNull())
+                    }
+                }
+            } catch (_: Exception) {
+                if (continuation.isActive) {
+                    continuation.resume(null)
                 }
             }
         }
-    }
 
     private fun showExceptionPicker(
         title: String,
@@ -422,13 +454,13 @@ class PrivacyMenus(
             lateinit var dialog: OptionsMenuDialog
             val options = mutableListOf<MenuOption>()
             options +=
-                MenuOption(1, "Save (${selected.size})") {
+                MenuOption(1, UiText.resource(R.string.menu_privacy_menus_save, selected.size)) {
                     onSave(LinkedHashSet(selected))
                 }
             candidates.forEach { candidate ->
                 val mark = if (candidate.id in selected) "✓" else "○"
                 options +=
-                    MenuOption(options.size + 1, "$mark ${candidate.label}") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_privacy_menus_option_2, mark, candidate.label)) {
                         if (!selected.add(candidate.id)) selected.remove(candidate.id)
                         renderPage(dialog.currentPage)
                     }

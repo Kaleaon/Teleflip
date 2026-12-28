@@ -11,7 +11,7 @@
         android:id="@+id/tv_mention_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Mention Member"
+        android:text="@string/layout_dialog_mention_picker_mention_member"
         android:textColor="?attr/tfFocusGold"
         android:textSize="15sp"
         android:textStyle="bold"
@@ -24,8 +24,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingBottom="6dp"
-        app:inputLabel="Filter members:"
-        app:inputHint="Type name or username..."
+        app:inputLabel="@string/layout_dialog_mention_picker_filter_members"
+        app:inputHint="@string/layout_dialog_mention_picker_type_name_or_username"
         app:inputSingleLine="true"
         app:inputMaxLines="1" />
 
@@ -52,7 +52,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:padding="16dp"
-            android:text="Searching members…"
+            android:text="@string/layout_dialog_mention_picker_searching_members"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="14sp"
             android:visibility="gone" />

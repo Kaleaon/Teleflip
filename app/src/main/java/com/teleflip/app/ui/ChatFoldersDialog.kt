@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.model.ChatFolderInviteLinksLabel
 import com.teleflip.app.model.ChatFolderInvitePolicy
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatFolderPolicy
@@ -126,6 +127,9 @@ class ChatFoldersDialog(
         bindEditorListeners()
         bindPickerListeners()
         bindShareLinksListeners()
+        window?.decorView?.viewTreeObserver?.addOnGlobalFocusChangeListener { _, _ ->
+            updateSoftkeys()
+        }
 
         if (startInCreateMode) {
             openEditor(null)
@@ -175,6 +179,11 @@ class ChatFoldersDialog(
     private fun setupTitleInput() {
         val field = etTitle ?: return
         field.filters = arrayOf(InputFilter.LengthFilter(ChatFolderPolicy.MAX_FOLDER_TITLE_LENGTH))
+        field.setOnFocusChangeListener { _, _ ->
+            if (mode == Mode.EDITOR) {
+                updateSoftkeys()
+            }
+        }
         titleEngine =
             KeypadInputEngine(
                 editText = field,
@@ -255,7 +264,7 @@ class ChatFoldersDialog(
         clearShareLinksState()
         clearDialogError()
         mode = Mode.LIST
-        tvTitle?.text = "📁 Chat Folders"
+        tvTitle?.setText(R.string.ui_chatfoldersdialog_chat_folders)
         tvInputMode?.visibility = View.GONE
         listSection?.visibility = View.VISIBLE
         editorSection?.visibility = View.GONE
@@ -301,10 +310,10 @@ class ChatFoldersDialog(
                     ).apply { bottomMargin = (8 * density).toInt() }
             }
 
-        val summary = ChatFolderPolicy.summarizeRules(folder)
+        val summary = ChatFolderPolicy.summarizeRules(folder).resolve(context)
         val editBtn =
             Button(context).apply {
-                text = "📁 ${folder.title}\n$summary"
+                text = context.getString(R.string.ui_chatfoldersdialog_n, folder.title, summary)
                 textSize = 14f
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setPadding(pad, pad, pad, pad)
@@ -312,7 +321,13 @@ class ChatFoldersDialog(
                 setBackgroundResource(R.drawable.bg_item_selector)
                 isFocusable = true
                 isFocusableInTouchMode = true
-                contentDescription = "Edit folder ${folder.title}"
+                val inviteSpoken = ChatFolderInviteLinksLabel.contentDescription(folder.hasMyInviteLinks)?.resolve(context)
+                contentDescription =
+                    if (inviteSpoken == null) {
+                        "Edit folder ${folder.title}"
+                    } else {
+                        "Edit folder ${folder.title}, $inviteSpoken"
+                    }
                 setOnClickListener { openEditor(folder) }
             }
         card.addView(editBtn)
@@ -468,8 +483,8 @@ class ChatFoldersDialog(
         updateRuleToggle(btnRuleExclMuted, editingRules.excludeMuted, "Exclude Muted Chats")
         updateRuleToggle(btnRuleExclRead, editingRules.excludeRead, "Exclude Read Chats")
         updateRuleToggle(btnRuleExclArchived, editingRules.excludeArchived, "Exclude Archived Chats")
-        btnIncludedChats?.text = "➕ Included Chats (${editingIncludedIds.size})"
-        btnExcludedChats?.text = "🚫 Excluded Chats (${editingExcludedIds.size})"
+        btnIncludedChats?.let { it.text = it.context.getString(R.string.ui_chatfoldersdialog_included_chats, editingIncludedIds.size) }
+        btnExcludedChats?.let { it.text = it.context.getString(R.string.ui_chatfoldersdialog_excluded_chats, editingExcludedIds.size) }
     }
 
     private fun updateRuleToggle(
@@ -530,11 +545,10 @@ class ChatFoldersDialog(
             return
         }
         val chats = telegramManager.chats.value
-        val density = context.resources.displayMetrics.density
         if (chats.isEmpty()) {
             container.addView(
                 TextView(context).apply {
-                    text = "No chats loaded yet."
+                    setText(R.string.ui_chatfoldersdialog_no_chats_loaded_yet)
                     setTextColor(resolveThemeColor(R.attr.tfTextSecondary))
                     textSize = 13f
                 },
@@ -554,11 +568,11 @@ class ChatFoldersDialog(
                     setBackgroundResource(R.drawable.bg_item_selector)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    layoutParams =
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (38 * density).toInt(),
-                        ).apply { bottomMargin = (4 * density).toInt() }
+                    layoutParams = ScalableControls.fullWidthRowLayoutParams(context, bottomMarginDp = 4)
+                    ScalableControls.configureScalableButton(
+                        button = this,
+                        minHeightDp = ScalableControls.COMPACT_38_MIN_HEIGHT_DP,
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus && mode == Mode.CHAT_PICKER) {
                             updateSoftkeys()
@@ -579,7 +593,6 @@ class ChatFoldersDialog(
     }
 
     private fun renderInviteLinkChatPicker(container: LinearLayout) {
-        val density = context.resources.displayMetrics.density
         val titleById = telegramManager.chats.value.associate { it.id to it.title }
         eligibleShareChatIds.forEach { chatId ->
             val chatTitle = titleById[chatId]?.ifBlank { null } ?: "Chat #$chatId"
@@ -592,11 +605,11 @@ class ChatFoldersDialog(
                     setBackgroundResource(R.drawable.bg_item_selector)
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    layoutParams =
-                        LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            (38 * density).toInt(),
-                        ).apply { bottomMargin = (4 * density).toInt() }
+                    layoutParams = ScalableControls.fullWidthRowLayoutParams(context, bottomMarginDp = 4)
+                    ScalableControls.configureScalableButton(
+                        button = this,
+                        minHeightDp = ScalableControls.COMPACT_38_MIN_HEIGHT_DP,
+                    )
                     setOnFocusChangeListener { _, hasFocus ->
                         if (hasFocus && mode == Mode.CHAT_PICKER) {
                             updateSoftkeys()
@@ -663,7 +676,7 @@ class ChatFoldersDialog(
     private fun showShareLinksSection() {
         val folderTitle = currentEditingFolderTitle()
         mode = Mode.SHARE_LINKS
-        tvTitle?.text = "🔗 Share Links: $folderTitle"
+        tvTitle?.let { it.text = it.context.getString(R.string.ui_chatfoldersdialog_share_links, folderTitle) }
         tvInputMode?.visibility = View.GONE
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.GONE
@@ -677,7 +690,7 @@ class ChatFoldersDialog(
 
     private fun loadShareInviteLinks(focusFirstLinkWhenLoaded: Boolean = false) {
         val focusWasInLinks = isFocusInside(shareLinksContainer)
-        tvShareLinksEmpty?.text = "Loading invite links..."
+        tvShareLinksEmpty?.setText(R.string.ui_chatfoldersdialog_loading_invite_links)
         tvShareLinksEmpty?.visibility = View.VISIBLE
         shareLinksContainer?.removeAllViews()
         ensureShareLinksFocus(preferFirstLinkAction = false)
@@ -703,7 +716,7 @@ class ChatFoldersDialog(
         val container = shareLinksContainer ?: return
         container.removeAllViews()
         if (shareInviteLinks.isEmpty()) {
-            tvShareLinksEmpty?.text = "No invite links yet. Create one to share this folder."
+            tvShareLinksEmpty?.setText(R.string.ui_chatfoldersdialog_no_invite_links_yet_create_one_to_share_)
             tvShareLinksEmpty?.visibility = View.VISIBLE
             ensureShareLinksFocus(preferFirstLinkAction = false)
             return
@@ -885,7 +898,7 @@ class ChatFoldersDialog(
         clearShareLinksState()
         clearDialogError()
         mode = Mode.EDITOR
-        tvTitle?.text = "✏ Edit Folder"
+        tvTitle?.setText(R.string.ui_chatfoldersdialog_edit_folder)
         tvInputMode?.visibility = View.VISIBLE
         listSection?.visibility = View.GONE
         editorSection?.visibility = View.VISIBLE
@@ -989,55 +1002,56 @@ class ChatFoldersDialog(
     private fun updateSoftkeys() {
         when (mode) {
             Mode.LIST ->
-                setupSoftkeys(
-                    left = "New",
-                    center = "Select",
-                    right = "Close",
-                    onLeft = { openEditor(null) },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { dismiss() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "New",
+                        centerLabel = "Select",
+                        onLeft = { openEditor(null) },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { dismiss() },
+                    ),
                 )
-            Mode.EDITOR ->
-                setupSoftkeys(
-                    left = "Save",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { saveCurrentFolder() },
-                    onCenter = {
-                        if (currentFocus === etTitle) {
+            Mode.EDITOR -> {
+                val isTitleFocused = currentFocus === etTitle || etTitle?.hasFocus() == true
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.EditableForm(
+                        isInputFocused = isTitleFocused,
+                        onClear = {
                             commitTitleInput()
-                            btnRuleContacts?.requestFocus()
-                        } else {
-                            currentFocus?.performClick()
-                        }
-                    },
-                    onRight = { handleBackNavigation() },
+                            etTitle?.setText("")
+                        },
+                        onSubmit = { saveCurrentFolder() },
+                        onSelect = { currentFocus?.performClick() },
+                        onCancel = { handleBackNavigation() },
+                    ),
                 )
+            }
             Mode.CHAT_PICKER -> {
                 val centerLabel = if (btnPickerDone?.hasFocus() == true || currentFocus === btnPickerDone) "Done" else "Toggle"
-                setupSoftkeys(
-                    left = "Done",
-                    center = centerLabel,
-                    right = "Back",
-                    onLeft = { confirmChatPicker() },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { returnFromChatPicker() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "Done",
+                        centerLabel = centerLabel,
+                        onLeft = { confirmChatPicker() },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { returnFromChatPicker() },
+                    ),
                 )
             }
             Mode.SHARE_LINKS ->
-                setupSoftkeys(
-                    left = "New",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { startInviteLinkChatSelection(existingLink = null) },
-                    onCenter = { currentFocus?.performClick() },
-                    onRight = { returnFromShareLinks() },
+                applySoftkeyProfile(
+                    DialogSoftkeyProfile.Navigation(
+                        leftLabel = "New",
+                        centerLabel = "Select",
+                        onLeft = { startInviteLinkChatSelection(existingLink = null) },
+                        onCenter = { currentFocus?.performClick() },
+                        onBack = { returnFromShareLinks() },
+                    ),
                 )
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackNavigation()
     }
 
@@ -1049,16 +1063,8 @@ class ChatFoldersDialog(
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (mode == Mode.EDITOR && etTitle?.hasFocus() == true) {
-            if (isBackOrRightSoftKey(code) || isSoftLeftKey(code)) {
-                if (event.action == KeyEvent.ACTION_DOWN) {
-                    if (isSoftLeftKey(code)) saveCurrentFolder() else handleBackNavigation()
-                }
-                return true
-            }
-            if (titleEngine?.handleKeyEvent(code, event) == true) {
-                return true
-            }
+        if (mode == Mode.EDITOR && etTitle?.hasFocus() == true && titleEngine?.handleKeyEvent(code, event) == true) {
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -1075,7 +1081,7 @@ private fun resolveThemeColor(
     return typedValue.data
 }
 
-private fun buildActionButton(
+internal fun buildActionButton(
     context: Context,
     label: String,
     enabled: Boolean,
@@ -1083,7 +1089,6 @@ private fun buildActionButton(
     desc: String,
     onClick: () -> Unit,
 ): Button {
-    val density = context.resources.displayMetrics.density
     val colorAttr =
         when {
             !enabled -> R.attr.tfTextSecondary
@@ -1099,10 +1104,11 @@ private fun buildActionButton(
         isFocusable = enabled
         isFocusableInTouchMode = enabled
         contentDescription = desc
-        layoutParams =
-            LinearLayout.LayoutParams(0, (34 * density).toInt(), 1f).apply {
-                marginEnd = (4 * density).toInt()
-            }
+        layoutParams = ScalableControls.weightedRowLayoutParams(context, weight = 1f, marginEndDp = 4)
+        ScalableControls.configureScalableButton(
+            button = this,
+            minHeightDp = ScalableControls.COMPACT_34_MIN_HEIGHT_DP,
+        )
         setOnClickListener { onClick() }
     }
 }

@@ -58,9 +58,7 @@ class LoginFocusSoftkeys(
             activity.findViewById<Button>(R.id.btn_reset_account),
             activity.findViewById<Button>(R.id.btn_use_sim_number),
             activity.findViewById<Button>(R.id.btn_qr_login),
-            activity.findViewById<Button>(R.id.btn_login_proxy),
             activity.findViewById<Button>(R.id.btn_switch_account),
-            activity.findViewById<Button>(R.id.btn_config_credentials),
         )
 
     private fun loginSubmitSoftkeyLabel(state: AuthState): String =
@@ -85,9 +83,7 @@ class LoginFocusSoftkeys(
             R.id.btn_reset_account to "Reset",
             R.id.btn_use_sim_number to "Use SIM",
             R.id.btn_qr_login to "QR Login",
-            R.id.btn_login_proxy to "Proxy",
             R.id.btn_switch_account to "Accounts",
-            R.id.btn_config_credentials to "Settings",
         )[viewId]
 
     fun loginCenterSoftkeyForView(
@@ -131,6 +127,7 @@ class LoginFocusSoftkeys(
             } else {
                 control.nextFocusUpId = View.NO_ID
                 control.nextFocusDownId = View.NO_ID
+                control.nextFocusForwardId = View.NO_ID
             }
         }
         for (i in visibleControls.indices) {
@@ -139,6 +136,15 @@ class LoginFocusSoftkeys(
             val next = visibleControls.getOrNull(i + 1)
             curr.nextFocusUpId = prev?.id ?: curr.id
             curr.nextFocusDownId = next?.id ?: curr.id
+            // TAB (a vendor soft-right code on flip phones) runs
+            // TextView's forward focus search, which throws when
+            // its target cannot take focus. Point forward only at
+            // the next visible, enabled control (or self), never
+            // at a disabled submit/resend mid-auth-advance. D-pad
+            // up/down keep disabled controls reachable so their
+            // state stays inspectable.
+            val nextEnabled = visibleControls.drop(i + 1).firstOrNull { it.isEnabled }
+            curr.nextFocusForwardId = nextEnabled?.id ?: curr.id
         }
     }
 }

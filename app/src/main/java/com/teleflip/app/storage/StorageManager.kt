@@ -21,6 +21,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class StorageLocationType {
     INTERNAL,
@@ -60,6 +61,7 @@ object StorageManager {
     private const val PREF_STORAGE_LOCATION = "pref_storage_location"
     private const val PREF_AUTO_DOWNLOAD = "pref_auto_download_media"
     private const val PREF_KEEP_MEDIA = "pref_keep_media_days"
+    private const val PREF_MEDIA_CACHE_MAX_BYTES = "pref_media_cache_max_bytes"
     private const val PREF_SAVE_TO_DOWNLOADS = "pref_save_to_downloads"
 
     private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -92,6 +94,13 @@ object StorageManager {
 
     private val sdRefreshInFlight = AtomicBoolean(false)
 
+    // Bumped by invalidateCache() so a background refresh
+    // scheduled before the invalidation cannot publish its
+    // stale result over the cleared cache afterwards (the
+    // CI #2202 StorageManagerTest flake: a prior refresh
+    // landed after setUp and cold populate read its null).
+    private val sdCacheGeneration = AtomicInteger(0)
+
     private val sdRefreshScope =
         CoroutineScope(
             SupervisorJob() + Dispatchers.IO +
@@ -105,25 +114,22 @@ object StorageManager {
     private val internalFilesDirCache = ConcurrentHashMap<Int, File>()
     private val sdFilesDirCache = ConcurrentHashMap<Int, CachedFilesDir>()
 
-    private val cacheMigrationScheduled = AtomicBoolean(false)
-
-    internal var cacheMigrator: (File, File) -> Int = ::migrateInternalCacheTo
-
-    private val migratedDownloadSources = mutableSetOf<String>()
+    private val fallbackWarningShown = AtomicBoolean(false)
+    private val fallbackCachePruneScheduled = AtomicBoolean(false)
 
     internal var timeProvider: () -> Long = System::currentTimeMillis
 
     @Synchronized
     fun invalidateCache() {
         FallbackMediaResolver.clearResolvedPathCache()
+        sdCacheGeneration.incrementAndGet()
         sdCardCache = null
         cachedAutoDownloadConfig = null
         activeNetworkTypeCache.invalidate()
         sdRefreshInFlight.set(false)
         internalFilesDirCache.clear()
         sdFilesDirCache.clear()
-        cacheMigrationScheduled.set(false)
-        migratedDownloadSources.clear()
+        fallbackWarningShown.set(false)
     }
 
     /**
@@ -147,6 +153,7 @@ object StorageManager {
                         ?: com.teleflip.app.telegram.TelegramManager.getInstanceOrNull()?.getChatCacheMaxBytes()
                 }
                 runCatching { VideoNoteCachePruner.pruneCache(appContext) }
+                runCatching { VoiceRecordingCachePruner.pruneCache(appContext) }
             }
         }
     }
@@ -241,7 +248,15 @@ object StorageManager {
                 if (age in 0 until DEFAULT_CACHE_TTL_MS) {
                     return cache
                 }
-                if (allowStaleAsync) {
+                // A negative age means the entry was stamped
+                // ahead of the current clock (clock moved
+                // backwards, or a refresh landed under a
+                // different time source): its freshness is
+                // unknowable, so re-detect synchronously
+                // instead of serving it as stale -- serving a
+                // stale null hid a present card until the
+                // background refresh landed (CI #2417 flake).
+                if (allowStaleAsync && age >= 0) {
                     scheduleBackgroundSdRefresh(context)
                     return cache
                 }
@@ -253,9 +268,10 @@ object StorageManager {
     private fun scheduleBackgroundSdRefresh(context: Context) {
         if (!sdRefreshInFlight.compareAndSet(false, true)) return
         val appContext = context.applicationContext ?: context
+        val generation = sdCacheGeneration.get()
         sdRefreshScope.launch(sdRefreshDispatcher) {
             try {
-                refreshSdCardCache(appContext, forceRefresh = true)
+                refreshSdCardCache(appContext, forceRefresh = true, expectedGeneration = generation)
             } finally {
                 sdRefreshInFlight.set(false)
             }
@@ -265,8 +281,16 @@ object StorageManager {
     private fun refreshSdCardCache(
         context: Context,
         forceRefresh: Boolean = false,
+        expectedGeneration: Int? = null,
     ): SdCardCache {
         synchronized(this) {
+            // A background refresh scheduled before an
+            // invalidateCache() must neither run the (possibly
+            // swapped) detector nor publish over the cleared
+            // cache; the next read re-detects synchronously.
+            if (expectedGeneration != null && expectedGeneration != sdCacheGeneration.get()) {
+                return sdCardCache ?: SdCardCache(null, false, timeProvider())
+            }
             if (!forceRefresh) {
                 val cache = sdCardCache
                 if (cache != null) {
@@ -280,7 +304,9 @@ object StorageManager {
             val dir = sdCardDetector(context)
             val available = dir != null && dir.exists() && dir.canWrite()
             val newCache = SdCardCache(dir, available, timeProvider())
-            sdCardCache = newCache
+            if (expectedGeneration == null || expectedGeneration == sdCacheGeneration.get()) {
+                sdCardCache = newCache
+            }
             if (dir?.absolutePath != prevDir) {
                 sdFilesDirCache.clear()
             }
@@ -294,7 +320,7 @@ object StorageManager {
             val externalDirs = ContextCompat.getExternalFilesDirs(context, null)
             for (i in 1 until externalDirs.size) {
                 val dir = externalDirs[i]
-                if (dir != null && dir.exists() && dir.canWrite()) {
+                if (dir != null && dir.canWrite() && isMountedRemovable(dir)) {
                     resultDir = dir
                     break
                 }
@@ -310,7 +336,8 @@ object StorageManager {
                         val name = sub.name.lowercase(Locale.ROOT)
                         if (name != "emulated" && name != "self" && name != "knox-emulated") {
                             val appDir = File(sub, "Android/data/${context.packageName}/files")
-                            if ((appDir.mkdirs() || appDir.exists()) && appDir.canWrite()) {
+                            val usable = isMountedRemovable(sub) && (appDir.mkdirs() || appDir.exists())
+                            if (usable && appDir.canWrite()) {
                                 resultDir = appDir
                                 break
                             }
@@ -323,19 +350,62 @@ object StorageManager {
         return resultDir
     }
 
+    private fun isMountedRemovable(dir: File): Boolean =
+        runCatching {
+            val mounted = Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
+            val removable = Environment.isExternalStorageRemovable(dir)
+            val primary = Environment.getExternalStorageDirectory().canonicalPath
+            val distinct = dir.canonicalPath != primary && !dir.canonicalPath.startsWith("$primary/")
+            dir.isDirectory && mounted && removable && distinct
+        }.getOrDefault(false)
+
     fun isSdCardAvailable(
         context: Context,
         forceRefresh: Boolean = false,
-    ): Boolean = getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).isAvailable
+    ): Boolean =
+        getSdCardCacheEntry(context, forceRefresh, allowStaleAsync = true).let {
+            it.isAvailable && it.directory?.let { dir -> dir.isDirectory && dir.canWrite() } == true
+        }
 
-    fun getSelectedStorageType(context: Context): StorageLocationType {
+    /** Stored selection is independent of removable-volume availability. Fresh installs auto-detect. */
+    fun getRequestedStorageType(context: Context): StorageLocationType {
         val prefs = getPrefs(context)
-        val value = prefs.getString(PREF_STORAGE_LOCATION, "sd_card")
-        return if (value == "sd_card" && isSdCardAvailable(context)) {
+        val value = prefs.getString(PREF_STORAGE_LOCATION, null)
+        if (value != null) return if (value == "sd_card") StorageLocationType.SD_CARD else StorageLocationType.INTERNAL
+        return if (isSdCardAvailable(context)) StorageLocationType.SD_CARD else StorageLocationType.INTERNAL
+    }
+
+    fun getSelectedStorageType(context: Context): StorageLocationType =
+        if (getRequestedStorageType(context) == StorageLocationType.SD_CARD && isSdCardAvailable(context)) {
             StorageLocationType.SD_CARD
         } else {
             StorageLocationType.INTERNAL
         }
+
+    fun isSelectedSdUnavailable(context: Context): Boolean {
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return false
+        val sd = detectSdCardDirectory(context) ?: return true
+        if (!sd.isDirectory || !sd.canWrite()) return true
+        val media = File(sd, AccountSlotPolicy.filesDirName(AccountSlots.activeSlot(context)))
+        return media.exists() && (!media.isDirectory || !media.canWrite())
+    }
+
+    // A TDLib client retains its initial filesDirectory even if a card is reinserted.
+    // Do not reopen downloads into the old phone path until TDLib is restarted.
+    @Volatile
+    private var tdMediaDirectory: File? = null
+
+    internal fun rememberTdMediaDirectory(directory: File) {
+        tdMediaDirectory = directory
+    }
+
+    internal fun isTdMediaStorageBlocked(context: Context): Boolean {
+        if (isSelectedSdUnavailable(context)) return true
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return false
+        val selected = detectSdCardDirectory(context) ?: return true
+        val active = tdMediaDirectory ?: return false
+        val expected = File(selected, AccountSlotPolicy.filesDirName(AccountSlots.activeSlot(context)))
+        return active.absolutePath != expected.absolutePath
     }
 
     fun setSelectedStorageType(
@@ -363,14 +433,17 @@ object StorageManager {
         val slot = AccountSlots.activeSlot(context)
         if (type == StorageLocationType.SD_CARD) {
             val sdDir = detectSdCardDirectory(context)
-            if (sdDir != null) {
+            if (sdDir != null && sdDir.isDirectory && sdDir.canWrite()) {
                 val sdBasePath = sdDir.absolutePath
                 sdFilesDirCache[slot]?.let { cached ->
-                    if (cached.baseDirPath == sdBasePath) return cached.telegramDir
+                    if (cached.baseDirPath == sdBasePath && cached.telegramDir.isDirectory && cached.telegramDir.canWrite()) return cached.telegramDir
                 }
                 val telegramDir = ensureTelegramDir(sdDir, slot)
-                sdFilesDirCache[slot] = CachedFilesDir(sdBasePath, telegramDir)
-                return telegramDir
+                if (telegramDir.isDirectory && telegramDir.canWrite()) {
+                    sdFilesDirCache[slot] = CachedFilesDir(sdBasePath, telegramDir)
+                    return telegramDir
+                }
+                warnSdFallback(context)
             }
         }
         internalFilesDirCache[slot]?.let { return it }
@@ -395,34 +468,37 @@ object StorageManager {
     }
 
     fun getFilesDirectory(context: Context): File {
+        if (isSelectedSdUnavailable(context)) warnSdFallback(context)
         return getFilesDirectoryForType(context, getSelectedStorageType(context))
     }
 
-    /**
-     * Joe-reported 1.0.7 bug (j): downloads go to the phone's real
-     * public Downloads folder (or the SD card's public Download folder
-     * when SD storage is selected), so files survive the app being
-     * erased. Falls back to the old app-private folder when the public
-     * one cannot be created or written (no storage grant on Android
-     * 8.1 Go, card gone, scoped storage on newer Android) — downloads
-     * keep working, they just do not survive the app until then. The
-     * first call that lands on the public folder moves the legacy
-     * folder's contents over once per process, so what Joe already
-     * downloaded survives too.
-     */
-    fun getDownloadDirectory(context: Context): File {
-        val legacy = legacyDownloadDirectory(context)
-        val resolved = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context), legacy)
-        if (resolved != legacy) {
-            migrateLegacyDownloadsOnce(legacy, resolved)
-            // Dec 12, 2026: downloads used to land in a
-            // TeleFlip_Downloads subfolder inside public Downloads;
-            // move those files up into Downloads itself too.
-            legacyPublicDownloadDirectory(context)?.let { oldPublic ->
-                if (oldPublic != resolved) migrateLegacyDownloadsOnce(oldPublic, resolved)
-            }
+    internal fun warnSdFallback(context: Context) {
+        if (!fallbackWarningShown.compareAndSet(false, true)) return
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(
+                context.applicationContext ?: context,
+                "SD storage unavailable for media. Downloads paused. Insert SD and restart TeleFlip, or change Storage settings.",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
-        return resolved
+    }
+
+    /** Public path only. Never create or migrate to the old app-private download folder. */
+    fun getDownloadDirectory(context: Context): File = getDownloadDirectoryForType(context, getRequestedStorageType(context))
+
+    fun getDownloadDirectoryForType(
+        context: Context,
+        type: StorageLocationType,
+    ): File {
+        val directory = DownloadDirectory.resolveDownloadDirectory(publicDownloadDirectory(context, type))
+        if (directory != null) return directory
+        throw java.io.IOException(
+            if (type == StorageLocationType.SD_CARD) {
+                "SD card Downloads unavailable. Insert the card or grant access to its Download folder in Storage settings."
+            } else {
+                "Public Downloads unavailable. Grant storage access or free space, then retry."
+            },
+        )
     }
 
     /**
@@ -438,7 +514,7 @@ object StorageManager {
         context: Context,
         slot: Int = AccountSlotPolicy.PRIMARY_SLOT,
     ): File? {
-        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+        val useSdCard = getRequestedStorageType(context) == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.sessionBackupDirectory(useSdCard, phonePublic, sdRoot, slot)
     }
@@ -460,19 +536,15 @@ object StorageManager {
     /**
      * The public download folder for the selected storage, or null
      * when it cannot be resolved (no SD volume root, public Downloads
-     * unavailable). The caller falls back to the legacy folder.
+     * unavailable). A write caller refuses this instead of falling back.
      */
-    private fun publicDownloadDirectory(context: Context): File? {
-        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
+    private fun publicDownloadDirectory(
+        context: Context,
+        type: StorageLocationType,
+    ): File? {
+        val useSdCard = type == StorageLocationType.SD_CARD
         val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
         return DownloadDirectory.publicDownloadDirectory(useSdCard, phonePublic, sdRoot)
-    }
-
-    /** The old `TeleFlip_Downloads` subfolder inside public Downloads (migration source only). */
-    private fun legacyPublicDownloadDirectory(context: Context): File? {
-        val useSdCard = getSelectedStorageType(context) == StorageLocationType.SD_CARD
-        val (phonePublic, sdRoot) = publicStorageRoots(context, useSdCard) ?: return null
-        return DownloadDirectory.legacyPublicDownloadDirectory(useSdCard, phonePublic, sdRoot)
     }
 
     /**
@@ -486,12 +558,11 @@ object StorageManager {
         needSdRoot: Boolean,
     ): Pair<File, File?>? {
         return try {
-            @Suppress("DEPRECATION")
             val phonePublic =
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
+                LegacyPublicStorage.publicDirectory(Environment.DIRECTORY_DOWNLOADS) ?: return null
             val sdRoot =
                 if (needSdRoot) {
-                    detectSdCardDirectory(context)?.let { DownloadDirectory.sdVolumeRootFrom(it) }
+                    detectSdCardDirectory(context)?.takeIf { it.isDirectory && it.canWrite() }?.let { DownloadDirectory.sdVolumeRootFrom(it) }
                 } else {
                     null
                 }
@@ -501,47 +572,15 @@ object StorageManager {
         }
     }
 
-    /**
-     * The pre-fix download folder: `TeleFlip_Downloads` under the
-     * app-private external files dir (internal storage or the SD card's
-     * app dir). Kept as the fallback and as the migration source.
-     */
-    private fun legacyDownloadDirectory(context: Context): File {
-        val currentType = getSelectedStorageType(context)
-        val baseDir =
-            if (currentType == StorageLocationType.SD_CARD) {
-                detectSdCardDirectory(context) ?: context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-            } else {
-                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
-            }
-        val target = File(baseDir, DOWNLOAD_FOLDER_NAME)
-        if (!target.exists()) {
-            target.mkdirs()
-        }
-        return target
-    }
-
-    private fun migrateLegacyDownloadsOnce(
-        legacyDir: File,
-        targetDir: File,
-    ) {
-        synchronized(this) {
-            if (!migratedDownloadSources.add(legacyDir.absolutePath)) return
-            try {
-                DownloadDirectory.migrateLegacyDownloads(legacyDir, targetDir)
-            } catch (ignored: Throwable) {
-            }
-        }
-    }
-
     fun getExportDirectory(
         context: Context,
         type: StorageLocationType? = null,
     ): File {
-        val targetType = type ?: getSelectedStorageType(context)
+        val targetType = type ?: getRequestedStorageType(context)
         val baseDir =
             if (targetType == StorageLocationType.SD_CARD) {
-                detectSdCardDirectory(context) ?: context.getExternalFilesDir(null) ?: context.filesDir
+                detectSdCardDirectory(context)?.takeIf { it.isDirectory && it.canWrite() }
+                    ?: throw java.io.IOException("SD card unavailable for export. Insert the card or change Storage settings.")
             } else {
                 context.getExternalFilesDir(null) ?: context.filesDir
             }
@@ -555,19 +594,41 @@ object StorageManager {
     /**
      * App cache dir: the SD external-cache dir when the selected storage
      * type is SD and one is present, else the internal cacheDir. Never
-     * null; the dir is created. The first SD-targeted call migrates the
-     * known internal-cache contents over (once per process).
+     * null; the dir is created. Existing cache contents are not moved or deleted on switch.
      */
     fun getCacheDirectory(context: Context): File {
-        val internalCacheDir = context.cacheDir ?: context.filesDir
+        val internalCacheDir = context.cacheDir ?: File(context.filesDir, "cache")
         val target = resolveSdCacheDirectory(context) ?: internalCacheDir
+        if (target == internalCacheDir && getRequestedStorageType(context) == StorageLocationType.SD_CARD) {
+            warnSdFallback(context)
+            scheduleFallbackCachePrune(internalCacheDir)
+        }
         if (!target.exists()) {
             target.mkdirs()
         }
-        if (target != internalCacheDir) {
-            migrateCacheOnce(internalCacheDir, target)
-        }
         return target
+    }
+
+    /** Only derived, re-creatable cache entries; never recordings, exports, chat DB or user files. */
+    private fun scheduleFallbackCachePrune(root: File) {
+        if (!fallbackCachePruneScheduled.compareAndSet(false, true)) return
+        sdRefreshScope.launch(sdRefreshDispatcher) {
+            try {
+                val cutoff = System.currentTimeMillis() - 120_000L
+                val files =
+                    listOf("image_cache", "tts", "vision").flatMap { name ->
+                        File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
+                    }
+                var total = files.sumOf { it.length() }
+                for (file in files.sortedBy { it.lastModified() }) {
+                    if (total <= 64L * BYTES_PER_MB) break
+                    val bytes = file.length()
+                    if (file.lastModified() < cutoff && file.delete()) total -= bytes
+                }
+            } finally {
+                fallbackCachePruneScheduled.set(false)
+            }
+        }
     }
 
     /** Named cache subdir (e.g. "voice_recordings", "tts", "vision"), created. */
@@ -582,16 +643,6 @@ object StorageManager {
         return dir
     }
 
-    private fun migrateCacheOnce(
-        internalCacheDir: File,
-        target: File,
-    ) {
-        if (!cacheMigrationScheduled.compareAndSet(false, true)) return
-        sdRefreshScope.launch(sdRefreshDispatcher) {
-            cacheMigrator(internalCacheDir, target)
-        }
-    }
-
     /**
      * Returns existing internal and SD cache root directories for read-only
      * maintenance tasks (such as background cache pruning) without mutating
@@ -599,7 +650,7 @@ object StorageManager {
      */
     internal fun getKnownCacheDirectories(context: Context): List<File> {
         val dirs = LinkedHashMap<String, File>()
-        val internal = context.cacheDir ?: context.filesDir
+        val internal = context.cacheDir ?: File(context.filesDir, "cache")
         dirs[internal.absolutePath] = internal
         try {
             val externalDirs = ContextCompat.getExternalCacheDirs(context)
@@ -622,30 +673,30 @@ object StorageManager {
     }
 
     /**
-     * SD cache dir, first hit wins: a non-primary `getExternalCacheDirs`
-     * entry, else the `cache` sibling of the detected SD files dir.
+     * SD cache dir derived from the same selected volume as TDLib media.
      * Null when the storage type is not SD or no SD cache dir resolves.
      */
     private fun resolveSdCacheDirectory(context: Context): File? {
-        if (getSelectedStorageType(context) != StorageLocationType.SD_CARD) return null
-        try {
-            val dirs = ContextCompat.getExternalCacheDirs(context)
-            for (i in 1 until dirs.size) {
-                val dir = dirs[i]
-                if (dir != null && dir.exists() && dir.canWrite()) {
-                    return dir
-                }
-            }
-        } catch (ignored: Throwable) {
-        }
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return null
         val sdFilesDir = detectSdCardDirectory(context)
-        if (sdFilesDir != null) {
+        if (sdFilesDir != null && sdFilesDir.isDirectory && sdFilesDir.canWrite()) {
             val derived = cacheDirForFilesDir(sdFilesDir)
             if ((derived.mkdirs() || derived.exists()) && derived.canWrite()) {
                 return derived
             }
         }
         return null
+    }
+
+    /** Preserve existing phone snapshots when SD is selected but its cache cannot be opened. */
+    internal fun canWriteChatCache(
+        context: Context,
+        actualBase: File? = null,
+    ): Boolean {
+        if (getRequestedStorageType(context) != StorageLocationType.SD_CARD) return true
+        val selected = resolveSdCacheDirectory(context) ?: return false
+        if (actualBase == null) return true
+        return actualBase.absolutePath == selected.absolutePath
     }
 
     fun getAutoDownloadConfig(context: Context): AutoDownloadConfig {
@@ -677,6 +728,7 @@ object StorageManager {
     }
 
     fun shouldAutoDownloadMedia(context: Context): Boolean {
+        if (isTdMediaStorageBlocked(context)) return false
         val profile = getActiveNetworkType(context).toProfile() ?: return false
         return getNetworkAutoDownloadPolicy(context, profile).isAnyEnabled()
     }
@@ -686,6 +738,7 @@ object StorageManager {
         mediaType: AutoDownloadMediaType,
         fileBytes: Long,
     ): Boolean {
+        if (isTdMediaStorageBlocked(context)) return false
         val profile = getActiveNetworkType(context).toProfile() ?: return false
         return getNetworkAutoDownloadPolicy(context, profile).shouldAutoDownload(mediaType, fileBytes)
     }
@@ -704,6 +757,21 @@ object StorageManager {
     ) {
         val prefs = getPrefs(context)
         prefs.edit().putInt(PREF_KEEP_MEDIA, duration.days).apply()
+    }
+
+    fun getMediaCacheMaxBytes(context: Context): Long {
+        val prefs = getPrefs(context)
+        val raw = prefs.getLong(PREF_MEDIA_CACHE_MAX_BYTES, MediaCacheSizeOptions.DEFAULT_MAX_BYTES)
+        return MediaCacheSizeOptions.normalizeBytes(raw)
+    }
+
+    fun setMediaCacheMaxBytes(
+        context: Context,
+        maxBytes: Long,
+    ) {
+        val prefs = getPrefs(context)
+        val normalized = MediaCacheSizeOptions.normalizeBytes(maxBytes)
+        prefs.edit().putLong(PREF_MEDIA_CACHE_MAX_BYTES, normalized).apply()
     }
 
     fun isSaveToDownloadsEnabled(context: Context): Boolean {

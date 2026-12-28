@@ -1,14 +1,9 @@
 package com.teleflip.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.location.LocationHelper
@@ -19,7 +14,6 @@ import com.teleflip.app.model.ForumTopicRecallPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesRecallPolicy
 import com.teleflip.app.notifications.NotificationHelper
-import com.teleflip.app.notifications.NotificationPermission
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
@@ -70,6 +64,8 @@ class ActivityCreateDialogs(
     val inCallScreen: () -> InCallScreen,
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
+    val inChatSearchController: () -> InChatSearchSessionController? = { null },
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
 )
 
 /** MainActivity request-code / intent-extra constants. */
@@ -99,6 +95,7 @@ class ActivityCreateFlow(
     private val dialogs: ActivityCreateDialogs,
     private val constants: ActivityCreateConstants,
     private val handleSettingsBack: () -> Boolean = { false },
+    private val directMessagesTopicDialogs: () -> DirectMessagesTopicDialogs? = { null },
 ) {
     fun onCreate() {
         setupContentPermissionsAndViews()
@@ -115,30 +112,6 @@ class ActivityCreateFlow(
         // the log file / queue and does not re-wrap the handler.
         dialogs.selfUpdateReportFlow().initCrashReporter()
         dialogs.selfUpdateReportFlow().registerReportFlushNetworkCallback()
-
-        val phonePerms = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_PHONE_STATE)
-        }
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_PHONE_NUMBERS) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_PHONE_NUMBERS)
-        }
-        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            phonePerms.add(Manifest.permission.READ_CONTACTS)
-        }
-        if (phonePerms.isNotEmpty()) {
-            ActivityCompat.requestPermissions(activity, phonePerms.toTypedArray(), constants.phonePermRequestCode)
-        }
-        // MAN-01: POST_NOTIFICATIONS is a runtime permission from API 33;
-        // without asking, message alerts stay silently off on newer phones.
-        // Below API 33 it is auto-granted, so the gate skips the request.
-        if (NotificationPermission.shouldRequest(
-                Build.VERSION.SDK_INT,
-                ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-            )
-        ) {
-            ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), constants.notificationPermRequestCode)
-        }
 
         views.setMainContainer(activity.findViewById(R.id.main_container))
 
@@ -167,52 +140,17 @@ class ActivityCreateFlow(
                         actions.clearReplyOrEditMode()
                         return
                     }
+                    if (state.currentScreen() == Screen.CONVERSATION &&
+                        dialogs.inChatSearchController()?.clearSession(restoreFocus = true, announce = true) == true
+                    ) {
+                        return
+                    }
                     if (state.currentScreen() == Screen.CONVERSATION && actions.popJumpBackPosition()) {
                         return
                     }
                     when (state.currentScreen()) {
                         Screen.PASSCODE_LOCK -> activity.finish()
-                        Screen.CONVERSATION -> {
-                            val chat = state.activeChat()
-                            if (dialogs.starsTopUpRecovery().returnFromTopUpIfActive(chat)) {
-                                return
-                            }
-                            // Back from a forum topic returns to the
-                            // topic list (slice 4); the chat list goes
-                            // underneath first so dismissing the list
-                            // cannot trap Back in the conversation.
-                            val savedDialogs = dialogs.savedMessagesDialogs()
-                            val isSaved =
-                                chat != null &&
-                                    (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id))
-                            if (chat != null && isSaved && savedDialogs != null) {
-                                when (
-                                    SavedMessagesRecallPolicy.backAction(
-                                        isSavedMessages = true,
-                                        hasActiveTagOrQueryFilter = state.telegramManager().activeSavedMessagesFilter.value.isTagOrQueryActive,
-                                    )
-                                ) {
-                                    SavedMessagesRecallPolicy.BackAction.CLEAR_FILTER -> {
-                                        savedDialogs.clearTagOrQueryFilter(chat)
-                                    }
-                                    SavedMessagesRecallPolicy.BackAction.RETURN_TO_HUB -> {
-                                        actions.showChatListScreen()
-                                        savedDialogs.showSavedMessagesHub(chat)
-                                    }
-                                    SavedMessagesRecallPolicy.BackAction.EXIT_TO_CHAT_LIST -> {
-                                        actions.showChatListScreen()
-                                    }
-                                }
-                            } else if (chat != null &&
-                                ForumTopicRecallPolicy.backTarget(chat.isForum) ==
-                                ForumTopicRecallPolicy.BackTarget.TOPIC_LIST
-                            ) {
-                                actions.showChatListScreen()
-                                dialogs.forumTopicDialogs().showForumTopicsMenu(chat)
-                            } else {
-                                actions.showChatListScreen()
-                            }
-                        }
+                        Screen.CONVERSATION -> handleConversationBack(state.activeChat())
                         Screen.PROFILE -> {
                             if (state.activeChat() != null) {
                                 actions.openConversation(state.activeChat()!!)
@@ -252,7 +190,7 @@ class ActivityCreateFlow(
                             }
                         }
                         Screen.CALLS -> actions.showChatListScreen()
-                        Screen.CHAT_LIST -> activity.finish()
+                        Screen.CHAT_LIST -> if (dialogs.chatListSelectionFlow()?.exitSelectionMode() != true) activity.finish()
                     }
                 }
             },
@@ -301,6 +239,49 @@ class ActivityCreateFlow(
                 val targetFocusId = focusViewId.takeIf { it != View.NO_ID }
                 state.onReopenSettings?.invoke(category, targetFocusId) ?: actions.showSettingsScreen()
             }
+        }
+    }
+
+    private fun handleConversationBack(chat: ChatModel?) {
+        if (dialogs.starsTopUpRecovery().returnFromTopUpIfActive(chat)) {
+            return
+        }
+        val savedDialogs = dialogs.savedMessagesDialogs()
+        val isSaved =
+            chat != null &&
+                (chat.isSavedMessages || state.telegramManager().isSavedMessagesChat(chat.id))
+        when {
+            chat != null && isSaved && savedDialogs != null -> handleSavedConversationBack(chat, savedDialogs)
+            chat != null && chat.isAdministeredDirectMessagesGroup -> {
+                actions.showChatListScreen()
+                directMessagesTopicDialogs()?.showTopicsInbox(chat)
+            }
+            chat != null &&
+                ForumTopicRecallPolicy.backTarget(chat.isForum) ==
+                ForumTopicRecallPolicy.BackTarget.TOPIC_LIST -> {
+                actions.showChatListScreen()
+                dialogs.forumTopicDialogs().showForumTopicsMenu(chat)
+            }
+            else -> actions.showChatListScreen()
+        }
+    }
+
+    private fun handleSavedConversationBack(
+        chat: ChatModel,
+        savedDialogs: SavedMessagesDialogs,
+    ) {
+        when (
+            SavedMessagesRecallPolicy.backAction(
+                isSavedMessages = true,
+                hasActiveTagOrQueryFilter = state.telegramManager().activeSavedMessagesFilter.value.isTagOrQueryActive,
+            )
+        ) {
+            SavedMessagesRecallPolicy.BackAction.CLEAR_FILTER -> savedDialogs.clearTagOrQueryFilter(chat)
+            SavedMessagesRecallPolicy.BackAction.RETURN_TO_HUB -> {
+                actions.showChatListScreen()
+                savedDialogs.showSavedMessagesHub(chat)
+            }
+            SavedMessagesRecallPolicy.BackAction.EXIT_TO_CHAT_LIST -> actions.showChatListScreen()
         }
     }
 }

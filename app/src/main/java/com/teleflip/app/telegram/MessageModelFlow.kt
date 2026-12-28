@@ -7,7 +7,11 @@ import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
+import com.teleflip.app.model.PollCountryCodesLabel
+import com.teleflip.app.model.PollDescriptionLabel
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.PollOptionOrderPolicy
+import com.teleflip.app.model.PollVoteRestrictionLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.Client
@@ -47,6 +51,7 @@ class MessageModelFlow(
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val formatTime: (Long) -> String,
     private val extractPaidMediaItems: (TdApi.MessageContent?) -> List<PaidMediaItem> = { emptyList() },
+    private val pollTargetsByPollId: MutableMap<Long, MutableSet<Pair<Long, Long>>> = HashMap(),
 ) {
     private fun resolveUpdatedPaidMediaItems(
         newItems: List<PaidMediaItem>,
@@ -388,9 +393,24 @@ class MessageModelFlow(
     }
 
     fun pollOptions(poll: TdApi.Poll): List<PollOption> =
-        poll.options.map { option ->
-            PollOption(option.text.text, option.voterCount, option.votePercentage, option.isChosen)
-        }
+        PollOptionOrderPolicy
+            .orderedIndices(poll.options.size, poll.optionOrder)
+            .map { index ->
+                val option = poll.options[index]
+                PollOption(
+                    text = option.text.text,
+                    voterCount = option.voterCount,
+                    votePercentage = option.votePercentage,
+                    isChosen = option.isChosen,
+                    id = option.id.orEmpty(),
+                    authorUserId = (option.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
+                    additionDate = option.additionDate,
+                    recentVoterCount = option.recentVoterIds?.size ?: 0,
+                    isBeingChosen = option.isBeingChosen,
+                    mediaKind = pollMediaKind(option.media),
+                    originalIndex = index,
+                )
+            }
 
     private fun extractForwardedFrom(forwardInfo: TdApi.MessageForwardInfo?): String {
         val origin = forwardInfo?.origin ?: return ""
@@ -433,7 +453,9 @@ class MessageModelFlow(
         // Ephemeral content (visible only to the signed-in
         // user) replaces the regular content for display.
         val content = msg.ephemeralContent?.content ?: msg.content
-        (content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
+        (content as? TdApi.MessagePoll)?.poll?.let { poll ->
+            recordPollTarget(pollMessageIds, pollTargetsByPollId, msg.chatId, msg.id, poll.id)
+        }
         val mediaType = messageExtractFlow.extractMediaType(content)
         val paidMediaItems = extractPaidMediaItems(content)
         val paidMediaCount = messageExtractFlow.extractPaidMediaCount(content)
@@ -468,19 +490,19 @@ class MessageModelFlow(
                 stickerSetId = stickerInfo.third,
                 starCount = messageExtractFlow.extractStarCount(content),
                 isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(content),
-                paidMediaCount = paidMediaCount,
-                paidMediaItems = paidMediaItems,
-                hasSpoiler = messageExtractFlow.extractHasSpoiler(content),
-                transcript = messageExtractFlow.extractVoiceTranscript(content),
-                durationSeconds = extractDurationSeconds(content, paidMediaItems),
+                paidMediaCount = paidMediaCount, videoStartTimestampSeconds = (content as? TdApi.MessageVideo)?.startTimestamp ?: 0,
+                paidMediaItems = paidMediaItems, videoSupportsStreaming = (content as? TdApi.MessageVideo)?.video?.supportsStreaming == true,
+                hasSpoiler = messageExtractFlow.extractHasSpoiler(content), videoHasStickers = (content as? TdApi.MessageVideo)?.video?.hasStickers == true,
+                transcript = messageExtractFlow.extractVoiceTranscript(content), voiceNoteListened = (content as? TdApi.MessageVoiceNote)?.isListened == true,
+                durationSeconds = extractDurationSeconds(content, paidMediaItems), videoNoteViewed = (content as? TdApi.MessageVideoNote)?.isViewed == true,
                 latitude = messageExtractFlow.extractLatitude(content),
-                longitude = messageExtractFlow.extractLongitude(content),
+                longitude = messageExtractFlow.extractLongitude(content), locationAccuracyMeters = messageExtractFlow.extractLocationAccuracy(content),
                 livePeriodSeconds = (content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
                 liveExpiresInSeconds = (content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
                 venueTitle = (content as? TdApi.MessageVenue)?.venue?.title ?: "",
-                venueAddress = (content as? TdApi.MessageVenue)?.venue?.address ?: "",
-                pollQuestion = pollData.question,
-                pollOptions = pollData.options,
+                venueAddress = (content as? TdApi.MessageVenue)?.venue?.address ?: "", venueType = (content as? TdApi.MessageVenue)?.venue?.type ?: "",
+                pollQuestion = pollData.question, liveHeadingDegrees = (content as? TdApi.MessageLiveLocation)?.location?.heading ?: 0,
+                pollOptions = pollData.options, liveProximityRadiusMeters = (content as? TdApi.MessageLiveLocation)?.location?.proximityAlertRadius ?: 0,
                 pollIsAnonymous = pollData.isAnonymous,
                 pollIsClosed = pollData.isClosed,
                 pollTotalVoters = pollData.totalVoters,
@@ -488,7 +510,15 @@ class MessageModelFlow(
                 pollCorrectOptionIndex = pollData.correctOptionIndex,
                 pollExplanation = pollData.explanation,
                 pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
-                messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
+                pollMembersOnly = pollData.membersOnly,
+                pollVoteRestriction = pollData.voteRestriction,
+                pollCountryCodes = pollData.countryCodes,
+                pollAllowsRevoting = pollData.allowsRevoting,
+                pollCanGetVoters = pollData.canGetVoters,
+                pollResultsHidden = pollData.resultsHidden,
+                pollCloseDate = pollData.closeDate, pollCanAddOption = pollData.canAddOption,
+                pollDescription = pollData.description, pollMediaKind = pollData.mediaKind,
+                messageThreadId = extractMessageTopicId(msg.topicId),
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
@@ -520,6 +550,13 @@ class MessageModelFlow(
         return messageExtractFlow.applyChecklistFields(withInvoice, content)
     }
 
+    private fun extractMessageTopicId(topic: TdApi.MessageTopic?): Long =
+        when (topic) {
+            is TdApi.MessageTopicForum -> topic.forumTopicId.toLong()
+            is TdApi.MessageTopicDirectMessages -> topic.directMessagesChatTopicId
+            else -> 0L
+        }
+
     // Attribution/meta fields split out of toMessageModel so the
     // constructor stays under detekt's LongMethod limit as more
     // TDLib message fields are surfaced; values unchanged.
@@ -547,7 +584,7 @@ class MessageModelFlow(
             unreadReactionCount = msg.unreadReactions?.size ?: 0,
             autoDeleteInSeconds = msg.autoDeleteIn,
             senderBusinessBotUserId = msg.senderBusinessBotUserId,
-            isFromOffline = msg.isFromOffline,
+            isFromOffline = msg.isFromOffline, isChannelPost = msg.isChannelPost,
             canBeSaved = msg.ephemeralContent?.canBeSaved ?: msg.canBeSaved,
             mediaAlbumId = msg.mediaAlbumId,
             hasGuestBotCaller = msg.guestBotCallerId != null,
@@ -616,21 +653,7 @@ class MessageModelFlow(
             val effect = result as? TdApi.MessageEffect ?: return@send
             val resolved = (effect.emoji ?: "") to effect.isPremium
             messageEffectCache[effectId] = resolved
-            messages.value =
-                messages.value.mapValues { (_, messages) ->
-                    messages.map { message ->
-                        if (message.effectId == effectId &&
-                            message.effectEmoji != resolved.first
-                        ) {
-                            message.copy(
-                                effectEmoji = resolved.first,
-                                effectIsPremium = resolved.second,
-                            )
-                        } else {
-                            message
-                        }
-                    }
-                }
+            patchMessageEffect(messages, effectId, resolved.first, resolved.second)
         }
     }
 
@@ -689,6 +712,70 @@ class MessageModelFlow(
             }
         }
     }
+}
+
+private fun recordPollTarget(
+    pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    pollTargetsByPollId: MutableMap<Long, MutableSet<Pair<Long, Long>>>,
+    chatId: Long,
+    messageId: Long,
+    pollId: Long,
+) {
+    val key = chatId to messageId
+    val previousPollId = pollMessageIds[key]
+    pollMessageIds[key] = pollId
+    synchronized(pollTargetsByPollId) {
+        if (previousPollId != null && previousPollId != pollId) {
+            val previousTargets = pollTargetsByPollId[previousPollId]
+            if (previousTargets != null) {
+                previousTargets.remove(key)
+                if (previousTargets.isEmpty()) {
+                    pollTargetsByPollId.remove(previousPollId)
+                }
+            }
+        }
+        pollTargetsByPollId.getOrPut(pollId) { HashSet() }.add(key)
+    }
+}
+
+private fun patchMessageEffect(
+    messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    effectId: Long,
+    emoji: String,
+    isPremium: Boolean,
+) {
+    messages.update { current ->
+        var updatedMap: MutableMap<Long, List<MessageModel>>? = null
+        for ((chatId, chatMessages) in current) {
+            val updatedList = patchChatMessagesForEffect(chatMessages, effectId, emoji, isPremium)
+            if (updatedList != null) {
+                val targetMap = updatedMap ?: current.toMutableMap().also { updatedMap = it }
+                targetMap[chatId] = updatedList
+            }
+        }
+        updatedMap ?: current
+    }
+}
+
+private fun patchChatMessagesForEffect(
+    chatMessages: List<MessageModel>,
+    effectId: Long,
+    emoji: String,
+    isPremium: Boolean,
+): List<MessageModel>? {
+    var updatedList: MutableList<MessageModel>? = null
+    for (index in chatMessages.indices) {
+        val message = chatMessages[index]
+        if (message.effectId == effectId && message.effectEmoji != emoji) {
+            val targetList = updatedList ?: chatMessages.toMutableList().also { updatedList = it }
+            targetList[index] =
+                message.copy(
+                    effectEmoji = emoji,
+                    effectIsPremium = isPremium,
+                )
+        }
+    }
+    return updatedList
 }
 
 private fun ephemeralFlagsDiffer(
@@ -752,20 +839,66 @@ private data class PollData(
     val correctOptionIndex: Int = -1,
     val explanation: String = "",
     val allowsMultipleAnswers: Boolean = false,
+    val membersOnly: Boolean = false,
+    val voteRestriction: String = "",
+    val countryCodes: String = "",
+    val allowsRevoting: Boolean = false,
+    val canGetVoters: Boolean = false,
+    val resultsHidden: Boolean = false,
+    val closeDate: Int = 0,
+    val canAddOption: Boolean = false,
+    val description: String = "",
+    val mediaKind: String = "",
 )
+
+// Slice 573: kind-only name for a poll
+// option's attached media. Empty when
+// there is none; "media" for a future
+// PollMedia kind this build predates.
+private fun pollMediaKind(media: TdApi.PollMedia?): String =
+    when (media) {
+        null -> ""
+        is TdApi.PollMediaPhoto -> "photo"
+        is TdApi.PollMediaVideo -> "video"
+        is TdApi.PollMediaAnimation -> "animation"
+        is TdApi.PollMediaAudio -> "audio"
+        is TdApi.PollMediaDocument -> "document"
+        is TdApi.PollMediaLink -> "link"
+        is TdApi.PollMediaLocation -> "location"
+        is TdApi.PollMediaVenue -> "venue"
+        is TdApi.PollMediaSticker -> "sticker"
+        else -> "media"
+    }
 
 private fun extractPollData(content: TdApi.MessageContent?): PollData {
     if (content !is TdApi.MessagePoll) return PollData()
     val poll = content.poll ?: return PollData()
     val questionText = poll.question?.text ?: ""
+    // Slice 579: extraction must apply optionOrder
+    // too. Slice 578 ordered only the UpdatePoll
+    // fold (pollOptions above), so a shuffled poll
+    // first rendered -- and voted -- in raw order
+    // until an update arrived.
     val optionsList =
-        poll.options?.map { opt ->
-            PollOption(
-                text = opt.text?.text ?: "",
-                voterCount = opt.voterCount,
-                votePercentage = opt.votePercentage,
-                isChosen = opt.isChosen,
-            )
+        poll.options?.let { opts ->
+            PollOptionOrderPolicy
+                .orderedIndices(opts.size, poll.optionOrder)
+                .map { index ->
+                    val opt = opts[index]
+                    PollOption(
+                        text = opt.text?.text ?: "",
+                        voterCount = opt.voterCount,
+                        votePercentage = opt.votePercentage,
+                        isChosen = opt.isChosen,
+                        id = opt.id.orEmpty(),
+                        authorUserId = (opt.author as? TdApi.MessageSenderUser)?.userId ?: 0L,
+                        additionDate = opt.additionDate,
+                        recentVoterCount = opt.recentVoterIds?.size ?: 0,
+                        isBeingChosen = opt.isBeingChosen,
+                        mediaKind = pollMediaKind(opt.media),
+                        originalIndex = index,
+                    )
+                }
         } ?: emptyList()
 
     var isQuizMode = false
@@ -791,6 +924,26 @@ private fun extractPollData(content: TdApi.MessageContent?): PollData {
         correctOptionIndex = correctIndex,
         explanation = explanationText,
         allowsMultipleAnswers = poll.allowsMultipleAnswers,
+        membersOnly = poll.membersOnly,
+        voteRestriction =
+            PollVoteRestrictionLabel.encode(poll.voteRestrictionReason),
+        countryCodes = PollCountryCodesLabel.encode(poll.countryCodes),
+        allowsRevoting = poll.allowsRevoting,
+        canGetVoters = poll.canGetVoters,
+        resultsHidden = !poll.canSeeResults,
+        closeDate = poll.closeDate,
+        canAddOption = content.canAddOption,
+        // Slice 580: MessagePoll.description
+        // was dropped, so a poll's explanatory
+        // text never showed. UpdatePoll carries
+        // no MessagePoll, so this rides through
+        // poll updates like canAddOption.
+        description = PollDescriptionLabel.normalize(content.description?.text),
+        // Slice 581: MessagePoll.media (the
+        // poll's own attachment) was dropped;
+        // kind only, rides through UpdatePoll
+        // like description. Never fetched.
+        mediaKind = pollMediaKind(content.media),
     )
 }
 

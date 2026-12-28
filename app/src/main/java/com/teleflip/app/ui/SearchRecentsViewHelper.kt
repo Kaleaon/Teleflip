@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.TelegramManager
 
@@ -57,22 +58,17 @@ internal class SearchRecentsViewHelper(
             recentQueriesContainer.visibility = View.GONE
             return false
         }
-        val density = context.resources.displayMetrics.density
-        val padH = (10 * density).toInt()
-        val padV = (4 * density).toInt()
-        val gap = (6 * density).toInt()
         val textColor = resolvePrimaryTextColor()
 
         for ((index, query) in queries.withIndex()) {
             val chip =
                 TextView(context).apply {
-                    text = "🕒 $query"
+                    text = context.getString(R.string.ui_searchrecentsviewhelper_text, query)
                     tag = query
                     contentDescription = "Recent search: $query"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     setTextColor(textColor)
                     setBackgroundResource(R.drawable.bg_tab_indicator)
-                    setPadding(padH, padV, padH, padV)
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                     maxEms = 14
@@ -80,15 +76,15 @@ internal class SearchRecentsViewHelper(
                     isFocusableInTouchMode = true
                     isClickable = true
                     setOnClickListener { onQuerySelected(query) }
+                    layoutParams =
+                        ScalableControls.wrapContentRowLayoutParams(
+                            context = context,
+                            marginEndDp = if (index < queries.lastIndex) 6 else 0,
+                        )
+                    ScalableControls.configureScalableChip(chip = this)
                 }
-            val lp =
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    if (index < queries.lastIndex) marginEnd = gap
-                }
-            recentChipsRow.addView(chip, lp)
+            AccessibilitySemantics.applyButtonRole(chip, label = "Recent search: $query")
+            recentChipsRow.addView(chip)
         }
         recentQueriesContainer.visibility = View.VISIBLE
         return true

@@ -9,20 +9,20 @@ class MemberCountLabelTest {
     fun sizedChatShowsSuffixAndSpokenHint() {
         assertEquals(
             " \u00b7 42 members",
-            MemberCountLabel.metaSuffix(42),
+            MemberCountLabel.metaSuffix(42).resolveForTest(),
         )
         assertEquals(
             "42 members",
-            MemberCountLabel.contentDescription(42),
+            MemberCountLabel.contentDescription(42).resolveForTest(),
         )
-        assertEquals("1 member", MemberCountLabel.contentDescription(1))
+        assertEquals("1 member", MemberCountLabel.contentDescription(1).resolveForTest())
     }
 
     @Test
     fun unknownSizeRendersNothing() {
-        assertNull(MemberCountLabel.metaSuffix(0))
-        assertNull(MemberCountLabel.contentDescription(0))
-        assertNull(MemberCountLabel.metaSuffix(-1))
-        assertNull(MemberCountLabel.contentDescription(-1))
+        assertNull(MemberCountLabel.metaSuffix(0).resolveForTest())
+        assertNull(MemberCountLabel.contentDescription(0).resolveForTest())
+        assertNull(MemberCountLabel.metaSuffix(-1).resolveForTest())
+        assertNull(MemberCountLabel.contentDescription(-1).resolveForTest())
     }
 }

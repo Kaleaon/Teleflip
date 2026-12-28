@@ -45,6 +45,31 @@ class StoriesFlowTest {
                 canBeReplied = true
                 canBeEdited = true
                 canGetInteractions = true
+                canGetStatistics = true
+                canBeForwarded = true
+                canToggleIsPostedToChatPage = true
+                canSetPrivacySettings = true
+                canBeAddedToAlbum = true
+                isVisibleOnlyForSelf = true
+                hasExpiredViewers = true
+                isPostedToChatPage = true
+                isBeingPosted = true
+                isBeingEdited = true
+                repostInfo = TdApi.StoryRepostInfo(TdApi.StoryOriginPublicStory(999L, 3), true)
+                isEdited = true
+                music =
+                    TdApi.Audio().apply {
+                        title = " Blue Sky "
+                        performer = "The Band"
+                    }
+                albumIds = intArrayOf(11, 12)
+                privacySettings = TdApi.StoryPrivacySettingsContacts(longArrayOf(5L))
+                areas =
+                    arrayOf(
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("https://example.com")),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLocation(null, null)),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("https://example.org")),
+                    )
                 chosenReactionType = TdApi.ReactionTypeEmoji("🔥")
                 interactionInfo = TdApi.StoryInteractionInfo(42, 3, 9, longArrayOf())
                 content = TdApi.StoryContentLive()
@@ -61,6 +86,9 @@ class StoriesFlowTest {
                 },
                 hasClient = { true },
                 downloadFileSuspending = { null },
+                resolveSenderName = { sender ->
+                    if ((sender as? TdApi.MessageSenderChat)?.chatId == 999L) "Origin Chat" else ""
+                },
             )
 
         var detail: StorySummary.StoryDetail? = null
@@ -80,6 +108,217 @@ class StoriesFlowTest {
         assertEquals(42, detail!!.viewCount)
         assertEquals(9, detail!!.reactionCount)
         assertEquals("Live from Tokyo", detail!!.caption)
+        assertTrue(detail!!.isVisibleOnlyForSelf)
+        assertTrue(detail!!.hasExpiredViewers)
+        assertTrue(detail!!.isPostedToChatPage)
+        assertTrue(detail!!.isBeingPosted)
+        assertTrue(detail!!.isBeingEdited)
+        assertTrue(detail!!.isRepost)
+        assertEquals("Origin Chat", detail!!.repostOriginName)
+        assertTrue(detail!!.repostContentModified)
+        assertTrue(detail!!.isEdited)
+        assertEquals("Blue Sky — The Band", detail!!.musicLabel)
+        assertEquals(2, detail!!.albumCount)
+        assertEquals("👥 Contacts only · except 1 person", detail!!.privacyLabel)
+        assertEquals("🧩 Stickers: link · location", detail!!.areasLabel)
+        assertTrue(detail!!.canGetStatistics)
+        assertTrue(detail!!.canBeForwarded)
+        assertTrue(detail!!.canToggleIsPostedToChatPage)
+        assertTrue(detail!!.canSetPrivacySettings)
+        assertEquals(StorySummary.PostPrivacy.CONTACTS, detail!!.privacy)
+        assertEquals(listOf(5L), detail!!.privacyExceptUserIds)
+        assertEquals(true to listOf(11, 12), detail!!.canBeAddedToAlbum to detail!!.albumIds)
+    }
+
+    @Test
+    fun storyAlbumFetchAddAndCreateSendAlbumRequests() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    if (fn is TdApi.GetChatStoryAlbums) {
+                        TdApi.StoryAlbums(arrayOf(TdApi.StoryAlbum(11, "Trips", null, null), TdApi.StoryAlbum(12, "", null, null)))
+                    } else {
+                        TdApi.StoryAlbum(13, "New", null, null)
+                    }
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var choices: List<StorySummary.StoryAlbumChoice>? = null
+        flow.fetchStoryAlbums(100L) { albums, error ->
+            assertNull(error)
+            choices = albums
+        }
+        assertEquals(listOf(11 to "Trips", 12 to "Album 12"), choices!!.map { it.id to it.name })
+        var addedId: Int? = null
+        flow.addStoryToAlbum(100L, 11, 7) { albumId, error ->
+            assertNull(error)
+            addedId = albumId
+        }
+        var createdId: Int? = null
+        flow.createStoryAlbum(100L, "  New  ", 7) { albumId, error ->
+            assertNull(error)
+            createdId = albumId
+        }
+        assertEquals(13 to 13, addedId to createdId)
+        val add = sent[1] as TdApi.AddStoryAlbumStories
+        assertEquals(Triple(100L, 11, listOf(7)), Triple(add.chatId, add.storyAlbumId, add.storyIds.toList()))
+        val create = sent[2] as TdApi.CreateStoryAlbum
+        assertEquals(Triple(100L, "New", listOf(7)), Triple(create.storyPosterChatId, create.name, create.storyIds.toList()))
+        var removedId: Int? = null
+        flow.removeStoryFromAlbum(100L, 11, 7) { albumId, error ->
+            assertNull(error)
+            removedId = albumId
+        }
+        assertEquals(13, removedId)
+        val remove = sent[3] as TdApi.RemoveStoryAlbumStories
+        assertEquals(Triple(100L, 11, listOf(7)), Triple(remove.chatId, remove.storyAlbumId, remove.storyIds.toList()))
+        var renamedId: Int? = null
+        flow.renameStoryAlbum(100L, 11, "  Trips 2026  ") { albumId, error ->
+            assertNull(error)
+            renamedId = albumId
+        }
+        assertEquals(13, renamedId)
+        val rename = sent[4] as TdApi.SetStoryAlbumName
+        assertEquals(Triple(100L, 11, "Trips 2026"), Triple(rename.chatId, rename.storyAlbumId, rename.name))
+        var deletedAlbum = false
+        flow.deleteStoryAlbum(100L, 11) { deleted, error ->
+            assertNull(error)
+            deletedAlbum = deleted
+        }
+        assertTrue(deletedAlbum)
+        val delete = sent[5] as TdApi.DeleteStoryAlbum
+        assertEquals(100L to 11, delete.chatId to delete.storyAlbumId)
+        var blankError: String? = null
+        flow.renameStoryAlbum(100L, 11, "   ") { _, error -> blankError = error }
+        assertEquals("Album name cannot be empty", blankError)
+        assertEquals(6, sent.size)
+        var reordered = false
+        flow.reorderStoryAlbums(100L, listOf(12, 11)) { moved, error ->
+            assertNull(error)
+            reordered = moved
+        }
+        assertTrue(reordered)
+        val reorder = sent[6] as TdApi.ReorderStoryAlbums
+        assertEquals(100L to listOf(12, 11), reorder.chatId to reorder.storyAlbumIds.toList())
+        var invalidError: String? = null
+        flow.reorderStoryAlbums(100L, listOf(11, 11)) { _, error -> invalidError = error }
+        assertEquals("Album order is invalid", invalidError)
+        assertEquals(7, sent.size)
+    }
+
+    @Test
+    fun fetchStoryAlbumStoriesMapsPageAndLabel() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    val photo =
+                        TdApi.Story().apply {
+                            id = 21
+                            date = 1_800_000_000
+                            content = TdApi.StoryContentPhoto()
+                            caption = TdApi.FormattedText("  Beach   day  ", emptyArray())
+                        }
+                    val video =
+                        TdApi.Story().apply {
+                            id = 22
+                            date = 1_800_086_400
+                            content = TdApi.StoryContentVideo()
+                        }
+                    TdApi.Stories(5, arrayOf(photo, video), intArrayOf())
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var entries: List<StorySummary.AlbumStoryChoice>? = null
+        var total = 0
+        flow.fetchStoryAlbumStories(100L, 11) { stories, totalCount, error ->
+            assertNull(error)
+            entries = stories
+            total = totalCount
+        }
+        assertEquals(5, total)
+        assertEquals(listOf(21, 22), entries!!.map { it.storyId })
+        assertEquals(
+            listOf(StorySummary.StoryKind.PHOTO, StorySummary.StoryKind.VIDEO),
+            entries!!.map { it.kind },
+        )
+        val request = sent.single() as TdApi.GetStoryAlbumStories
+        assertEquals(100L to listOf(11, 0, 100), request.chatId to listOf(request.storyAlbumId, request.offset, request.limit))
+        assertEquals(
+            "Story 1/2 — photo, 1d ago — Beach day",
+            entries!![0].label(0, 2, 1_800_086_400),
+        )
+        // Slice 560: the next page is requested by offset, and
+        // a negative offset is rejected before any request.
+        flow.fetchStoryAlbumStories(100L, 11, 2) { _, _, error -> assertNull(error) }
+        val nextPage = sent[1] as TdApi.GetStoryAlbumStories
+        assertEquals(2, nextPage.offset)
+        var invalidError: String? = null
+        flow.fetchStoryAlbumStories(100L, 11, -1) { _, _, error -> invalidError = error }
+        assertEquals("Album page is invalid", invalidError)
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun setStoryPrivacySendsSettingsPreservingExclusions() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var ok: Boolean? = null
+        var err: String? = "unset"
+        flow.setStoryPrivacy(7, StorySummary.PostPrivacy.EVERYONE, listOf(5L, 9L)) { success, error ->
+            ok = success
+            err = error
+        }
+        assertEquals(true, ok)
+        assertNull(err)
+        val request = sent.single() as TdApi.SetStoryPrivacySettings
+        assertEquals(7, request.storyId)
+        val settings = request.privacySettings as TdApi.StoryPrivacySettingsEveryone
+        assertEquals(listOf(5L, 9L), settings.exceptUserIds.toList())
+    }
+
+    @Test
+    fun toggleStoryPostedToChatPageSendsToggleRequest() {
+        val sent = mutableListOf<TdApi.Function<*>>()
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn ->
+                    sent.add(fn)
+                    TdApi.Ok()
+                },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+        var ok: Boolean? = null
+        var err: String? = "unset"
+        flow.toggleStoryPostedToChatPage(100L, 7, true) { success, error ->
+            ok = success
+            err = error
+        }
+        assertEquals(true, ok)
+        assertNull(err)
+        assertEquals(1, sent.size)
+        val request = sent.single() as TdApi.ToggleStoryIsPostedToChatPage
+        assertEquals(100L, request.storyPosterChatId)
+        assertEquals(7, request.storyId)
+        assertTrue(request.isPostedToChatPage)
     }
 
     @Test
@@ -310,7 +549,7 @@ class StoriesFlowTest {
         }
 
         assertFalse(posted)
-        assertEquals("TDLib is not initialized", error)
+        assertEquals("Connecting to Telegram. Try again in a moment.", error)
         assertFalse("Temp story file must be deleted when client is uninitialized", storyFile.exists())
     }
 

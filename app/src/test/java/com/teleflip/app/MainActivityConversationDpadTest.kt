@@ -598,9 +598,7 @@ class MainActivityConversationDpadTest {
         assertTrue(btnTranscribe.isFocused)
         Mockito.reset(mockClient)
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_CENTER))
-        val dpadCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
-        verify(mockClient, atLeastOnce()).send(dpadCaptor.capture(), Mockito.any())
-        assertTrue(dpadCaptor.allValues.any { it is TdApi.RecognizeSpeech && it.messageId == 102L })
+        waitForRecognizeSpeech(102L)
 
         // Center on tv_reactions opens reaction picker dialog
         ShadowAlertDialog.reset()
@@ -621,10 +619,7 @@ class MainActivityConversationDpadTest {
 
         Mockito.reset(mockClient)
         assertTrue(btnTranscribe.performClick())
-        ShadowLooper.idleMainLooper()
-        val touchCaptor = ArgumentCaptor.forClass(TdApi.Function::class.java)
-        verify(mockClient, atLeastOnce()).send(touchCaptor.capture(), Mockito.any())
-        assertTrue(touchCaptor.allValues.any { it is TdApi.RecognizeSpeech && it.messageId == 102L })
+        waitForRecognizeSpeech(102L)
 
         ShadowAlertDialog.reset()
         stubAvailableReactions()
@@ -752,6 +747,21 @@ class MainActivityConversationDpadTest {
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue("Plain row should keep focus when btn_jump_to_bottom is hidden", vh0.itemView.isFocused)
         assertFalse(btnJumpToBottom.isFocused)
+    }
+
+    // recognizeSpeech launches async (scope.launch in
+    // MediaNoteFlow), so an immediate verify races the
+    // send (CI #2241 lost that race on the touch half).
+    // Poll the mock until the request lands.
+    private fun waitForRecognizeSpeech(messageId: Long) {
+        repeat(80) {
+            ShadowLooper.idleMainLooper()
+            val invocations = Mockito.mockingDetails(mockClient).invocations
+            val sent = invocations.mapNotNull { it.arguments.getOrNull(0) as? TdApi.RecognizeSpeech }
+            if (sent.any { it.messageId == messageId }) return
+            Thread.sleep(25)
+        }
+        assertTrue("RecognizeSpeech for message $messageId was never sent", false)
     }
 
     private fun waitForOptionsDialog(): OptionsMenuDialog {

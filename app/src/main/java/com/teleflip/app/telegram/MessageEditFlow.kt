@@ -66,7 +66,9 @@ class MessageEditFlow(
             client.send(req) { result ->
                 val ok = result is TdApi.Message || result is TdApi.Ok
                 if (result is TdApi.Error) reportOperationError(result.message)
-                if (result is TdApi.Message) handleMessageContentUpdated(chatId, messageId, result.content)
+                if (result is TdApi.Message && result.schedulingState == null) {
+                    handleMessageContentUpdated(chatId, messageId, result.content)
+                }
                 scope.launch(Dispatchers.Main) {
                     onComplete?.invoke(ok)
                 }
@@ -149,7 +151,7 @@ class MessageEditFlow(
             when {
                 trimmedPath.isEmpty() -> "Invalid media file"
                 inputContent == null -> "Unsupported media type"
-                client == null -> "TDLib is not connected"
+                client == null -> TelegramCallbackErrors.notConnected("MessageEditFlow.editMessageMedia")
                 else -> null
             }
         if (validationError != null) {

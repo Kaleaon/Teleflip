@@ -1,5 +1,6 @@
 package com.teleflip.app.mcp
 
+import com.teleflip.app.json.JsonValue
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -41,7 +42,7 @@ sealed interface McpFailure {
     ) : McpFailure
 }
 
-/** The outcome of one [McpClient.transcribeAudio] call. Never throws. */
+/** The outcome of one [McpClient.transcribeAudioFile] call. Never throws. */
 sealed interface TranscribeOutcome {
     data class Success(
         val result: SttResult,
@@ -50,17 +51,6 @@ sealed interface TranscribeOutcome {
     data class Failure(
         val failure: McpFailure,
     ) : TranscribeOutcome
-}
-
-/** The outcome of one [McpClient.speakText] call. Never throws. */
-sealed interface TtsOutcome {
-    data class Success(
-        val result: TtsResult,
-    ) : TtsOutcome
-
-    data class Failure(
-        val failure: McpFailure,
-    ) : TtsOutcome
 }
 
 /** Metadata returned when `speak_text` streams audio directly to a file. */
@@ -431,7 +421,7 @@ private class LocalFileOutputStream(
  * transcription, no connection held open — which also matches the
  * record-then-send rule (the mic is never streamed).
  *
- * [transcribeAudio], [speakText], [describeImage], [translateText]
+ * [transcribeAudioFile], [speakTextToFile], [describeImage], [translateText]
  * and [summarizeText] never throw: transport and protocol failures come
  * back as outcome failures.
  */
@@ -439,30 +429,6 @@ class McpClient(
     private val transport: McpTransport,
     private val config: McpConfig,
 ) {
-    suspend fun transcribeAudio(
-        audioBytes: ByteArray,
-        mimeType: String,
-        language: String?,
-    ): TranscribeOutcome {
-        val (endpoint, headers) = prepareCall() ?: return TranscribeOutcome.Failure(McpFailure.NotConfigured)
-
-        return try {
-            val initFailure = initializeSession(endpoint, headers)
-            if (initFailure != null) return TranscribeOutcome.Failure(initFailure)
-            callTranscribeStream(endpoint, headers) { out ->
-                ByteArrayInputStream(audioBytes).use { input ->
-                    writeTranscribeToolsCall(out, TOOLS_CALL_ID, input, mimeType, language)
-                }
-            }
-        } catch (ignored: IOException) {
-            TranscribeOutcome.Failure(McpFailure.Unreachable)
-        } catch (e: McpProtocolException) {
-            TranscribeOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
-        } catch (ignored: OutOfMemoryError) {
-            TranscribeOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
-        }
-    }
-
     /**
      * Stream [audioFile] from disk to the `transcribe_audio` tool without loading
      * the full recording into memory. Completes [initializeSession] before opening
@@ -497,28 +463,6 @@ class McpClient(
             TranscribeOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
         } catch (ignored: OutOfMemoryError) {
             TranscribeOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
-        }
-    }
-
-    /** Send [text] to the `speak_text` tool; the reply carries a WAV. */
-    suspend fun speakText(
-        text: String,
-        voice: String? = null,
-        language: String? = "en",
-    ): TtsOutcome {
-        val (endpoint, headers) = prepareCall() ?: return TtsOutcome.Failure(McpFailure.NotConfigured)
-        val arguments = McpJsonRpc.buildSpeakArguments(text, voice, language)
-
-        return try {
-            val initFailure = initializeSession(endpoint, headers)
-            if (initFailure != null) return TtsOutcome.Failure(initFailure)
-            callSpeak(endpoint, headers, arguments)
-        } catch (ignored: IOException) {
-            TtsOutcome.Failure(McpFailure.Unreachable)
-        } catch (e: McpProtocolException) {
-            TtsOutcome.Failure(McpFailure.Protocol(e.message ?: UNREADABLE_REPLY_MESSAGE))
-        } catch (ignored: OutOfMemoryError) {
-            TtsOutcome.Failure(McpFailure.ToolError(OUT_OF_MEMORY_MESSAGE))
         }
     }
 
@@ -634,7 +578,11 @@ class McpClient(
                 "Content-Type" to "application/json",
                 "Accept" to "application/json, text/event-stream",
             )
-        if (config.bearerToken.isNotBlank()) headers["Authorization"] = "Bearer ${config.bearerToken}"
+        // Send the saved token only when it is usable as a
+        // header value (see McpConfig.usableBearerToken):
+        // surrounding whitespace from a paste is trimmed, an
+        // unusable token is dropped rather than echoed.
+        McpConfig.usableBearerToken(config.bearerToken)?.let { headers["Authorization"] = "Bearer $it" }
         return endpoint to headers
     }
 
@@ -652,14 +600,29 @@ class McpClient(
         if (initResponse.status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
             return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
         }
-        val initParsed = parseBody(initResponse.body) ?: return unreadableBodyFailure(initResponse.body)
+        val initParsed = parseResponseBody(initResponse.body, INITIALIZE_ID) ?: return unreadableBodyFailure(initResponse.body)
         if (initParsed is McpResponse.Error) {
             return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
         }
+        if (initParsed is McpResponse.Success && !isInitializeResult(initParsed.result)) {
+            return McpFailure.Protocol("Server doesn't speak MCP here — check the address")
+        }
+        // Capture the session id only when it is usable as a
+        // header value (see usableSessionId): it is
+        // server-controlled and echoed on every later
+        // request, so an unusable one is dropped rather than
+        // echoed.
         initResponse.headers.entries
-            .firstOrNull { it.key.equals(SESSION_HEADER, ignoreCase = true) }
-            ?.value
-            ?.let { headers[SESSION_HEADER] = it }
+            .firstOrNull { it.key.equals(SESSION_HEADER, ignoreCase = true) && usableSessionId(it.value) }
+            ?.let { headers[SESSION_HEADER] = it.value }
+        // Name the negotiated protocol version on every
+        // request after initialize (see
+        // negotiatedProtocolVersion): newer Streamable HTTP
+        // servers 400 the notification/tools-call without
+        // the header, older ones ignore it.
+        if (initParsed is McpResponse.Success) {
+            headers[PROTOCOL_VERSION_HEADER] = negotiatedProtocolVersion(initParsed.result)
+        }
         try {
             transport.post(endpoint, headers, McpJsonRpc.INITIALIZED_NOTIFICATION)
         } catch (ignored: IOException) {
@@ -704,7 +667,9 @@ class McpClient(
         if (callResponse.status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
             return ToolCallOutcome.Failure(McpFailure.ServerError(callResponse.status))
         }
-        val callParsed = parseBody(callResponse.body) ?: return ToolCallOutcome.Failure(unreadableBodyFailure(callResponse.body))
+        val callParsed =
+            parseResponseBody(callResponse.body, TOOLS_CALL_ID)
+                ?: return ToolCallOutcome.Failure(unreadableBodyFailure(callResponse.body))
         return when (callParsed) {
             is McpResponse.Error -> {
                 val text =
@@ -740,28 +705,6 @@ class McpClient(
                     TranscribeOutcome.Success(result)
                 }
             }
-        }
-    }
-
-    /** The `tools/call` round-trip for `speak_text`, streamed to memory via [ByteArrayOutputStream]. */
-    private suspend fun callSpeak(
-        endpoint: String,
-        headers: Map<String, String>,
-        arguments: String,
-    ): TtsOutcome {
-        val audioOut = ByteArrayOutputStream()
-        return when (val outcome = callSpeakToStream(endpoint, headers, arguments, audioOut)) {
-            is StreamSpeakOutcome.Failure -> TtsOutcome.Failure(outcome.failure)
-            is StreamSpeakOutcome.Success ->
-                TtsOutcome.Success(
-                    TtsResult(
-                        audioBytes = audioOut.toByteArray(),
-                        mimeType = outcome.mimeType,
-                        durationSeconds = outcome.durationSeconds,
-                        isError = false,
-                        errorText = null,
-                    ),
-                )
         }
     }
 
@@ -811,7 +754,7 @@ class McpClient(
             if (status !in HTTP_OK until HTTP_MULTIPLE_CHOICES) {
                 StreamSpeakOutcome.Failure(McpFailure.ServerError(status))
             } else {
-                mapSpeakStreamResponse(parseSpeakStreamResponse(bodyStream, audioOut))
+                mapSpeakStreamResponse(parseSpeakStreamResponse(bodyStream, audioOut, TOOLS_CALL_ID))
             }
         }
     }
@@ -907,22 +850,6 @@ class McpClient(
         }
     }
 
-    /**
-     * Parse a response body: plain JSON first, SSE `data:` lines second.
-     * Returns null when nothing in the body parses as JSON-RPC.
-     */
-    private fun parseBody(body: String): McpResponse? {
-        val candidates = McpJsonRpc.extractSseData(body)
-        for (candidate in candidates) {
-            try {
-                return McpJsonRpc.parseResponse(candidate)
-            } catch (ignored: McpProtocolException) {
-                continue
-            }
-        }
-        return null
-    }
-
     private fun unreadableBodyFailure(body: String): McpFailure = McpFailure.Protocol(if (body.isBlank()) EMPTY_REPLY_MESSAGE else UNREADABLE_REPLY_MESSAGE)
 }
 
@@ -937,6 +864,9 @@ private const val INITIALIZE_ID = 1
 private const val TOOLS_CALL_ID = 2
 private const val METHOD_NOT_FOUND_CODE = -32601
 private const val SESSION_HEADER = "Mcp-Session-Id"
+private const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
+private const val MAX_PROTOCOL_VERSION_CHARS = 32
+private const val MAX_SESSION_ID_CHARS = 512
 private const val HTTP_OK = HttpURLConnection.HTTP_OK
 private const val HTTP_MULTIPLE_CHOICES = HttpURLConnection.HTTP_MULT_CHOICE
 private const val EMPTY_REPLY_MESSAGE = "Server sent an empty reply"
@@ -945,3 +875,40 @@ private const val RESPONSE_TOO_LARGE_MESSAGE = "Server reply was too large to re
 private const val UNREADABLE_RECORDING_MESSAGE = "Could not read the recording"
 private const val UNWRITABLE_AUDIO_MESSAGE = "Unable to play speech"
 private const val OUT_OF_MEMORY_MESSAGE = "Not enough memory to finish this request"
+
+/**
+ * The protocol version to name in the `MCP-Protocol-Version`
+ * header after initialize. Streamable HTTP servers from the
+ * 2025-06-18 revision on require that header, carrying the
+ * negotiated version, on every request after initialize and
+ * answer 400 without it, so a clean handshake still failed
+ * at the notification/tools-call step. The negotiated value
+ * is server-controlled, so only a short version-shaped
+ * string (letters, digits, `-`, `_`, `.`) is carried into a
+ * header; a missing, empty, overlong, or header-breaking
+ * value falls back to the pinned version this client
+ * offered in initialize.
+ */
+private fun negotiatedProtocolVersion(result: JsonValue): String {
+    val version =
+        ((result as? JsonValue.JsonObject)?.entries?.get("protocolVersion") as? JsonValue.JsonString)?.value
+    if (version.isNullOrEmpty() || version.length > MAX_PROTOCOL_VERSION_CHARS) {
+        return McpJsonRpc.PROTOCOL_VERSION
+    }
+    val versionShaped =
+        version.all { it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' || it == '-' || it == '_' || it == '.' }
+    return if (versionShaped) version else McpJsonRpc.PROTOCOL_VERSION
+}
+
+/**
+ * Whether a server-sent `Mcp-Session-Id` may be echoed in a
+ * header on later requests. The MCP spec restricts session
+ * ids to visible ASCII (0x21-0x7E); echoing anything else
+ * (blank, spaces, controls, non-ASCII) makes the platform
+ * header writer throw out of a call that promises never to
+ * throw, and an unbounded value bloats every request. An
+ * unusable id is dropped and the call goes ahead without
+ * it, the same way a stateless server's missing header is
+ * handled.
+ */
+private fun usableSessionId(value: String): Boolean = value.isNotEmpty() && value.length <= MAX_SESSION_ID_CHARS && value.all { it.code in 0x21..0x7E }
