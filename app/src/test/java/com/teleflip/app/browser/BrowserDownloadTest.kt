@@ -1291,6 +1291,54 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testDiagonalAndPresentationLookalikesSaveAsPlainInDownloadName() {
+        // The slash operators and small forms already save as
+        // plain, but the remaining diagonals — solidus with
+        // overbar, reverse solidus with stroke, the box-drawing
+        // diagonals — still read as a path separator yet rode
+        // in whole, the vertical colon presentation forms read
+        // as a colon, and report․pdf gained a second extension
+        // past the one-dot leader it visibly has. Those
+        // lookalikes save as the plain characters they read
+        // as, however they arrive.
+        assertEquals(
+            "a_b_c_d_e_f_g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29F6b\u29F7c\u2571d\u2572e" +
+                    "\uFE13f\uFE30g.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E2%80%A4pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A7%B6b.pdf",
+                "application/pdf",
+            ),
+        )
+        // Script punctuation and a broken bar are spelling,
+        // not structure, and stay as spelled.
+        assertEquals(
+            "a\u0589b\u1361c\u00A6d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u0589b\u1361c\u00A6d.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",
