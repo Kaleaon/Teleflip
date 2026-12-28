@@ -87,7 +87,11 @@ object BrowserDownload {
     /**
      * The filename for a download: the Content-Disposition filename
      * when the server offers one, else the URL's last path segment,
-     * else `download` with the MIME type's extension. The header
+     * else `download` with the MIME type's extension — the
+     * common download types and their alias spellings, and
+     * a structured suffix (+json, +xml, +zip) for a type
+     * nobody listed, while a listed type keeps its own
+     * extension over its suffix. The header
      * is read by its grammar: only actual parameters count, so
      * filename-looking text inside another parameter's value is
      * content, parameter names match in any case, the RFC 5987
@@ -209,26 +213,105 @@ object BrowserDownload {
         }
     }
 
-    /** MIME type to file extension, for [mimeExtension]. */
+    /**
+     * MIME type to file extension, for [mimeExtension]. The
+     * common download types — books, documents, pictures,
+     * music, video, archives — and the sloppy alias spellings
+     * servers send for them (image/jpg, audio/x-wav,
+     * application/x-zip-compressed), so a name the server
+     * sent without an extension, or a download served from
+     * the site root where the MIME type names it, still
+     * saves with the extension other apps open it by.
+     */
     private val mimeExtensions =
         mapOf(
             "application/pdf" to "pdf",
             "image/jpeg" to "jpg",
+            "image/jpg" to "jpg",
             "image/png" to "png",
             "image/gif" to "gif",
             "image/webp" to "webp",
+            "image/svg+xml" to "svg",
+            "image/avif" to "avif",
+            "image/bmp" to "bmp",
+            "image/tiff" to "tiff",
+            "image/x-icon" to "ico",
+            "image/vnd.microsoft.icon" to "ico",
+            "image/heic" to "heic",
+            "image/heif" to "heif",
             "audio/mpeg" to "mp3",
             "audio/ogg" to "ogg",
+            "audio/wav" to "wav",
+            "audio/x-wav" to "wav",
+            "audio/wave" to "wav",
+            "audio/flac" to "flac",
+            "audio/mp4" to "m4a",
+            "audio/x-m4a" to "m4a",
+            "audio/aac" to "aac",
+            "audio/opus" to "opus",
+            "audio/midi" to "mid",
+            "audio/amr" to "amr",
             "video/mp4" to "mp4",
             "video/webm" to "webm",
+            "video/quicktime" to "mov",
+            "video/x-matroska" to "mkv",
+            "video/x-msvideo" to "avi",
+            "video/mpeg" to "mpg",
+            "video/3gpp" to "3gp",
+            "video/ogg" to "ogv",
             "application/zip" to "zip",
+            "application/x-zip-compressed" to "zip",
             "application/vnd.android.package-archive" to "apk",
+            "application/epub+zip" to "epub",
+            "application/x-mobipocket-ebook" to "mobi",
+            "application/msword" to "doc",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+            "application/vnd.ms-excel" to "xls",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+            "application/vnd.ms-powerpoint" to "ppt",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+            "application/vnd.oasis.opendocument.text" to "odt",
+            "application/vnd.oasis.opendocument.spreadsheet" to "ods",
+            "application/vnd.oasis.opendocument.presentation" to "odp",
+            "application/rtf" to "rtf",
+            "application/x-tar" to "tar",
+            "application/gzip" to "gz",
+            "application/x-gzip" to "gz",
+            "application/x-bzip2" to "bz2",
+            "application/x-xz" to "xz",
+            "application/x-7z-compressed" to "7z",
+            "application/vnd.rar" to "rar",
+            "application/x-rar-compressed" to "rar",
+            "application/x-iso9660-image" to "iso",
+            "application/java-archive" to "jar",
+            "application/wasm" to "wasm",
+            "application/json" to "json",
+            "application/xml" to "xml",
+            "application/javascript" to "js",
+            "font/woff" to "woff",
+            "font/woff2" to "woff2",
+            "font/ttf" to "ttf",
+            "font/otf" to "otf",
             "text/plain" to "txt",
             "text/html" to "html",
-            "application/json" to "json",
+            "text/csv" to "csv",
+            "text/markdown" to "md",
+            "text/xml" to "xml",
+            "text/css" to "css",
+            "text/javascript" to "js",
+            "text/calendar" to "ics",
+            "text/vcard" to "vcf",
         )
 
-    /** The extension for a MIME type, or "" when it is not a known type. */
+    /**
+     * The extension for a MIME type, or "" when it is not a
+     * known type. A type nobody listed still names the
+     * format inside it through its structured suffix —
+     * application/ld+json is json, application/atom+xml is
+     * xml — while a listed type keeps its own extension
+     * over its suffix: an epub is not saved as a zip, nor
+     * an svg as an xml.
+     */
     fun mimeExtension(mimeType: String?): String {
         val normalized =
             mimeType
@@ -236,7 +319,9 @@ object BrowserDownload {
                 ?.lowercase()
                 ?.substringBefore(';')
                 ?.trim() ?: return ""
-        return mimeExtensions[normalized] ?: ""
+        mimeExtensions[normalized]?.let { return it }
+        val suffix = normalized.substringAfterLast('+', "")
+        return if (suffix in setOf("json", "xml", "zip")) suffix else ""
     }
 
     private fun filenameFromUrl(url: String): String? {

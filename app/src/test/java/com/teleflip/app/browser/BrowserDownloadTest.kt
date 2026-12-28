@@ -1658,4 +1658,95 @@ class BrowserDownloadTest {
         assertEquals("", BrowserDownload.mimeExtension(null))
         assertEquals("png", BrowserDownload.mimeExtension("image/png; charset=utf-8"))
     }
+
+    @Test
+    fun testMimeExtensionCoversCommonDownloads() {
+        // Only fourteen types were known, so a download the
+        // server named without an extension — or served from
+        // the site root, where the MIME type names it — saved
+        // extensionless for most of what people actually
+        // download: books, documents, pictures, music, video
+        // and archives alike, and no other app could open it
+        // by tapping. The common types now name their
+        // extension, the sloppy alias spellings servers send
+        // count as the type they mean, and a structured
+        // suffix (+json, +xml, +zip) names the format inside
+        // a type nobody listed — while a type with its own
+        // extension keeps it over its suffix (an epub is not
+        // a zip, an svg is not an xml), and a genuinely
+        // unknown type still names nothing.
+        val known =
+            mapOf(
+                "image/svg+xml" to "svg",
+                "image/avif" to "avif",
+                "image/bmp" to "bmp",
+                "image/tiff" to "tiff",
+                "image/x-icon" to "ico",
+                "image/heic" to "heic",
+                "image/jpg" to "jpg",
+                "audio/wav" to "wav",
+                "audio/x-wav" to "wav",
+                "audio/flac" to "flac",
+                "audio/mp4" to "m4a",
+                "audio/aac" to "aac",
+                "audio/opus" to "opus",
+                "audio/midi" to "mid",
+                "video/quicktime" to "mov",
+                "video/x-matroska" to "mkv",
+                "video/x-msvideo" to "avi",
+                "video/mpeg" to "mpg",
+                "video/3gpp" to "3gp",
+                "text/csv" to "csv",
+                "text/markdown" to "md",
+                "text/xml" to "xml",
+                "text/calendar" to "ics",
+                "application/epub+zip" to "epub",
+                "application/x-mobipocket-ebook" to "mobi",
+                "application/msword" to "doc",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+                "application/vnd.ms-excel" to "xls",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+                "application/vnd.ms-powerpoint" to "ppt",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+                "application/vnd.oasis.opendocument.text" to "odt",
+                "application/rtf" to "rtf",
+                "application/x-tar" to "tar",
+                "application/gzip" to "gz",
+                "application/x-bzip2" to "bz2",
+                "application/x-xz" to "xz",
+                "application/x-7z-compressed" to "7z",
+                "application/vnd.rar" to "rar",
+                "application/x-zip-compressed" to "zip",
+                "application/x-iso9660-image" to "iso",
+                "application/wasm" to "wasm",
+                "font/woff2" to "woff2",
+                "application/ld+json" to "json",
+                "application/atom+xml" to "xml",
+                "application/vnd.example+zip" to "zip",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals("", BrowserDownload.mimeExtension("application/x-no-such-thing"))
+        assertEquals("", BrowserDownload.mimeExtension("application/vnd.example+unknown"))
+        // The extension reaches the saved name: a root-served
+        // book and a bare-named document both gain theirs,
+        // and a name that already has one keeps it.
+        assertEquals(
+            "download.epub",
+            BrowserDownload.filenameFor("https://example.com?get=1", null, "application/epub+zip"),
+        )
+        assertEquals(
+            "report.docx",
+            BrowserDownload.filenameFor(
+                "https://example.com/report",
+                null,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor("https://example.com/report.pdf", null, "application/epub+zip"),
+        )
+    }
 }
