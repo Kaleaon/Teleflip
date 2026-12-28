@@ -4032,4 +4032,91 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (2).pdf"), otherByte)
     }
+
+    @Test
+    fun testResumeIdentityDropsEmptyUserinfoAsLoaderDoes() {
+        // An empty username with no password (or an empty
+        // one) names nobody: the loader drops the whole
+        // userinfo, and an empty password drops its colon,
+        // so https://@example.com, https://:@example.com
+        // and the bare address fetch the same bytes, as do
+        // user:@ and user@. The identity sidecar kept the
+        // spelling raw, so a clean re-tap missed its own
+        // partial and started a numbered copy from scratch.
+        // The identity now judges and stores the address
+        // without the empty parts, both ways round. A real
+        // password with an empty username is content, an
+        // encoded at-sign is a real username, and a stated
+        // user and password stay as spelled.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://@example.com/report.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/report.pdf",
+            "https://:@example.com/report.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "//example.com/report.pdf",
+            DownloadIdentity.canonicalUrl("//:@example.com/report.pdf"),
+        )
+        val named =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://user:@example.com/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), named)
+        assertEquals(
+            "https://user@example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(named),
+        )
+        named.writeBytes(ByteArray(10))
+        assertEquals(
+            named,
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://user@example.com/report.pdf",
+                1024L,
+            ),
+        )
+        assertEquals(
+            "https://user:pass@example.com/report.pdf",
+            DownloadIdentity.canonicalUrl(
+                "https://user:pass@example.com/report.pdf",
+            ),
+        )
+        val passwordOnly =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://:pass@example.com/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (2).pdf"), passwordOnly)
+        passwordOnly.writeBytes(ByteArray(10))
+        val encodedAt =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://%40@example.com/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (3).pdf"), encodedAt)
+    }
 }

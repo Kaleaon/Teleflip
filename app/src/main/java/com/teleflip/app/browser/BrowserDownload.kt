@@ -1725,7 +1725,12 @@ internal object DownloadIdentity {
      * case its hex digits carry, so those spellings are
      * one download too, while a percent naming no byte
      * and an encoded character beside its decoded
-     * spelling are content.
+     * spelling are content. An empty username with no
+     * password, or an empty one, names nobody and drops
+     * with its at-sign, and an empty password drops its
+     * colon, so those spellings are one download too,
+     * while a real password under an empty username and
+     * an encoded at-sign are content.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1797,14 +1802,33 @@ internal object DownloadIdentity {
      * An authority as the loader reads it: the userinfo
      * keeps its case, the host does not, and the port
      * drops when it is empty or the scheme's default and
-     * otherwise loses its leading zeros.
+     * otherwise loses its leading zeros. Empty userinfo
+     * names nobody: an empty username with no password,
+     * or an empty one, drops with its at-sign, and an
+     * empty password drops its colon, while a real
+     * password under an empty username stays.
      */
     private fun canonicalAuthority(
         authority: String,
         scheme: String?,
     ): String {
         val userInfoEnd = authority.lastIndexOf('@')
-        val userInfo = if (userInfoEnd < 0) "" else authority.substring(0, userInfoEnd + 1)
+        val userInfo =
+            if (userInfoEnd < 0) {
+                ""
+            } else {
+                val stated = authority.substring(0, userInfoEnd)
+                val passwordStart = stated.indexOf(':')
+                val username =
+                    if (passwordStart < 0) stated else stated.substring(0, passwordStart)
+                val password =
+                    if (passwordStart < 0) null else stated.substring(passwordStart + 1)
+                when {
+                    username.isEmpty() && password.isNullOrEmpty() -> ""
+                    password.isNullOrEmpty() -> "$username@"
+                    else -> "$username:$password@"
+                }
+            }
         val hostAndPort = authority.substring(userInfoEnd + 1)
         val portStart =
             if (hostAndPort.startsWith("[")) {
