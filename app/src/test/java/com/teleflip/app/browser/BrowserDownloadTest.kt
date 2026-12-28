@@ -3266,4 +3266,67 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testModifierLetterLookalikesSaveAsPlainInDownloadName() {
+        // The modifier letter arrowheads, vertical
+        // lines and colons all read as less-than,
+        // greater-than, the vertical line or the
+        // colon, yet all eight rode into the saved
+        // name whole, so a name could read as
+        // carrying characters no filename here
+        // accepts while being one file. They save
+        // as the plain character they read as,
+        // however they arrive, and a name of only
+        // them names nothing and shadows no real
+        // name beside it. A modifier prime and a
+        // turned comma are spelling, not structure,
+        // and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u02C2b\u02C3c" +
+                    "\u02C8d\u02CCe\u02D0f\u02D1g" +
+                    "\u02F8h\uA789i.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%CB%88b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EA%9E%89" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u02C2\u02C3" +
+                    "\u02C8\u02CC\u02D0\u02D1\u02F8" +
+                    "\uA789\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u02B9b\u02BBc.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u02B9b\u02BBc.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

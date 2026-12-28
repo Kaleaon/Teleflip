@@ -136,12 +136,17 @@ object BrowserDownload {
      * deprecated pointing forms), and the remaining
      * prime forms (the triple prime, the reversed
      * double and triple primes, and the modifier
-     * double apostrophe) — by the plain
-     * character each reads as. Structural punctuation only: a
+     * double apostrophe), and the modifier letter
+     * forms (the arrowheads, the vertical and low
+     * vertical lines, and the triangular, half
+     * triangular, raised and plain colons) — by
+     * the plain character each reads as.
+     * Structural punctuation only: a
      * fullwidth letter, a small comma, script
      * punctuation, a broken bar, a double vertical
      * line, a dental click letter, a curly double
-     * quote or an ornament is spelling and stays as
+     * quote, a modifier prime, a turned comma or
+     * an ornament is spelling and stays as
      * spelled.
      */
     private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
@@ -187,6 +192,10 @@ object BrowserDownload {
             0x2329 to 0x3C, 0x232A to 0x3E,
             0x2034 to 0x22, 0x2036 to 0x22,
             0x2037 to 0x22, 0x02EE to 0x22,
+            0x02C2 to 0x3C, 0x02C3 to 0x3E,
+            0x02C8 to 0x7C, 0x02CC to 0x7C,
+            0x02D0 to 0x3A, 0x02D1 to 0x3A,
+            0x02F8 to 0x3A, 0xA789 to 0x3A,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1093,6 +1102,14 @@ internal object DownloadNameCharacters {
             0x2036,
             0x2037,
             0x02EE,
+            0x02C2,
+            0x02C3,
+            0x02C8,
+            0x02CC,
+            0x02D0,
+            0x02D1,
+            0x02F8,
+            0xA789,
         )
 
     /**
