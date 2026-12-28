@@ -139,13 +139,21 @@ object BrowserDownload {
      * double apostrophe), and the modifier letter
      * forms (the arrowheads, the vertical and low
      * vertical lines, and the triangular, half
-     * triangular, raised and plain colons) — by
+     * triangular, raised and plain colons), and
+     * the remaining punctuation forms (the CJK
+     * double angle brackets, the two-dot,
+     * vertical four-dot and vertical six-dot
+     * punctuation and the superscript triangular
+     * colons, the two asterisks aligned vertically
+     * and the asterism, the double acute accents,
+     * and the reversed question mark) — by
      * the plain character each reads as.
      * Structural punctuation only: a
      * fullwidth letter, a small comma, script
      * punctuation, a broken bar, a double vertical
      * line, a dental click letter, a curly double
-     * quote, a modifier prime, a turned comma or
+     * quote, a modifier prime, a turned comma, an
+     * inverted question mark, an Ethiopic colon or
      * an ornament is spelling and stays as
      * spelled.
      */
@@ -196,6 +204,12 @@ object BrowserDownload {
             0x02C8 to 0x7C, 0x02CC to 0x7C,
             0x02D0 to 0x3A, 0x02D1 to 0x3A,
             0x02F8 to 0x3A, 0xA789 to 0x3A,
+            0x300A to 0x3C, 0x300B to 0x3E,
+            0x205A to 0x3A, 0x205E to 0x3A, 0x2E3D to 0x3A,
+            0x10781 to 0x3A, 0x10782 to 0x3A,
+            0x2051 to 0x2A, 0x2042 to 0x2A,
+            0x02DD to 0x22, 0x02F6 to 0x22,
+            0x2E2E to 0x3F,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1110,6 +1124,18 @@ internal object DownloadNameCharacters {
             0x02D1,
             0x02F8,
             0xA789,
+            0x300A,
+            0x300B,
+            0x205A,
+            0x205E,
+            0x2E3D,
+            0x10781,
+            0x10782,
+            0x2051,
+            0x2042,
+            0x02DD,
+            0x02F6,
+            0x2E2E,
         )
 
     /**
