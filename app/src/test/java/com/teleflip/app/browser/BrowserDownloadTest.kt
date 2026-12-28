@@ -1244,6 +1244,53 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testSmallFormAndSlashLookalikesSaveAsPlainInDownloadName() {
+        // The fullwidth forms save as plain, but their small-form,
+        // ideographic and halfwidth neighbours rode in whole: a
+        // small colon or fraction slash still reads as the mark
+        // no filename here accepts, and report。pdf gained a
+        // second extension past the full stop it visibly has.
+        // Those lookalikes of the forbidden set and the dot save
+        // as the plain characters they read as, however they
+        // arrive.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i_j_k.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFE55b\uFE56c\uFE61d\uFE64e\uFE65f" +
+                    "\uFE68g\u2044h\u2215i\u29F5j\u29F8k.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E3%80%82pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a.b.c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EF%B9%92b%EF%BD%A1c.pdf",
+                "application/pdf",
+            ),
+        )
+        // A small comma and the halfwidth katakana middle dot
+        // are spelling, not structure, and stay as spelled.
+        assertEquals(
+            "a\uFE50b\uFF65c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFE50b\uFF65c.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

@@ -49,17 +49,25 @@ object BrowserDownload {
         setOf(0x2F, 0x5C, 0x3A, 0x2A, 0x3F, 0x22, 0x3C, 0x3E, 0x7C)
 
     /**
-     * Fullwidth forms of the forbidden characters and the dot,
-     * by the plain character each reads as. Structural
-     * punctuation only: a fullwidth letter is spelling and
-     * stays as spelled.
+     * Lookalikes of the forbidden characters and the dot —
+     * fullwidth, small-form, ideographic and halfwidth forms,
+     * and the slash operators — by the plain character each
+     * reads as. Structural punctuation only: a fullwidth
+     * letter or a small comma is spelling and stays as
+     * spelled.
      */
-    private val FULLWIDTH_STRUCTURAL_CODE_POINTS =
+    private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
         mapOf(
             0xFF02 to 0x22, 0xFF0A to 0x2A, 0xFF0E to 0x2E,
             0xFF0F to 0x2F, 0xFF1A to 0x3A, 0xFF1C to 0x3C,
             0xFF1E to 0x3E, 0xFF1F to 0x3F, 0xFF3C to 0x5C,
             0xFF5C to 0x7C,
+            0xFE52 to 0x2E, 0xFE55 to 0x3A, 0xFE56 to 0x3F,
+            0xFE61 to 0x2A, 0xFE64 to 0x3C, 0xFE65 to 0x3E,
+            0xFE68 to 0x5C,
+            0x3002 to 0x2E, 0xFF61 to 0x2E,
+            0x2044 to 0x2F, 0x2215 to 0x2F,
+            0x29F5 to 0x5C, 0x29F8 to 0x2F,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -113,11 +121,12 @@ object BrowserDownload {
      * separator that is not the ASCII space (no-break,
      * figure, ideographic) saves as the plain space it
      * reads as, so the two spellings are one file — the
-     * fullwidth forms of the forbidden characters and the
-     * dot save as the plain characters they read as, so a
-     * name cannot look like a path or gain a second
-     * extension past a fullwidth dot, while a fullwidth
-     * letter stays as spelled — a
+     * lookalikes of the forbidden characters and the dot
+     * (fullwidth, small-form, ideographic and halfwidth
+     * forms, the slash operators) save as the plain
+     * characters they read as, so a name cannot look like
+     * a path or gain a second extension past a lookalike
+     * dot, while a fullwidth letter stays as spelled — a
      * decomposed spelling
      * (e plus a combining accent) saves in the composed form
      * the same visible name has when spelled composed, so the
@@ -330,17 +339,20 @@ object BrowserDownload {
                 mappedBuilder.append(normalized, index, flagEnd)
                 index = flagEnd
             } else {
-                // A fullwidth slash, colon or quote reads as
+                // A lookalike slash, colon or quote — fullwidth,
+                // small-form, or a slash operator — reads as
                 // the plain character no filename here accepts,
-                // and a fullwidth full stop reads as the dot
-                // before an extension; judged as the plain
-                // character, the forbidden ones go the way
-                // their plain spelling goes and the dot is the
-                // dot the extension check reads, instead of a
-                // name that looks like a path or gains a second
-                // extension past the one it visibly has. A
-                // fullwidth letter is spelling and stays.
-                val judged = FULLWIDTH_STRUCTURAL_CODE_POINTS.getOrDefault(codePoint, codePoint)
+                // and a lookalike full stop (fullwidth,
+                // small-form, ideographic, halfwidth) reads as
+                // the dot before an extension; judged as the
+                // plain character, the forbidden ones go the
+                // way their plain spelling goes and the dot is
+                // the dot the extension check reads, instead
+                // of a name that looks like a path or gains a
+                // second extension past the one it visibly
+                // has. A fullwidth letter or a small comma is
+                // spelling and stays.
+                val judged = STRUCTURAL_LOOKALIKE_CODE_POINTS.getOrDefault(codePoint, codePoint)
                 val forbidden =
                     judged in FORBIDDEN_FILENAME_CODE_POINTS ||
                         Character.isISOControl(judged) ||
