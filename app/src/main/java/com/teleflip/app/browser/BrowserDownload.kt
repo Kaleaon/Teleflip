@@ -91,7 +91,11 @@ object BrowserDownload {
      * glyph at all and goes with the invisibles, while a
      * private-use character stays, and the blank
      * default-ignorable fillers (Hangul, Khmer, Mongolian)
-     * go with them while a braille blank stays — a space
+     * go with them while a braille blank stays, and the
+     * placeholder characters (object replacement, the
+     * replacement character for undecodable bytes) carry
+     * no name content and go with them while a visible
+     * symbol stays — a space
      * separator that is not the ASCII space (no-break,
      * figure, ideographic) saves as the plain space it
      * reads as, so the two spellings are one file — a
@@ -261,12 +265,21 @@ object BrowserDownload {
         // with a plain space are one file, not two that dedup
         // and resume cannot match; it saves as the plain
         // space, and the edge trim below then treats it as
-        // one at either end.
+        // one at either end. The placeholder characters —
+        // the object replacement character, standing for an
+        // embedded object that is not in the name, and the
+        // replacement character, marking bytes that failed
+        // to decode — carry no name content and render as
+        // a generic placeholder box, but they are symbols,
+        // not format characters, so they are named; a
+        // visible symbol such as a white square is spelling
+        // its sender chose and stays.
         val namedInvisible =
             setOf(
                 0x2028, 0x2029, 0x034F,
                 0x115F, 0x1160, 0x17B4, 0x17B5,
                 0x180E, 0x3164, 0xFFA0,
+                0xFFFC, 0xFFFD,
             )
         val glyphlessTypes =
             setOf(Character.UNASSIGNED.toInt(), Character.SURROGATE.toInt())

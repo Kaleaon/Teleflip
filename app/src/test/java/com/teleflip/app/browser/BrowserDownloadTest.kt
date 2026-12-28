@@ -1146,6 +1146,56 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testPlaceholderCharactersDoNotSurviveInDownloadName() {
+        // The object replacement character stands for an
+        // embedded object that is not in the name, and the
+        // replacement character marks bytes that failed to
+        // decode; neither carries name content, and both
+        // render as a generic placeholder box. They are
+        // symbols, not format characters, so the invisible
+        // judgement never saw them, and two names differing
+        // only by which placeholder they carry looked the
+        // same yet landed as two files. The interlinear
+        // annotation anchors are format characters and
+        // already go; pinned here beside them.
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFFFCb\uFFFDc\uFFF9d\uFFFAe\uFFFBf.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%BF%BC.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EF%BF%BDb.pdf",
+                "application/pdf",
+            ),
+        )
+        // A visible symbol neighbour — a white square, a
+        // ballot box — is spelling the sender chose and
+        // stays, placeholders or not.
+        assertEquals(
+            "a\u25A1b\u2610.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u25A1b\u2610.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",
