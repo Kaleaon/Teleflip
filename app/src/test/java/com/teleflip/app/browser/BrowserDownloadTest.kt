@@ -876,6 +876,60 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testInvisibleFormatCharactersDoNotSurviveInFilename() {
+        // Format characters with no visible form of their own —
+        // zero-width space, byte-order mark, soft hyphen, word
+        // joiner, invisible operators — are not part of a name:
+        // two names differing only by one look identical in the
+        // downloads folder yet land as two files dedup cannot
+        // match. Replaced like the direction controls, however
+        // they arrive.
+        assertEquals(
+            "a_b_c_d_e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u200Bb\uFEFFc\u00ADd\u2060e.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E2%80%8B.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b_c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%81%A1b%E2%80%8Bc.pdf",
+                "application/pdf",
+            ),
+        )
+        // The joiner/non-joiner and variation selectors are
+        // spelling, not decoration: Persian text and emoji
+        // presentation are written with them, so they stay.
+        assertEquals(
+            "می\u200Cخواهم.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"می\u200Cخواهم.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "❤\uFE0F.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"❤\uFE0F.png\"",
+                "image/png",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

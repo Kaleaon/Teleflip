@@ -210,17 +210,27 @@ object BrowserDownload {
     }
 
     private fun sanitizeFilename(raw: String): String {
-        // Invisible direction characters — the Arabic letter
-        // mark, the left-to-right and right-to-left marks, the
-        // line/paragraph separators with the embeddings and
-        // overrides beside them, and the isolates. A right-to-
-        // left override in a name makes it read as a different
-        // extension than the file has, so none of them survives;
-        // the joiner and non-joiner are not in the set, because
+        // Invisible format characters — direction marks,
+        // embeddings, overrides and isolates, and just as much
+        // the zero-width space, byte-order mark, soft hyphen,
+        // word joiner and invisible operators. A right-to-left
+        // override makes a name read as a different extension
+        // than the file has, and the rest make two names that
+        // look identical land as two files, so none of them
+        // survives; the line/paragraph separators go with
+        // them. The joiner and non-joiner are excepted, because
         // Persian spelling and emoji sequences are written
-        // with them.
-        val invisible =
-            setOf(0x061C) + (0x200E..0x200F) + (0x2028..0x202E) + (0x2066..0x2069)
+        // with them, and variation selectors are not format
+        // characters, so emoji presentation keeps them.
+        val isInvisible = { ch: Char ->
+            ch.code == 0x2028 ||
+                ch.code == 0x2029 ||
+                (
+                    Character.getType(ch) == Character.FORMAT.toInt() &&
+                        ch.code != 0x200C &&
+                        ch.code != 0x200D
+                )
+        }
         // One visible name, one saved name: a decomposed
         // spelling (e plus a combining accent, as some servers
         // send it) composes to the form the same name has when
@@ -231,7 +241,11 @@ object BrowserDownload {
         val mapped =
             Normalizer.normalize(raw, Normalizer.Form.NFC)
                 .map { ch ->
-                    if (ch in "/\\:*?\"<>|" || Character.isISOControl(ch) || ch.code in invisible) {
+                    if (
+                        ch in "/\\:*?\"<>|" ||
+                        Character.isISOControl(ch) ||
+                        isInvisible(ch)
+                    ) {
                         '_'
                     } else {
                         ch
