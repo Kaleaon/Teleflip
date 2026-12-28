@@ -198,11 +198,17 @@ object BrowserDownload {
      * itself) does not shadow the
      * last segment that does name the file, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
-     * filename text — an encoded semicolon is, and stays — and
-     * a backslash in the address is the path separator the
+     * filename text — an encoded semicolon is, and stays — a
+     * backslash in the address is the path separator the
      * loader reads it as, so only the segment after it names
      * the file (an encoded backslash is content, and flattens
-     * in the sanitiser).
+     * in the sanitiser), and dot segments resolve as the
+     * loader resolves them before loading — `/files/..` is
+     * the site root and names nothing, the encoded dot
+     * spellings and a tab the loader removes included,
+     * while a single dot leaves its directory standing and
+     * an empty segment is what a following double dot
+     * leaves.
      * Illegal characters are replaced —
      * controls (DEL and the C1 range included) and the invisible
      * direction marks, embeddings, overrides, and isolates with
@@ -455,8 +461,16 @@ object BrowserDownload {
         // the same file as the slash spelling), so the namer
         // reads it the same way instead of flattening the whole
         // tail into the filename. Done before decoding, so an
-        // encoded backslash (%5C) stays filename content.
-        val withoutQuery = url.replace('\\', '/').substringBefore('?').substringBefore('#')
+        // encoded backslash (%5C) stays filename content. A tab
+        // or newline anywhere in the address is removed before
+        // parsing, as the loader removes it, so one inside a
+        // dot segment or a name is not filename content either.
+        val withoutQuery =
+            url
+                .replace(Regex("[\t\r\n]"), "")
+                .replace('\\', '/')
+                .substringBefore('?')
+                .substringBefore('#')
         // Only a path segment names the file. A download served
         // from the site root (https://example.com?download=1) has
         // no path, and its authority — host, credentials, port —
@@ -502,8 +516,28 @@ object BrowserDownload {
         // the same download spelled with and without the
         // trailing slash is the same name. An extension-only
         // tail (.zip) names something and is not skipped.
-        return path
-            .split('/')
+        // Dot segments resolve first, as the loader resolves
+        // them before loading: /files/.. is the site root, so
+        // that download names nothing here and the MIME
+        // fallback names it, instead of the directory the
+        // address leaves. The encoded spellings are dot
+        // segments too (.%2e, %2e., %2e%2e, %2e alone), a
+        // single dot leaves its directory standing, and an
+        // empty segment is a segment a following double dot
+        // leaves (/a//.. is /a/), so empty segments stay on
+        // the stack for the resolution even though the tail
+        // judgement below skips them as naming nothing.
+        val resolved =
+            path.split('/').fold(mutableListOf<String>()) { stack, part ->
+                when (part.lowercase()) {
+                    "..", ".%2e", "%2e.", "%2e%2e" ->
+                        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+                    ".", "%2e" -> Unit
+                    else -> stack.add(part)
+                }
+                stack
+            }
+        return resolved
             .asReversed()
             .firstNotNullOfOrNull { part ->
                 val raw = part.substringBefore(';').trim()

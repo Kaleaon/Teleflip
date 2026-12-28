@@ -346,8 +346,11 @@ class BrowserDownloadTest {
                 "application/pdf",
             ),
         )
+        // A double-dot tail is not a tail naming nothing:
+        // it resolves, leaving the root, so the fallback
+        // names that download (see the dot-segment test).
         assertEquals(
-            "report.pdf",
+            "download.pdf",
             BrowserDownload.filenameFor(
                 "https://example.com/report.pdf/%2E%2E",
                 null,
@@ -2657,6 +2660,69 @@ class BrowserDownloadTest {
             BrowserDownload.filenameFor(
                 "https://example.com/x",
                 "attachment; filename*0=first; filename*0=second; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
+    fun testDotSegmentsResolveBeforeNamingDownload() {
+        // The loader resolves dot segments before loading:
+        // /files/.. is the site root, so that download is
+        // named by the MIME fallback, not after the
+        // directory the address leaves. The encoded
+        // spellings are dot segments too, a backslash
+        // spelling likewise, and a tab inside one is
+        // removed before parsing like everywhere else in
+        // the address. A single dot leaves its directory
+        // standing, an empty segment is what a following
+        // double dot leaves, and a real file after the
+        // resolution still names the download.
+        for (url in listOf(
+            "https://example.com/files/..",
+            "https://example.com/files/../",
+            "https://example.com/a/b/../..",
+            "https://example.com/files/%2e%2e",
+            "https://example.com/files/.%2E",
+            "https://example.com/files/%2e.",
+            "https://example.com/files\\..",
+            "https://example.com/files/.\t.",
+        )) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "files.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/.",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a//..",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/b/../../report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/./report.pdf",
+                null,
                 "application/pdf",
             ),
         )
