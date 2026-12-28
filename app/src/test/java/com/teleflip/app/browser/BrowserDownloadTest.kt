@@ -4119,4 +4119,68 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (3).pdf"), encodedAt)
     }
+
+    @Test
+    fun testResumeIdentityReadsIdnHostAsLoaderDoes() {
+        // A host written in its own script and the same host
+        // in punycode are one host to the loader: it converts
+        // the script spelling before connecting, case and
+        // the ideographic full stop as a label separator
+        // included. The identity sidecar kept the spelling
+        // raw, so a re-tap spelled the other way missed its
+        // own partial and started a numbered copy from
+        // scratch. The identity now judges and stores the
+        // punycode spelling, both ways round, while a host
+        // whose script spelling the platform converter reads
+        // differently from the loader (the sharp s, which
+        // the loader keeps distinct from a double s) stays
+        // as spelled rather than merging two hosts, and a
+        // different host still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://münchen.de/report.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://xn--mnchen-3ya.de/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://xn--mnchen-3ya.de/report.pdf",
+            "https://MÜNCHEN.DE/report.pdf",
+            "https://münchen。de/report.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "//xn--bcher-kva.example/report.pdf",
+            DownloadIdentity.canonicalUrl("//bücher.example/report.pdf"),
+        )
+        assertEquals(
+            "https://xn--wgv71a119e.jp/report.pdf",
+            DownloadIdentity.canonicalUrl("https://日本語.jp/report.pdf"),
+        )
+        assertEquals(
+            "https://example.com/report.pdf",
+            DownloadIdentity.canonicalUrl("https://example。com/report.pdf"),
+        )
+        assertEquals(
+            "https://faß.de/report.pdf",
+            DownloadIdentity.canonicalUrl("https://faß.de/report.pdf"),
+        )
+        val otherHost =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://fass.de/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), otherHost)
+    }
 }

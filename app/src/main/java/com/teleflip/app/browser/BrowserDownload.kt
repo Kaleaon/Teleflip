@@ -4,6 +4,7 @@ package com.teleflip.app.browser
 
 import java.io.File
 import java.io.IOException
+import java.net.IDN
 import java.net.URLDecoder
 import java.text.Normalizer
 
@@ -1730,7 +1731,12 @@ internal object DownloadIdentity {
      * with its at-sign, and an empty password drops its
      * colon, so those spellings are one download too,
      * while a real password under an empty username and
-     * an encoded at-sign are content.
+     * an encoded at-sign are content. A host written in
+     * its own script is converted to punycode before
+     * connecting, so that spelling and the punycode
+     * spelling are one download too, while a host the
+     * platform converter reads differently from the
+     * loader stays as spelled.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1806,7 +1812,8 @@ internal object DownloadIdentity {
      * names nobody: an empty username with no password,
      * or an empty one, drops with its at-sign, and an
      * empty password drops its colon, while a real
-     * password under an empty username stays.
+     * password under an empty username stays. A host in
+     * its own script reads as its punycode spelling.
      */
     private fun canonicalAuthority(
         authority: String,
@@ -1847,7 +1854,37 @@ internal object DownloadIdentity {
             }
         val host = if (portStart < 0) hostAndPort else hostAndPort.substring(0, portStart)
         val port = if (portStart < 0) null else hostAndPort.substring(portStart + 1)
-        return userInfo + host.lowercase() + canonicalPort(port, scheme)
+        return userInfo + canonicalHost(host) + canonicalPort(port, scheme)
+    }
+
+    /**
+     * A host as the loader reads it: without case, and a
+     * host written in its own script in the punycode
+     * spelling the loader converts it to before
+     * connecting, the ideographic full stop counting as
+     * a label separator. The platform converter reads a
+     * few characters differently from the loader — the
+     * sharp s it folds to a double s the loader keeps
+     * distinct, the final sigma, and the zero-width
+     * joiners — so a host carrying one stays as spelled
+     * rather than merging two hosts, as does a bracketed
+     * address, a percent-spelled host, and a host the
+     * converter refuses.
+     */
+    private fun canonicalHost(host: String): String {
+        val lowered = host.lowercase()
+        val spelledPlain = host.startsWith("[") || '%' in host
+        val unconvertible =
+            host.all { it <= '\u007F' } || host.any { it in "ßς\u200C\u200D" }
+        return when {
+            spelledPlain || unconvertible -> lowered
+            else ->
+                try {
+                    IDN.toASCII(host).lowercase()
+                } catch (_: IllegalArgumentException) {
+                    lowered
+                }
+        }
     }
 
     /**
