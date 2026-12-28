@@ -544,6 +544,13 @@ object BrowserDownload {
             "application/vnd.sqlite3" to "sqlite3",
             "application/geo+json" to "geojson",
             "application/json" to "json",
+            "application/cbor" to "cbor",
+            "application/yaml" to "yaml",
+            "text/yaml" to "yaml",
+            "application/x-yaml" to "yaml",
+            "application/zstd" to "zst",
+            "application/x-zstd" to "zst",
+            "application/jwt" to "jwt",
             "application/xml" to "xml",
             "application/javascript" to "js",
             "font/woff" to "woff",
@@ -562,13 +569,34 @@ object BrowserDownload {
         )
 
     /**
+     * The extension a structured suffix names: the format
+     * inside a type nobody listed, by the extension that
+     * format is opened by — a gzip bundle as the .gz its
+     * own type saves with, a zstd one as .zst, a sqlite
+     * database as the .sqlite3 its own type saves with.
+     * A suffix nobody registered names nothing.
+     */
+    private val structuredSuffixExtensions =
+        mapOf(
+            "json" to "json",
+            "xml" to "xml",
+            "zip" to "zip",
+            "cbor" to "cbor",
+            "yaml" to "yaml",
+            "gzip" to "gz",
+            "zstd" to "zst",
+            "jwt" to "jwt",
+            "sqlite" to "sqlite3",
+        )
+
+    /**
      * The extension for a MIME type, or "" when it is not a
      * known type. A type nobody listed still names the
      * format inside it through its structured suffix —
      * application/ld+json is json, application/atom+xml is
-     * xml — while a listed type keeps its own extension
-     * over its suffix: an epub is not saved as a zip, nor
-     * an svg as an xml.
+     * xml, a vendor +yaml document is yaml — while a listed
+     * type keeps its own extension over its suffix: an epub
+     * is not saved as a zip, nor an svg as an xml.
      */
     fun mimeExtension(mimeType: String?): String {
         val normalized =
@@ -579,7 +607,7 @@ object BrowserDownload {
                 ?.trim() ?: return ""
         mimeExtensions[normalized]?.let { return it }
         val suffix = normalized.substringAfterLast('+', "")
-        return if (suffix in setOf("json", "xml", "zip")) suffix else ""
+        return structuredSuffixExtensions[suffix] ?: ""
     }
 
     private fun filenameFromUrl(url: String): String? {

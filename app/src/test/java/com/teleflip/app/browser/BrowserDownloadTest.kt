@@ -4504,4 +4504,71 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "my file (1).pdf"), otherFile)
     }
+
+    @Test
+    fun testMimeExtensionReadsRemainingStructuredSuffixes() {
+        // A structured suffix names the format inside a
+        // type nobody listed, but only three were read —
+        // +json, +xml and +zip — so a download typed with
+        // one of the other registered suffixes saved
+        // extensionless when the server named it without
+        // one, or served it from the site root where the
+        // type names it: a vendor CBOR or YAML document,
+        // a gzip- or zstd-compressed bundle, a JWT, a
+        // SQLite database. Those suffixes now name the
+        // extension their format is opened by — gzip as
+        // the .gz its own type saves with, zstd as .zst,
+        // sqlite as the .sqlite3 its own type saves
+        // with — and the plain types for the same
+        // formats name theirs too, the sloppy YAML and
+        // zstd spellings servers send included. A type
+        // with its own extension still keeps it over its
+        // suffix, and a suffix nobody registered still
+        // names nothing.
+        val known =
+            mapOf(
+                "application/vnd.example+cbor" to "cbor",
+                "application/vnd.example+yaml" to "yaml",
+                "application/vnd.example+gzip" to "gz",
+                "application/vnd.example+zstd" to "zst",
+                "application/vnd.example+jwt" to "jwt",
+                "application/vnd.example+sqlite" to "sqlite3",
+                "application/cbor" to "cbor",
+                "application/yaml" to "yaml",
+                "text/yaml" to "yaml",
+                "application/x-yaml" to "yaml",
+                "application/zstd" to "zst",
+                "application/x-zstd" to "zst",
+                "application/jwt" to "jwt",
+                "application/geo+json" to "geojson",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals("", BrowserDownload.mimeExtension("application/vnd.example+unknown"))
+        assertEquals(
+            "download.yaml",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.example+yaml",
+            ),
+        )
+        assertEquals(
+            "bundle.gz",
+            BrowserDownload.filenameFor(
+                "https://example.com/bundle",
+                null,
+                "application/vnd.example+gzip",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf",
+                null,
+                "application/vnd.example+yaml",
+            ),
+        )
+    }
 }
