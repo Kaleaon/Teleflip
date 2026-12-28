@@ -3970,4 +3970,66 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (3).pdf"), otherQuery)
     }
+
+    @Test
+    fun testResumeIdentityReadsPercentHexCaseAsOneByte() {
+        // A percent triplet names one byte whatever case
+        // its hex digits carry: %2f and %2F are the same
+        // encoded slash to the server, in the path, the
+        // query, and the userinfo alike. The identity
+        // sidecar kept the spelling raw, so a re-tap
+        // spelled the other way missed its own partial
+        // and started a numbered copy from scratch. The
+        // identity now judges and stores the triplet in
+        // one case, both ways round. A percent that
+        // names no byte (%zz, a lone %) is content as
+        // spelled, an encoded character is not its
+        // decoded spelling, and a different byte still
+        // dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://%7aser@example.com/files%2freport%2epdf?x=%3f",
+                1024L,
+            )
+        assertEquals(
+            "https://%7Aser@example.com/files%2Freport%2Epdf?x=%3F" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://%7Aser@example.com/files%2Freport%2Epdf?x=%3F",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "//example.com/files%2Freport.pdf",
+            DownloadIdentity.canonicalUrl("//example.com/files%2freport.pdf"),
+        )
+        assertEquals(
+            "https://example.com/%zz%2",
+            DownloadIdentity.canonicalUrl("https://example.com/%zz%2"),
+        )
+        val decoded =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://%7aser@example.com/files/report.pdf?x=?",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), decoded)
+        decoded.writeBytes(ByteArray(10))
+        val otherByte =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://%7aser@example.com/files%5creport%2epdf?x=%3f",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (2).pdf"), otherByte)
+    }
 }

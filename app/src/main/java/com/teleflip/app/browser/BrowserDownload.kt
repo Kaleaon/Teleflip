@@ -1721,7 +1721,11 @@ internal object DownloadIdentity {
      * file — so an address carrying one and the bare
      * address are one download too, while the query is
      * sent and stays, an empty query and an encoded hash
-     * included.
+     * included. A percent triplet names one byte whatever
+     * case its hex digits carry, so those spellings are
+     * one download too, while a percent naming no byte
+     * and an encoded character beside its decoded
+     * spelling are content.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1747,8 +1751,19 @@ internal object DownloadIdentity {
         val authority =
             if (pathStart < 0) authorityAndPath else authorityAndPath.substring(0, pathStart)
         val path = if (pathStart < 0) "" else authorityAndPath.substring(pathStart)
-        return prefix + canonicalAuthority(authority, scheme) + canonicalPath(path) + tail
+        return prefix +
+            canonicalPercentEncoding(
+                canonicalAuthority(authority, scheme) + canonicalPath(path) + tail,
+            )
     }
+
+    /**
+     * Percent triplets in one case: %2f and %2F name the
+     * same byte to the server, in the authority, path,
+     * and query alike. A percent not followed by two hex
+     * digits names no byte and stays as spelled.
+     */
+    private fun canonicalPercentEncoding(value: String): String = Regex("%[0-9A-Fa-f]{2}").replace(value) { it.value.uppercase() }
 
     /**
      * A path as the loader reads it: an empty path is
