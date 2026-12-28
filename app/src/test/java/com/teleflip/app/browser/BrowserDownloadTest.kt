@@ -242,6 +242,65 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testRepairedSchemeSlashesStillLeaveHostOutOfFilename() {
+        // The loader repairs a special scheme's missing,
+        // single, or extra slashes into the same authority
+        // (https:example.com, https:/example.com and
+        // https:///example.com all load https://example.com/),
+        // so a root download spelled any of those ways has
+        // no path segment either and the MIME fallback names
+        // it, never the host or the scheme token. A real
+        // path after the repaired authority still names the
+        // file, and a doubled slash inside the path is path,
+        // not authority.
+        val rootSpellings =
+            listOf(
+                "https:example.com",
+                "https:/example.com",
+                "https:///example.com",
+                "https:////example.com",
+                "HTTPS:EXAMPLE.COM",
+                "https:user@example.com:8080",
+                "https:[::1]:8080",
+                "ftp:example.com",
+                "ws:example.com",
+                "///example.com",
+                "https:example.com?download=1",
+            )
+        for (url in rootSpellings) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https:example.com/report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https:///example.com/report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com//report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testUrlTailSegmentNamingNothingDoesNotShadowRealSegment() {
         // A trailing slash leaves an empty last segment, and
         // the empty tail shadowed the real name before it:

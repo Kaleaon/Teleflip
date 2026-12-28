@@ -189,7 +189,9 @@ object BrowserDownload {
      * `%` that is not an escape is a literal percent and does not
      * block the escapes around it from decoding. A URL with no
      * path segment (a download
-     * served from the site root) is named by the MIME fallback,
+     * served from the site root, in any of the spellings
+     * whose scheme slashes the loader repairs — missing,
+     * single, or extra) is named by the MIME fallback,
      * never after its host, a tail segment that names
      * nothing (a trailing slash's empty segment, only path
      * parameters, nothing the sanitiser saves as
@@ -459,11 +461,24 @@ object BrowserDownload {
         // from the site root (https://example.com?download=1) has
         // no path, and its authority — host, credentials, port —
         // is not a filename; the MIME fallback names that one.
+        // A special scheme's slashes repair however they are
+        // spelled — missing, single, or extra all introduce
+        // the same authority (https:example.com,
+        // https:/example.com and https:///example.com load
+        // https://example.com/) — and so do a scheme-relative
+        // address's extra slashes, so the authority starts
+        // after every slash the spelling carries there, and
+        // a root download in any of those spellings has no
+        // path segment to name it after the host. A doubled
+        // slash later, inside the path, stays path.
+        val specialScheme = Regex("""(?i)^(https?|ftp|wss?):/*""").find(withoutQuery)
         val schemeEnd = withoutQuery.indexOf("://")
         val authorityStart =
             when {
+                specialScheme != null -> specialScheme.range.last + 1
                 schemeEnd >= 0 -> schemeEnd + 3
-                withoutQuery.startsWith("//") -> 2
+                withoutQuery.startsWith("//") ->
+                    withoutQuery.takeWhile { it == '/' }.length
                 else -> -1
             }
         val path =
