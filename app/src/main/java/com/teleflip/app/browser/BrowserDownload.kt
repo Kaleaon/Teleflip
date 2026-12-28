@@ -89,7 +89,11 @@ object BrowserDownload {
      * compatibility character such as a ligature is not folded
      * — dots and spaces at
      * either edge trim away as one edge (a name of only dots
-     * and spaces names nothing and falls back), while interior
+     * and spaces names nothing and falls back, and a name that
+     * is only an extension — `.pdf` — has no stem for the
+     * trimming to leave standing, so the fallback stem names
+     * it with its own extension kept, while a leading dot
+     * before a real stem keeps that stem), while interior
      * dots and spaces stay — and the finished name
      * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
@@ -224,19 +228,31 @@ object BrowserDownload {
         // files that dedup and resume cannot match. NFC only —
         // a ligature or fullwidth letter is the name as
         // spelled, not folded to its compatibility form.
-        return Normalizer.normalize(raw, Normalizer.Form.NFC)
-            .map { ch ->
-                if (ch in "/\\:*?\"<>|" || Character.isISOControl(ch) || ch.code in invisible) {
-                    '_'
-                } else {
-                    ch
-                }
-            }.joinToString("")
-            // Dots and spaces trim as one edge: trimming each
-            // in turn left ". report.pdf" leading with a space
-            // and "report.pdf ." trailing with one, and a name
-            // of only dots and spaces was not blank at all.
-            .trim { it == '.' || it.isWhitespace() }
+        val mapped =
+            Normalizer.normalize(raw, Normalizer.Form.NFC)
+                .map { ch ->
+                    if (ch in "/\\:*?\"<>|" || Character.isISOControl(ch) || ch.code in invisible) {
+                        '_'
+                    } else {
+                        ch
+                    }
+                }.joinToString("")
+        // A name that is only an extension (".pdf") has no
+        // stem: trimming the leading dot would leave the
+        // extension standing as the stem and a second one
+        // appended after it ("pdf.pdf", or "pdf.zip" under a
+        // different MIME type). The fallback stem names it,
+        // keeping the extension it arrived with. The suffix
+        // is judged as ensureExtension judges one — short and
+        // alphanumeric — so a leading dot before a real stem
+        // (".hidden.pdf") is untouched.
+        val extensionOnly = Regex("""\s*\.+([A-Za-z0-9]{1,6})[\s.]*""").matchEntire(mapped)
+        if (extensionOnly != null) return "download." + extensionOnly.groupValues[1]
+        // Dots and spaces trim as one edge: trimming each
+        // in turn left ". report.pdf" leading with a space
+        // and "report.pdf ." trailing with one, and a name
+        // of only dots and spaces was not blank at all.
+        return mapped.trim { it == '.' || it.isWhitespace() }
     }
 
     private fun ensureExtension(

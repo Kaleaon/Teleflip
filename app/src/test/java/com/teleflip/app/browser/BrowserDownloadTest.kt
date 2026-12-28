@@ -663,6 +663,76 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testExtensionOnlyNameGetsDownloadStem() {
+        // A name that is only an extension has no stem: trimming
+        // its leading dot left the extension standing as the
+        // stem, so ".pdf" saved as "pdf.pdf" — and with a
+        // different MIME type, as "pdf.zip". The fallback stem
+        // names it instead, keeping the extension it arrived
+        // with, however the name arrives.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.zip",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".zip\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.docx",
+            BrowserDownload.filenameFor(
+                "https://example.com/.docx",
+                null,
+                "application/octet-stream",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2Epdf",
+                "application/pdf",
+            ),
+        )
+        // Extra leading dots and a trailing dot or space are
+        // still the same extension-only name.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\" ..pdf. \"",
+                "application/pdf",
+            ),
+        )
+        // A leading dot before a real stem is not extension-
+        // only: the stem stays, as it already did.
+        assertEquals(
+            "hidden.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".hidden.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "tar.gz",
+            BrowserDownload.filenameFor(
+                "https://example.com/.tar.gz",
+                null,
+                "application/zip",
+            ),
+        )
+    }
+
+    @Test
     fun testDecomposedUnicodeNameSavesInComposedForm() {
         // The same visible name can arrive composed (é as one
         // code point) or decomposed (e plus a combining acute),
