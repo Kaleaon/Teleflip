@@ -129,7 +129,11 @@ object BrowserDownload {
      * vertical delimiters (the integral extension,
      * the triple vertical bar delimiter and binary
      * relation, the white vertical bar, and does not
-     * divide and not parallel to) — by the plain
+     * divide and not parallel to), and the angle
+     * brackets (the mathematical and CJK single and
+     * mathematical double forms, the curved forms,
+     * the vertical presentation forms, and the
+     * deprecated pointing forms) — by the plain
      * character each reads as. Structural punctuation only: a
      * fullwidth letter, a small comma, script
      * punctuation, a broken bar, a double vertical
@@ -171,6 +175,13 @@ object BrowserDownload {
             0x2502 to 0x7C, 0x2503 to 0x7C, 0x2551 to 0x7C,
             0x23AE to 0x7C, 0x2980 to 0x7C, 0x2AF4 to 0x7C,
             0x2AFE to 0x7C, 0x2224 to 0x7C, 0x2226 to 0x7C,
+            0x27E8 to 0x3C, 0x27E9 to 0x3E,
+            0x3008 to 0x3C, 0x3009 to 0x3E,
+            0x27EA to 0x3C, 0x27EB to 0x3E,
+            0x29FC to 0x3C, 0x29FD to 0x3E,
+            0xFE3F to 0x3C, 0xFE40 to 0x3E,
+            0xFE3D to 0x3C, 0xFE3E to 0x3E,
+            0x2329 to 0x3C, 0x232A to 0x3E,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1059,6 +1070,20 @@ internal object DownloadNameCharacters {
             0x2AFE,
             0x2224,
             0x2226,
+            0x27E8,
+            0x27E9,
+            0x3008,
+            0x3009,
+            0x27EA,
+            0x27EB,
+            0x29FC,
+            0x29FD,
+            0xFE3F,
+            0xFE40,
+            0xFE3D,
+            0xFE3E,
+            0x2329,
+            0x232A,
         )
 
     /**
