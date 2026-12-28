@@ -8,7 +8,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilitySemantics
@@ -312,7 +311,6 @@ class PollDialog(
                     val errorMsg = "Question cannot be empty"
                     etQuestion?.error = errorMsg
                     showDialogError("Please enter a poll question", etQuestion)
-                    Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
                     false
                 }
                 opts.size < 2 -> {
@@ -325,7 +323,6 @@ class PollDialog(
                         }
                     targetField?.error = errorMsg
                     showDialogError("Please enter at least 2 poll options", targetField ?: etOpt1)
-                    Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
                     false
                 }
                 else -> {
@@ -353,7 +350,7 @@ class PollDialog(
             correctOptionIndex = 0
         }
         findViewById<Button>(R.id.btn_poll_correct_choice)?.text =
-            "Correct Answer: ${correctOptionIndex + 1}. ${opts[correctOptionIndex]}"
+            context.getString(R.string.ui_poll_correct_answer, correctOptionIndex + 1, opts[correctOptionIndex])
     }
 
     private fun updateStepViews() {
@@ -370,14 +367,14 @@ class PollDialog(
         if (currentStep == 1) {
             layoutStep1?.visibility = View.VISIBLE
             layoutStep2?.visibility = View.GONE
-            tvStepTitle?.text = "📊 Create Poll (Step 1/2)"
+            tvStepTitle?.setText(R.string.ui_polldialog_create_poll_step_1_2)
         } else {
             layoutStep1?.visibility = View.GONE
             layoutStep2?.visibility = View.VISIBLE
-            tvStepTitle?.text = "⚙️ Poll Settings (Step 2/2)"
+            tvStepTitle?.setText(R.string.ui_polldialog_poll_settings_step_2_2)
 
             val q = etQuestion?.text?.toString()?.trim().orEmpty()
-            tvQuestionSummary?.text = "Q: $q"
+            tvQuestionSummary?.let { it.text = it.context.getString(R.string.ui_polldialog_q, q) }
 
             updateCorrectChoiceButtonText()
 
@@ -454,7 +451,7 @@ class PollDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         handleBackOrCancel()
     }
 

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.content.Intent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.media.VideoNoteRecorder
 import com.teleflip.app.model.ChatMediaPlaylistPolicy
 import com.teleflip.app.model.ChatModel
@@ -15,6 +16,8 @@ import com.teleflip.app.model.PollAddOptionPolicy
 import com.teleflip.app.model.PollDeleteOptionPolicy
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollOptionOrderPolicy
+import com.teleflip.app.model.UiText
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.update.SystemUpdateInstaller
 import com.teleflip.app.update.unknownAppSourcesIntent
@@ -48,27 +51,23 @@ class MediaMessageActions(
     private val clearReplyOrEditMode: () -> Unit = {},
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
     private val isMediaSpoilerRevealed: (Long) -> Boolean = { false },
+    private val showChatMediaOptions: ((MessageModel, () -> Unit) -> Unit)? = null,
+    private val showChatMediaOptionsWithButtonMode: ((MessageModel, () -> Unit, Boolean, () -> Unit) -> Unit)? = null,
 ) {
     fun openChatMedia(msg: MessageModel) {
-        if (msg.isExpiredMedia) {
-            notify("This media has expired", false)
-            return
-        }
-        if (msg.isViewOnce) {
-            openViewOnceMediaViewer(msg)
-            return
-        }
+        if (msg.isExpiredMedia) return notify("This media has expired", false)
+        if (msg.isViewOnce) return openViewOnceMediaViewer(msg).let {}
         if (msg.mediaType == MediaType.PAID_MEDIA) {
-            openMediaViewer(msg)
+            if (msg.isPaidMediaLocked) {
+                openMediaViewer(msg)
+            } else {
+                openViewerWithChatOptions(this, showChatMediaOptions, showChatMediaOptionsWithButtonMode, msg, emptyList(), 0)
+            }
             return
         }
         val loaded = telegramManager.messages.value[msg.chatId].orEmpty()
         val result = ChatMediaPlaylistPolicy.build(loaded, msg, isMediaSpoilerRevealed)
-        openMediaViewer(
-            msg = msg,
-            playlist = result.items,
-            playlistPosition = result.initialIndex,
-        )
+        openViewerWithChatOptions(this, showChatMediaOptions, showChatMediaOptionsWithButtonMode, msg, result.items, result.initialIndex)
     }
 
     fun openViewOnceMediaViewer(msg: MessageModel): ViewOnceMediaDialog? {
@@ -233,7 +232,7 @@ class MediaMessageActions(
             options.add(
                 MenuOption(
                     id = options.size + 1,
-                    title = "+ Add Task",
+                    title = UiText.resource(R.string.menu_media_message_actions_add_task),
                     centerSoftkeyLabel = "Add",
                 ) {
                     showAddChecklistTaskDialog(msg)
@@ -292,7 +291,7 @@ class MediaMessageActions(
         msg.pollOptions.forEachIndexed { idx, opt ->
             val mark = if (opt.isChosen) "✓ " else ""
             options.add(
-                MenuOption(idx + 1, "${mark}Vote: ${opt.text} (${opt.votePercentage}%)") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_vote, mark, opt.text, opt.votePercentage)) {
                     telegramManager.votePoll(msg.chatId, msg.id, PollOptionOrderPolicy.optionId(opt, idx))
                     notify("Voted for '${opt.text}'", false)
                 },
@@ -311,7 +310,7 @@ class MediaMessageActions(
         msg.pollOptions.forEachIndexed { idx, opt ->
             val mark = if (idx in selectedIndices) "☑ " else "☐ "
             options.add(
-                MenuOption(idx + 1, "${mark}${opt.text} (${opt.votePercentage}%)") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_option, mark, opt.text, opt.votePercentage)) {
                     if (!selectedIndices.remove(idx)) {
                         selectedIndices.add(idx)
                     }
@@ -321,7 +320,7 @@ class MediaMessageActions(
         }
         val submitIdx = options.size
         options.add(
-            MenuOption(submitIdx + 1, "✓ Submit Vote (${selectedIndices.size} selected)") {
+            MenuOption(submitIdx + 1, UiText.resource(R.string.menu_media_message_actions_submit_vote_selected, selectedIndices.size)) {
                 if (selectedIndices.isEmpty()) {
                     notify("Select at least one option", false)
                     showMultiChoicePollMenu(msg, selectedIndices, initialPage = submitIdx / POLL_MENU_PAGE_SIZE)
@@ -342,7 +341,7 @@ class MediaMessageActions(
     ) {
         if (!msg.pollIsQuiz && msg.pollOptions.any { it.isChosen }) {
             options.add(
-                MenuOption(options.size + 1, "↩ Retract Vote") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_retract_vote)) {
                     telegramManager.retractPollVote(msg.chatId, msg.id)
                     notify("Vote retracted", false)
                 },
@@ -350,14 +349,14 @@ class MediaMessageActions(
         }
         if (!msg.pollIsAnonymous) {
             options.add(
-                MenuOption(options.size + 1, "👥 View Voters") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_view_voters)) {
                     showPollVotersOptionMenu(msg)
                 },
             )
         }
         if (PollAddOptionPolicy.canOffer(msg.pollIsQuiz, msg.pollIsClosed, msg.pollCanAddOption)) {
             options.add(
-                MenuOption(options.size + 1, "➕ Add Option") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_add_option)) {
                     showAddPollOptionDialog(msg)
                 },
             )
@@ -371,14 +370,14 @@ class MediaMessageActions(
             )
         if (deletable.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "🗑 Delete My Option") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_message_actions_delete_my_option)) {
                     showDeletePollOptionMenu(msg, deletable)
                 },
             )
         }
         if (msg.isOutbound) {
             options.add(
-                MenuOption(options.size + 1, "🛑 Close / Stop Poll") {
+                closePollMenuOption(options.size + 1) {
                     telegramManager.stopPoll(msg.chatId, msg.id)
                     notify("Poll closed", false)
                 },
@@ -405,7 +404,7 @@ class MediaMessageActions(
                     result
                         .onSuccess { notify("Option added: $optionText", false) }
                         .onFailure { failure ->
-                            notify(failure.message ?: "Could not add that option", true)
+                            notify(UserErrorFormatter.formatCallbackError(failure, "Could not add that option"), true)
                         }
                 }
             }
@@ -418,7 +417,7 @@ class MediaMessageActions(
     ) {
         val options =
             deletable.mapIndexed { idx, opt ->
-                MenuOption(idx + 1, "🗑 ${opt.text}") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_option_2, opt.text)) {
                     confirmDeletePollOption(msg, opt)
                 }
             }
@@ -431,18 +430,18 @@ class MediaMessageActions(
     ) {
         val options =
             listOf(
-                MenuOption(1, "🗑 Delete '${option.text}'") {
+                MenuOption(1, UiText.resource(R.string.menu_media_message_actions_delete, option.text)) {
                     activity.lifecycleScope.launch {
                         val result = telegramManager.deletePollOption(msg.chatId, msg.id, option.id)
                         if (activity.isFinishing || activity.isDestroyed) return@launch
                         result
                             .onSuccess { notify("Option deleted: ${option.text}", false) }
                             .onFailure { failure ->
-                                notify(failure.message ?: "Could not delete that option", true)
+                                notify(UserErrorFormatter.formatCallbackError(failure, "Could not delete that option"), true)
                             }
                     }
                 },
-                MenuOption(2, "Cancel") {},
+                MenuOption(2, UiText.resource(R.string.menu_media_message_actions_cancel)) {},
             )
         showOptionsDialog("Delete this option?", options, 0)
     }
@@ -455,7 +454,7 @@ class MediaMessageActions(
         val options =
             msg.pollOptions.mapIndexed { idx, opt ->
                 val countLabel = if (opt.voterCount == 1) "1 voter" else "${opt.voterCount} voters"
-                MenuOption(idx + 1, "👥 ${opt.text} ($countLabel)") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_media_message_actions_option_3, opt.text, countLabel)) {
                     loadAndShowOptionVoters(msg, PollOptionOrderPolicy.optionId(opt, idx), opt)
                 }
             }
@@ -484,7 +483,7 @@ class MediaMessageActions(
                         showOptionsDialog("Voters: ${option.text} (${voters.size})", voterOptions, 0)
                     }
                 }.onFailure { error ->
-                    notify(error.message ?: "Failed to load poll voters", true)
+                    notify(UserErrorFormatter.formatCallbackError(error, "Failed to load poll voters"), true)
                 }
         }
     }
@@ -493,7 +492,7 @@ class MediaMessageActions(
         notify("Transcribing voice note...", false)
         telegramManager.recognizeSpeech(msg.chatId, msg.id) { success, errorMsg ->
             if (!success) {
-                notify(errorMsg ?: "Speech recognition failed", true)
+                notify(UserErrorFormatter.formatCallbackError(errorMsg, "Speech recognition failed"), true)
             }
         }
     }
@@ -688,3 +687,57 @@ internal fun buildPaidMediaPlaylist(msg: MessageModel): List<MessageModel> {
         )
     }
 }
+
+private fun openViewerWithChatOptions(
+    actions: MediaMessageActions,
+    showChatMediaOptions: ((MessageModel, () -> Unit) -> Unit)?,
+    showChatMediaOptionsWithButtonMode: ((MessageModel, () -> Unit, Boolean, () -> Unit) -> Unit)?,
+    msg: MessageModel,
+    playlist: List<MessageModel>,
+    playlistPosition: Int,
+): MediaViewerDialog {
+    var viewer: MediaViewerDialog? = null
+    val onOptions: (() -> Unit)? =
+        when {
+            showChatMediaOptionsWithButtonMode != null -> {
+                {
+                    val activeViewer = viewer
+                    val activeMsg = activeViewer?.currentMessage ?: msg
+                    showChatMediaOptionsWithButtonMode(
+                        activeMsg,
+                        { activeViewer?.dismiss() },
+                        activeViewer?.isButtonMode == true,
+                        { activeViewer?.toggleButtonMode?.invoke() },
+                    )
+                }
+            }
+            showChatMediaOptions != null -> {
+                {
+                    val activeMsg = viewer?.currentMessage ?: msg
+                    showChatMediaOptions(activeMsg) { viewer?.dismiss() }
+                }
+            }
+            else -> null
+        }
+    return actions.openMediaViewer(
+        msg = msg,
+        playlist = playlist,
+        playlistPosition = playlistPosition,
+        onOptions = onOptions,
+    ).also { viewer = it }
+}
+
+private fun closePollMenuOption(
+    id: Int,
+    onConfirm: () -> Unit,
+): MenuOption =
+    MenuOption(
+        id = id,
+        title = UiText.resource(R.string.menu_media_message_actions_close_stop_poll),
+        isDestructive = true,
+        requiresConfirmation = true,
+        confirmTitle = "Close Poll?",
+        confirmMessage = "Once closed, no one can vote or change their vote in this poll.",
+        confirmLabel = "Close Poll",
+        action = onConfirm,
+    )

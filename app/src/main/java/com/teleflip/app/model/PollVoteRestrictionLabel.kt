@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -31,21 +32,34 @@ object PollVoteRestrictionLabel {
      * Poll-badge suffix, e.g. " · Can't vote in US"
      * — or null when voting is allowed.
      */
-    fun badgeSuffix(restriction: String): String? =
+    fun badgeSuffix(restriction: String): UiText? =
         when {
             restriction.isBlank() -> null
             restriction.startsWith("country:") -> {
                 val code = restriction.removePrefix("country:").trim()
                 if (code.isEmpty()) {
-                    " · Can't vote: country"
+                    UiText.resource(R.string.label_poll_vote_restriction_can_t_vote_country)
                 } else {
-                    " · Can't vote in $code"
+                    UiText.resource(R.string.label_poll_vote_restriction_can_t_vote_in, code)
                 }
             }
-            restriction == "membership" -> " · Can't vote: join required"
-            else -> " · Can't vote"
+            restriction == "membership" -> UiText.resource(R.string.label_poll_vote_restriction_can_t_vote_join_required)
+            else -> UiText.resource(R.string.label_poll_vote_restriction_can_t_vote)
         }
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(restriction: String): String? = badgeSuffix(restriction)?.removePrefix(" · ")?.lowercase()
+    fun contentDescription(restriction: String): UiText? =
+        when {
+            restriction.isBlank() -> null
+            restriction.startsWith("country:") -> {
+                val code = restriction.removePrefix("country:").trim().lowercase()
+                if (code.isEmpty()) {
+                    UiText.resource(R.string.label_poll_vote_restriction_cd_country)
+                } else {
+                    UiText.resource(R.string.label_poll_vote_restriction_cd_in, code)
+                }
+            }
+            restriction == "membership" -> UiText.resource(R.string.label_poll_vote_restriction_cd_join_required)
+            else -> UiText.resource(R.string.label_poll_vote_restriction_cd)
+        }
 }

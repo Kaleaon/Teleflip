@@ -10,6 +10,7 @@ import org.drinkless.tdlib.TdApi
  * offline rule fallback, validation, and compact summaries for the
  * keypad folder manager dialog.
  */
+@Suppress("TooManyFunctions")
 object ChatFolderPolicy {
     const val MAX_FOLDER_TITLE_LENGTH = 12
 
@@ -100,11 +101,29 @@ object ChatFolderPolicy {
         chat: ChatModel,
         folder: ChatFolderModel,
         serverFolderChatIds: List<Long> = emptyList(),
+    ): Boolean =
+        isChatInFolder(
+            chat = chat,
+            folder = folder,
+            serverFolderChatIds = serverFolderChatIds.toSet(),
+            pinnedChatIds = folder.pinnedChatIds.toSet(),
+        )
+
+    /**
+     * Indexed overload of [isChatInFolder] accepting prebuilt [Set] lookups for
+     * [serverFolderChatIds] and [pinnedChatIds] so batch callers avoid repeated
+     * linear list scans while keeping identical three-tier precedence.
+     */
+    fun isChatInFolder(
+        chat: ChatModel,
+        folder: ChatFolderModel,
+        serverFolderChatIds: Set<Long>,
+        pinnedChatIds: Set<Long>,
     ): Boolean {
         val hasServerMatch =
             (chat.folderPositions[folder.id]?.order ?: 0L) > 0L ||
                 chat.id in serverFolderChatIds ||
-                chat.id in folder.pinnedChatIds ||
+                chat.id in pinnedChatIds ||
                 chat.id in folder.includedChatIds
         if (hasServerMatch) return true
         if (chat.id in folder.excludedChatIds) return false
@@ -125,15 +144,17 @@ object ChatFolderPolicy {
         folder: ChatFolderModel,
         serverFolderChatIds: List<Long> = emptyList(),
     ): List<ChatModel> {
-        val serverIndexById = serverFolderChatIds.withIndex().associate { it.value to it.index }
-        val pinnedIndexById = folder.pinnedChatIds.withIndex().associate { it.value to it.index }
+        val serverIndexById = indexIds(serverFolderChatIds)
+        val pinnedIndexById = indexIds(folder.pinnedChatIds)
+        val serverIdSet = serverIndexById.keys
+        val pinnedIdSet = pinnedIndexById.keys
 
         fun pinnedInFolder(chat: ChatModel): Boolean {
             val pos = chat.folderPositions[folder.id]
-            return if (pos != null) pos.isPinned else chat.id in folder.pinnedChatIds
+            return if (pos != null) pos.isPinned else chat.id in pinnedIdSet
         }
 
-        val matching = allChats.filter { isChatInFolder(it, folder, serverFolderChatIds) }
+        val matching = allChats.filter { isChatInFolder(it, folder, serverIdSet, pinnedIdSet) }
         val sorted =
             matching.sortedWith(
                 compareByDescending<ChatModel> { pinnedInFolder(it) }
@@ -150,30 +171,82 @@ object ChatFolderPolicy {
         }
     }
 
+    /**
+     * Batch filter for the Folders overview tab. Returns every chat in [allChats]
+     * that has a non-blank local [ChatModel.folderName] or belongs to at least one
+     * folder in [folders], indexing server, pinned, and included IDs once per call.
+     */
+    fun filterForFoldersOverview(
+        allChats: List<ChatModel>,
+        folders: List<ChatFolderModel>,
+        folderChatIdsByFolderId: Map<Int, List<Long>> = emptyMap(),
+    ): List<ChatModel> {
+        if (allChats.isEmpty()) return emptyList()
+        var estimatedDirectIds = 0
+        for (folder in folders) {
+            estimatedDirectIds += (folderChatIdsByFolderId[folder.id]?.size ?: 0)
+            estimatedDirectIds += folder.pinnedChatIds.size + folder.includedChatIds.size
+        }
+        val directMemberChatIds = HashSet<Long>((estimatedDirectIds * 4) / 3 + 1)
+        for (folder in folders) {
+            folderChatIdsByFolderId[folder.id]?.let { directMemberChatIds.addAll(it) }
+            directMemberChatIds.addAll(folder.pinnedChatIds)
+            directMemberChatIds.addAll(folder.includedChatIds)
+        }
+        return allChats.filter { chat ->
+            chat.folderName.isNotBlank() ||
+                chat.id in directMemberChatIds ||
+                folders.any { folder ->
+                    isChatInFolder(
+                        chat = chat,
+                        folder = folder,
+                        serverFolderChatIds = emptySet(),
+                        pinnedChatIds = emptySet(),
+                    )
+                }
+        }
+    }
+
+    private fun indexIds(ids: List<Long>): Map<Long, Int> {
+        if (ids.isEmpty()) return emptyMap()
+        val indexById = HashMap<Long, Int>((ids.size * 4) / 3 + 1)
+        for (i in ids.indices) {
+            indexById[ids[i]] = i
+        }
+        return indexById
+    }
+
     /** Compact single-line summary for the folder manager list row. */
-    fun summarizeRules(folder: ChatFolderModel): String {
-        val includes = mutableListOf<String>()
-        if (folder.rules.includeContacts) includes.add("Contacts")
-        if (folder.rules.includeNonContacts) includes.add("Non-Contacts")
-        if (folder.rules.includeGroups) includes.add("Groups")
-        if (folder.rules.includeChannels) includes.add("Channels")
-        if (folder.rules.includeBots) includes.add("Bots")
-        if (folder.includedChatIds.isNotEmpty()) {
-            includes.add("${folder.includedChatIds.size} chat${if (folder.includedChatIds.size == 1) "" else "s"}")
-        }
-
-        val excludes = mutableListOf<String>()
-        if (folder.rules.excludeMuted) excludes.add("muted")
-        if (folder.rules.excludeRead) excludes.add("read")
-        if (folder.rules.excludeArchived) excludes.add("archived")
-        if (folder.excludedChatIds.isNotEmpty()) {
-            excludes.add("${folder.excludedChatIds.size} hidden")
-        }
-
+    fun summarizeRules(folder: ChatFolderModel): UiText {
+        val includes = summarizeIncludes(folder)
+        val excludes = summarizeExcludes(folder)
         val incText = if (includes.isEmpty()) "No filters" else includes.joinToString(", ")
         val base = if (excludes.isEmpty()) incText else "$incText • Excl: ${excludes.joinToString(", ")}"
-        return base + ChatFolderInviteLinksLabel.summarySuffix(folder.hasMyInviteLinks).orEmpty()
+        val suffix = ChatFolderInviteLinksLabel.summarySuffix(folder.hasMyInviteLinks)
+        return if (suffix == null) UiText.of(base) else UiText.joined(listOf(UiText.of(base), suffix), UiText.of(""))
     }
+
+    private fun summarizeIncludes(folder: ChatFolderModel): List<String> =
+        buildList {
+            if (folder.rules.includeContacts) add("Contacts")
+            if (folder.rules.includeNonContacts) add("Non-Contacts")
+            if (folder.rules.includeGroups) add("Groups")
+            if (folder.rules.includeChannels) add("Channels")
+            if (folder.rules.includeBots) add("Bots")
+            if (folder.includedChatIds.isNotEmpty()) {
+                add("${folder.includedChatIds.size} chat${if (folder.includedChatIds.size == 1) "" else "s"}")
+            }
+        }
+
+    private fun summarizeExcludes(folder: ChatFolderModel): List<String> =
+        buildList {
+            if (folder.rules.excludeMuted) add("muted")
+            if (folder.rules.excludeRead) add("read")
+            if (folder.rules.excludeArchived) add("archived")
+            if (folder.excludedChatIds.isNotEmpty()) {
+                add("${folder.excludedChatIds.size} hidden")
+            }
+        }
 
     fun mergeFolderPositions(
         existing: Map<Int, ChatFolderPosition>,

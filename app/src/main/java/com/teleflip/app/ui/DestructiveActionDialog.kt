@@ -12,6 +12,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 
 class DestructiveActionDialog(
     context: Context,
@@ -64,28 +65,27 @@ class DestructiveActionDialog(
             onConfirm(chosen)
         }
 
-        setupSoftkeys(
-            left = "",
-            center = "Select",
-            right = spec.cancelLabel,
-            onCenter = {
-                val focused = currentFocus
-                when (focused) {
-                    is RadioButton -> {
-                        focused.isChecked = true
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.Destructive(
+                onCenter = {
+                    val focused = currentFocus
+                    when (focused) {
+                        is RadioButton -> {
+                            focused.isChecked = true
+                        }
+                        null -> {
+                            btnCancel?.performClick()
+                        }
+                        else -> {
+                            focused.performClick()
+                        }
                     }
-                    null -> {
-                        btnCancel?.performClick()
-                    }
-                    else -> {
-                        focused.performClick()
-                    }
-                }
-            },
-            onRight = {
-                onCancel?.invoke()
-                dismiss()
-            },
+                },
+                onCancel = {
+                    onCancel?.invoke()
+                    dismiss()
+                },
+            ),
         )
 
         // Always place initial keypad focus on Cancel to prevent accidental execution on double press.
@@ -99,7 +99,10 @@ class DestructiveActionDialog(
                 } else {
                     ""
                 }
-            btnCancel.announceForAccessibility("${spec.title} ${spec.message}$scopeAnnouncement Focus is on ${spec.cancelLabel}.")
+            AccessibilityAnnouncer.announce(
+                btnCancel,
+                "${spec.title} ${spec.message}$scopeAnnouncement Focus is on ${spec.cancelLabel}.",
+            )
         }
     }
 
@@ -131,14 +134,16 @@ class DestructiveActionDialog(
                     if (isChecked) {
                         selectedScopeIndex = index
                         tvScopeDesc?.text = option.description
-                        buttonView.announceForAccessibility("Selected: ${option.label}. ${option.description}")
+                        AccessibilityAnnouncer.announce(buttonView, "Selected: ${option.label}. ${option.description}")
                     }
                 }
             }
             tvScopeDesc?.text = spec.scopes.getOrNull(selectedScopeIndex)?.description.orEmpty()
         } else {
             rgScopes?.visibility = View.GONE
-            tvScopeDesc?.text = spec.scopes.firstOrNull()?.description.orEmpty()
+            val singleDesc = spec.scopes.firstOrNull()?.description.orEmpty()
+            tvScopeDesc?.text = singleDesc
+            tvScopeDesc?.visibility = if (singleDesc.isBlank()) View.GONE else View.VISIBLE
         }
     }
 
@@ -184,7 +189,7 @@ class DestructiveActionDialog(
         }
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }

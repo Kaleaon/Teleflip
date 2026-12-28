@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 data class SavedHubRow(
     val id: String,
@@ -96,7 +97,7 @@ class SavedMessagesHubDialog(
         )
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         onCancel?.invoke()
         dismiss()
     }
@@ -105,20 +106,23 @@ class SavedMessagesHubDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
         val handled =
             when {
-                isPageKey(keyCode) && pageCount > 1 -> handlePageKey(keyCode, event)
-                keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> handleDigitKey(keyCode, event)
+                isPageKey(keyCode, shortcutsEnabled) && pageCount > 1 -> handlePageKey(keyCode, event)
+                shortcutsEnabled && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> handleDigitKey(keyCode, event)
                 else -> false
             }
         return handled || super.onKeyDown(keyCode, event)
     }
 
-    private fun isPageKey(keyCode: Int): Boolean =
+    private fun isPageKey(
+        keyCode: Int,
+        shortcutsEnabled: Boolean,
+    ): Boolean =
         keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            keyCode == KeyEvent.KEYCODE_POUND ||
             keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-            keyCode == KeyEvent.KEYCODE_STAR
+            (shortcutsEnabled && (keyCode == KeyEvent.KEYCODE_POUND || keyCode == KeyEvent.KEYCODE_STAR))
 
     private fun handlePageKey(
         keyCode: Int,

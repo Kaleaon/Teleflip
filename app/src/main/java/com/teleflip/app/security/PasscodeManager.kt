@@ -36,7 +36,8 @@ object PasscodeManager {
         // SEC-04: the hash lives encrypted in CredentialStore; a null
         // read means unset (or Keystore key lost — the lock reads as
         // disabled and the user re-sets the PIN).
-        return prefs.getBoolean(PREF_PASSCODE_ENABLED, false) && CredentialStore.getPasscodeHash(context) != null
+        return prefs.getBoolean(PREF_PASSCODE_ENABLED, false) &&
+            CredentialStore.hasPasscodeHashNonBlocking(context, ioDispatcher)
     }
 
     fun isLocked(context: Context): Boolean {

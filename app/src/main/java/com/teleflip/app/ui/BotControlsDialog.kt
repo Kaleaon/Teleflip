@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.BotControlsGrid
 
 /**
@@ -38,7 +39,7 @@ class BotControlsDialog(
         super.onCreate(savedInstanceState)
         setContentView(R.layout.dialog_options_menu)
         findViewById<TextView>(R.id.tv_menu_title)?.text = title
-        findViewById<TextView>(R.id.tv_menu_hint)?.text = "◄/►/▲/▼: Bot controls • Center: Select • RSK: Back"
+        findViewById<TextView>(R.id.tv_menu_hint)?.setText(R.string.ui_botcontrolsdialog_bot_controls_center_select_rsk_back)
         val rv = findViewById<RecyclerView>(R.id.rv_menu_options)
         recycler = rv
         val gridLayoutManager = GridLayoutManager(context, BotControlsGrid.spanCount(rowSizes))
@@ -72,7 +73,7 @@ class BotControlsDialog(
         if (handleDpadKeyDown(keyCode)) {
             return true
         }
-        if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+        if (KeypadShortcutPolicy.isEnabled(context) && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
             if (event.repeatCount > 0) return true
             val index = keyCode - KeyEvent.KEYCODE_1
             if (index in options.indices) {

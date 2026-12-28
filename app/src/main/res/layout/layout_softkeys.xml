@@ -18,7 +18,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:gravity="center_vertical|start"
-        android:text="Options"
+        android:text="@string/softkey_options"
         android:textColor="?attr/tfSoftkeyText"
         android:textSize="14sp"
         android:textStyle="bold"
@@ -30,7 +30,7 @@
         android:background="@drawable/bg_softkey_selector"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
-        android:contentDescription="Options softkey" />
+        android:contentDescription="@string/cd_softkey_options" />
 
     <!-- Center Key (OK / Enter) -->
     <TextView
@@ -40,7 +40,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="Open"
+        android:text="@string/softkey_open"
         android:textColor="?attr/tfSoftkeyCenter"
         android:textSize="15sp"
         android:textStyle="bold"
@@ -52,7 +52,7 @@
         android:background="@drawable/bg_softkey_selector"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
-        android:contentDescription="Open softkey" />
+        android:contentDescription="@string/cd_softkey_open" />
 
     <!-- Right Soft Key (RSK) -->
     <TextView
@@ -62,7 +62,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:gravity="center_vertical|end"
-        android:text="Back"
+        android:text="@string/softkey_back"
         android:textColor="?attr/tfSoftkeyText"
         android:textSize="14sp"
         android:textStyle="bold"
@@ -74,6 +74,6 @@
         android:background="@drawable/bg_softkey_selector"
         android:paddingStart="4dp"
         android:paddingEnd="4dp"
-        android:contentDescription="Back softkey" />
+        android:contentDescription="@string/cd_softkey_back" />
 
 </LinearLayout>

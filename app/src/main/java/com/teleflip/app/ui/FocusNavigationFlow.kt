@@ -43,6 +43,13 @@ class FocusNavigationState(
     val visibleChatFolders: () -> List<ChatFolderModel>,
 )
 
+class AudioMiniPlayerDpadActions(
+    val isFocused: () -> Boolean = { false },
+    val focusIfVisible: () -> Boolean = { false },
+    val seekActiveAudio: (Int) -> Boolean = { false },
+    val cycleActiveAudioSpeed: () -> Boolean = { false },
+)
+
 class FocusNavigationActions(
     val isActiveCallOverlayFocused: () -> Boolean,
     val focusCurrentScreenTopTarget: () -> Unit,
@@ -50,6 +57,7 @@ class FocusNavigationActions(
     val focusActiveCallOverlayIfVisible: () -> Boolean,
     val loadFolderChats: (Int) -> Unit,
     val applyChatFilterAndDebounce: (ChatType?, Boolean, Boolean, Boolean) -> Unit,
+    val audioMiniPlayer: AudioMiniPlayerDpadActions = AudioMiniPlayerDpadActions(),
 )
 
 class FocusNavigationFlow(
@@ -65,14 +73,53 @@ class FocusNavigationFlow(
         if (!actions.isActiveCallOverlayFocused() || event.action != KeyEvent.ACTION_DOWN) return false
         return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                actions.focusCurrentScreenTopTarget()
-                actions.syncCurrentScreenSoftkeys()
+                if (!actions.audioMiniPlayer.focusIfVisible()) {
+                    actions.focusCurrentScreenTopTarget()
+                    actions.syncCurrentScreenSoftkeys()
+                }
                 true
             }
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT,
             -> true
+            else -> false
+        }
+    }
+
+    fun handleAudioMiniPlayerDpad(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (!actions.audioMiniPlayer.isFocused() || event.action != KeyEvent.ACTION_DOWN) return false
+        return when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                actions.focusActiveCallOverlayIfVisible()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                actions.focusCurrentScreenTopTarget()
+                actions.syncCurrentScreenSoftkeys()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_4,
+            -> {
+                actions.audioMiniPlayer.seekActiveAudio(-AUDIO_SEEK_STEP_MS)
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_6,
+            -> {
+                actions.audioMiniPlayer.seekActiveAudio(AUDIO_SEEK_STEP_MS)
+                true
+            }
+            KeyEvent.KEYCODE_STAR -> {
+                if (event.repeatCount == 0) {
+                    actions.audioMiniPlayer.cycleActiveAudioSpeed()
+                }
+                true
+            }
             else -> false
         }
     }
@@ -87,15 +134,16 @@ class FocusNavigationFlow(
             when (state.currentScreen()) {
                 Screen.CALLS -> focused.id == R.id.tab_calls_all || focused.id == R.id.tab_calls_missed
                 Screen.PROFILE -> focused == views.profileFocusControls().firstOrNull { it.visibility == View.VISIBLE }
-                Screen.SETTINGS -> {
-                    val nextUp = focused.focusSearch(View.FOCUS_UP)
-                    focused == views.settingsFocusControls().firstOrNull { it.visibility == View.VISIBLE } ||
-                        nextUp == null ||
-                        nextUp.id == R.id.layout_active_call_overlay
-                }
+                Screen.SETTINGS -> isSettingsTopControl(focused)
                 else -> false
             }
-        return shouldFocusOverlay && actions.focusActiveCallOverlayIfVisible()
+        return shouldFocusOverlay && (actions.audioMiniPlayer.focusIfVisible() || actions.focusActiveCallOverlayIfVisible())
+    }
+
+    private fun isSettingsTopControl(focused: View): Boolean {
+        if (focused == views.settingsFocusControls().firstOrNull { it.visibility == View.VISIBLE }) return true
+        val nextUp = focused.focusSearch(View.FOCUS_UP) ?: return true
+        return nextUp.id == R.id.layout_active_call_overlay || nextUp.id == R.id.layout_audio_mini_player
     }
 
     fun focusSelectedTabView() {
@@ -221,5 +269,9 @@ class FocusNavigationFlow(
             selection.foldersMode,
             selection.unreadMode,
         )
+    }
+
+    companion object {
+        private const val AUDIO_SEEK_STEP_MS = 5_000
     }
 }

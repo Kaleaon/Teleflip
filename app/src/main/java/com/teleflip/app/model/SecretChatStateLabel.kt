@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a secret chat that is not
  * ready (slice 352). TdApi.SecretChat.state was
@@ -29,18 +31,18 @@ object SecretChatStateLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(secretChatState: Int): String? =
+    fun metaSuffix(secretChatState: Int): UiText? =
         when (secretChatState) {
-            PENDING -> " \u00b7 secret chat pending"
-            CLOSED -> " \u00b7 secret chat closed"
+            PENDING -> UiText.resource(R.string.label_secret_chat_state_secret_chat_pending)
+            CLOSED -> UiText.resource(R.string.label_secret_chat_state_secret_chat_closed)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when ready. */
-    fun contentDescription(secretChatState: Int): String? =
+    fun contentDescription(secretChatState: Int): UiText? =
         when (secretChatState) {
-            PENDING -> "secret chat pending, not accepted yet"
-            CLOSED -> "secret chat closed"
+            PENDING -> UiText.resource(R.string.label_secret_chat_state_secret_chat_pending_not_accepted)
+            CLOSED -> UiText.resource(R.string.label_secret_chat_state_secret_chat_closed_2)
             else -> null
         }
 }

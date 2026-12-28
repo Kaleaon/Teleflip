@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 
 data class PromptAction(
     val label: String,
@@ -141,13 +142,11 @@ class PromptDialog(
         val positiveLabel = spec.positive?.label.orEmpty()
 
         if (spec.destructive && hasNegative) {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = rightLabel,
-                onLeft = null,
-                onCenter = { triggerFocusedOrFallback(btnNegative) },
-                onRight = { triggerNegative() },
+            applySoftkeyProfile(
+                DialogSoftkeyProfile.Destructive(
+                    onCenter = { triggerFocusedOrFallback(btnNegative) },
+                    onCancel = { triggerNegative() },
+                ),
             )
         } else {
             val (leftLabel, onLeft) = resolveLeftSoftkey(spec.positive)
@@ -197,7 +196,7 @@ class PromptDialog(
             target.requestFocus()
             target.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
             if (spec.destructive) {
-                target.announceForAccessibility("${spec.title} ${spec.message} Focus is on ${target.text}.")
+                AccessibilityAnnouncer.announce(target, "${spec.title} ${spec.message} Focus is on ${target.text}.")
             }
         }
     }
@@ -300,7 +299,7 @@ class PromptDialog(
         return super.onKeyDown(keyCode, event)
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         if (completed) return
         completed = true
         dismiss()
@@ -315,4 +314,29 @@ class PromptDialog(
             Color.WHITE
         }
     }
+}
+
+fun showDestructiveConfirmation(
+    context: Context,
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onCancel: (() -> Unit)? = null,
+): PromptDialog {
+    val dialog =
+        PromptDialog(
+            context = context,
+            spec =
+                PromptSpec(
+                    title = title,
+                    message = message,
+                    positive = PromptAction(confirmLabel, onConfirm),
+                    negative = PromptAction("Cancel"),
+                    destructive = true,
+                    onCancel = onCancel,
+                ),
+        )
+    dialog.show()
+    return dialog
 }

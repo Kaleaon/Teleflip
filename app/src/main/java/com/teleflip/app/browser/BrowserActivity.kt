@@ -40,6 +40,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
@@ -336,7 +337,18 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             return true
         }
         if (addressBarFocused) return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
-        if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(this)
+        if (
+            dispatchPageKey(
+                event = event,
+                mode = controller.mode,
+                nativeTextInputActive = nativeTextInputActive,
+                hasModeControllers = ::modeControllers.isInitialized,
+                modeControllers = { modeControllers },
+                shortcutsEnabled = shortcutsEnabled,
+                handleBrowserKey = ::handleBrowserKey,
+            )
+        ) {
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -350,7 +362,15 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         scrollController = BrowserScrollController(webView, miniAppSession, ::focusAddressBar)
         miniAppBridge = createMiniAppBridge(this, webView, miniAppSession, ::updateSoftkeys)
         domObserverBridge =
-            createDomObserverBridge(this, controller, webView, { lightModeController.isLightMode() || readerMode }, ::updateSoftkeys)
+            createDomObserverBridge(
+                this,
+                controller,
+                webView,
+                { lightModeController.isLightMode() || readerMode },
+                ::updateSoftkeys,
+            ) { count, preservedIndex ->
+                if (::linkStepper.isInitialized) linkStepper.onObserverReindexed(count, preservedIndex)
+            }
         val forms = BrowserFormController(this, webView, ::focusWebView)
         val linkAnnouncer = BrowserLinkAnnouncer(this, ::announce)
         linkStepper =
@@ -748,32 +768,18 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             intent?.getBooleanExtra(EXTRA_SD_DOWNLOADS_SELECTED, false) == true ||
                 StorageManager.getRequestedStorageType(this) == com.teleflip.app.storage.StorageLocationType.SD_CARD
         if (!selectedSd && !BrowserDownloadPermission.ensure(this)) return
-        val directory =
-            try {
-                resolveDownloadDirectory()
-            } catch (error: java.io.IOException) {
-                if (!selectedSd) {
-                    StatusMessageDispatcher.showStatus(this, error.message ?: "Downloads unavailable", isError = true)
-                    return
-                }
-                null
-            }
-        downloadController.attach(browserDownloadCallbacks(this, modeControllers, stagedOnSd = directory == null))
-        if (directory == null) {
-            downloadController.startSd(this, url, userAgent, filename, contentLength)
-        } else {
-            val target = BrowserDownload.resolveTarget(directory, filename, url, contentLength)
-            downloadController.start(url, userAgent, target)
-        }
+        downloadController.attach(browserDownloadCallbacks(this, modeControllers))
+        downloadController.start(this, url, userAgent, filename, contentLength, selectedSd)
     }
 
     /**
      * The current page as a bookmarkable/history URL, or null for a blank
-     * URL or the test page — neither is ever bookmarked or recorded.
+     * URL, the blank page, or the test page — none is ever bookmarked
+     * or recorded.
      */
     private fun currentPageUrl(): String? {
         val normalized = webView.url?.let { BrowserUrl.normalize(it) } ?: return null
-        if (normalized == TEST_PAGE_BASE_URL) return null
+        if (normalized == TEST_PAGE_BASE_URL || normalized == "about:blank") return null
         return normalized
     }
 
@@ -832,15 +838,18 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode, isInitialDown)
-            KeyEvent.KEYCODE_STAR -> {
-                toggleLinkMode()
-                true
-            }
+            KeyEvent.KEYCODE_STAR ->
+                if (KeypadShortcutPolicy.isEnabled(this)) {
+                    toggleLinkMode()
+                    true
+                } else {
+                    false
+                }
             KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3,
             KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_6,
             KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_9,
             KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-            -> handleNumberKey(keyCode)
+            -> if (KeypadShortcutPolicy.isEnabled(this)) handleNumberKey(keyCode) else false
             else -> false
         }
 
@@ -1108,7 +1117,6 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         const val EXTRA_MINI_APP_SOURCE = "com.teleflip.app.browser.EXTRA_MINI_APP_SOURCE"
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
-        const val EXTRA_DOWNLOAD_DIR_PATH = "com.teleflip.app.browser.EXTRA_DOWNLOAD_DIR_PATH"
         const val EXTRA_SD_DOWNLOADS_SELECTED = "sd_downloads_selected"
 
         /**
@@ -1177,11 +1185,12 @@ private fun dispatchPageKey(
     nativeTextInputActive: Boolean,
     hasModeControllers: Boolean,
     modeControllers: () -> BrowserModeControllers,
+    shortcutsEnabled: Boolean,
     handleBrowserKey: (Int, Boolean) -> Boolean,
 ): Boolean {
     val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
     val isFullscreen = hasModeControllers && modeControllers().isFullscreen
-    if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen)) return false
+    if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen, shortcutsEnabled)) return false
     if (hasModeControllers) {
         val isInitialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         val shouldDispatch = shouldDispatchBrowserKey(event, event.keyCode, mode)
@@ -1192,22 +1201,23 @@ private fun dispatchPageKey(
     return true
 }
 
-private fun isBrowserOwnedKey(
+internal fun isBrowserOwnedKey(
     keyCode: Int,
     mode: BrowserMode,
     nativeTextInputActive: Boolean = false,
     isFullscreen: Boolean = false,
+    shortcutsEnabled: Boolean = true,
 ): Boolean =
     when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         -> isFullscreen || mode != BrowserMode.NATIVE_FOCUS
-        KeyEvent.KEYCODE_STAR -> true
+        KeyEvent.KEYCODE_STAR -> shortcutsEnabled && !nativeTextInputActive
         KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
         KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-        -> isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
+        -> shortcutsEnabled && (isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive))
         else -> false
     }
 
@@ -1291,9 +1301,12 @@ private fun createDomObserverBridge(
     webView: WebView,
     isObserverIgnored: () -> Boolean,
     onSoftkeysChanged: () -> Unit,
+    onObserverReindexed: (Int, Int) -> Unit,
 ): BrowserDomObserverBridge =
     BrowserDomObserverBridge(webView) { count, preservedIndex ->
-        applyReactiveDomCount(activity, controller, webView, isObserverIgnored(), count, preservedIndex, onSoftkeysChanged)
+        if (applyReactiveDomCount(activity, controller, webView, isObserverIgnored(), count, preservedIndex, onSoftkeysChanged)) {
+            onObserverReindexed(count, preservedIndex)
+        }
     }.also { it.attach() }
 
 internal fun applyReactiveDomCount(
@@ -1304,17 +1317,20 @@ internal fun applyReactiveDomCount(
     count: Int,
     preservedIndex: Int = -1,
     onSoftkeysChanged: () -> Unit,
-) {
-    if (activity.isFinishing || activity.isDestroyed) return
-    if (observerIgnored || controller.mode != BrowserMode.LINK_JUMP) return
+): Boolean {
+    if (activity.isFinishing || activity.isDestroyed) return false
+    if (observerIgnored || controller.mode != BrowserMode.LINK_JUMP) return false
     val updatedIndex = controller.onDomReindexed(count, preservedIndex)
     if (controller.mode == BrowserMode.LINK_JUMP && updatedIndex >= 0) {
-        BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
+        if (preservedIndex < 0 || updatedIndex != preservedIndex) {
+            BrowserFocusIndexer.highlight(webView, updatedIndex, scrollIntoView = false)
+        }
     } else if (count == 0) {
         if (webView.settings.javaScriptEnabled) pauseBrowserDomObserver(webView)
         BrowserFocusIndexer.highlight(webView, -1, scrollIntoView = false)
         onSoftkeysChanged()
     }
+    return true
 }
 
 private fun resolveBrowserDownloadDirectory(activity: BrowserActivity): File {
@@ -1332,7 +1348,6 @@ private fun resolveBrowserDownloadDirectory(activity: BrowserActivity): File {
 private fun browserDownloadCallbacks(
     activity: BrowserActivity,
     modeControllers: BrowserModeControllers,
-    stagedOnSd: Boolean,
 ): BrowserDownloadController.Callbacks =
     object : BrowserDownloadController.Callbacks {
         override fun onProgress(
@@ -1347,6 +1362,7 @@ private fun browserDownloadCallbacks(
         override fun onComplete(
             fileName: String,
             result: UpdateDownloadResult,
+            stagedOnSd: Boolean,
         ) {
             modeControllers.onDownloadComplete()
             if (activity.isDestroyed || activity.isFinishing) return

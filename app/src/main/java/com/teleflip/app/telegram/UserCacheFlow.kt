@@ -6,6 +6,7 @@ import com.teleflip.app.model.BotInlinePlaceholderLabel
 import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PublicUsernameLabel
@@ -42,18 +43,20 @@ class UserCacheFlow(
     private val applyUserStatus: (Long, TdApi.UserStatus?) -> Unit,
     private val scheduleChatListFlush: () -> Unit,
     private val removePendingSenderRefs: (Long) -> MutableSet<Pair<Long, Long>>?,
+    private val userChatIndex: UserChatIndex = UserChatIndex(),
 ) {
     fun updateUserCache(user: TdApi.User) {
         userCache[user.id] = user
         user.status?.let { applyUserStatus(user.id, it) }
         subscriberCache[user.id] = user.isPremium
-        subscriberCache[user.id] = user.isPremium
         if (!user.phoneNumber.isNullOrBlank()) {
             userPhoneCache[user.id] = user.phoneNumber
         }
+        val candidateChatIds = candidateChatIdsFor(user.id)
         var updated = false
         synchronized(chatMap) {
-            for ((id, chat) in chatMap) {
+            for (id in candidateChatIds) {
+                val chat = chatMap[id] ?: continue
                 val folded = foldUserFlags(id, chat, user)
                 if (folded != null) {
                     chatMap[id] = folded
@@ -65,7 +68,8 @@ class UserCacheFlow(
             scheduleChatListFlush()
         }
         synchronized(pendingChats) {
-            for ((id, chat) in pendingChats) {
+            for (id in candidateChatIds) {
+                val chat = pendingChats[id] ?: continue
                 foldUserFlags(id, chat, user)?.let { pendingChats[id] = it }
             }
         }
@@ -87,6 +91,19 @@ class UserCacheFlow(
                     }
                 }
             }
+        }
+    }
+
+    private fun candidateChatIdsFor(userId: Long): Collection<Long> {
+        val indexed = userChatIndex.chatIdsForUser(userId)
+        return when {
+            indexed.isEmpty() -> listOf(userId)
+            userId in indexed -> indexed
+            else ->
+                LinkedHashSet<Long>(indexed.size + 1).apply {
+                    addAll(indexed)
+                    add(userId)
+                }
         }
     }
 
@@ -171,51 +188,216 @@ class UserCacheFlow(
         val userLanguageCode =
             UserLanguageLabel.normalize(user.languageCode)
         val botType = user.type as? TdApi.UserTypeBot
-        // Candidate-copy comparison instead of a
-        // per-flag changed chain: equal means no
-        // flag moved (and keeps detekt complexity
-        // in bounds as flags accumulate).
-        val folded =
-            chat.copy(
-                isPremium = user.isPremium,
-                isCloseFriend = user.isCloseFriend,
-                restrictsNewChats = user.restrictsNewChats,
-                isSupport = user.isSupport,
-                isMutualContact = user.isMutualContact,
-                isContact = user.isContact,
-                isInaccessibleUser = !user.haveAccess,
-                addedToAttachmentMenu = user.addedToAttachmentMenu,
-                isDeletedAccount = user.type is TdApi.UserTypeDeleted,
-                isVerified = user.verificationStatus?.isVerified ?: false,
-                isBot = user.type is TdApi.UserTypeBot,
-                botReadsAllGroupMessages = botType?.canReadAllGroupMessages == true,
-                botCanJoinGroups = botType?.canJoinGroups == true,
-                botNeedsLocation = botType?.needLocation == true,
-                botConnectsToBusiness = botType?.canConnectToBusiness == true,
-                botCanManageBots = botType?.canManageBots == true,
-                botHasTopics = botType?.hasTopics == true,
-                botAllowsTopicCreation = botType?.allowsUsersToCreateTopics == true,
-                botIsGuard = botType?.isGuard == true,
-                botSupportsGuestQueries = botType?.supportsGuestQueries == true,
-                botCanJoinAttachmentMenu = botType?.canBeAddedToAttachmentMenu == true,
-                botHasTopicSidebar = botType?.hasTopicSidebar == true,
-                botActiveUserCount = BotActiveUsersLabel.normalize(botType?.activeUserCount),
-                botInlinePlaceholder = BotInlinePlaceholderLabel.normalize(botType?.inlineQueryPlaceholder),
-                paidMessageStarCount = paidStars,
-                verificationWarningState = verificationWarningState,
-                restrictionState = restrictionState,
-                activeStoryState = activeStoryState,
-                publicUsername = publicUsername,
-                hasCollectibleUsername = PublicUsernameLabel.hasCollectible(user.usernames?.collectibleUsernames),
-                hasDisabledUsername = PublicUsernameLabel.hasDisabled(user.usernames?.disabledUsernames),
-                hasSecondaryUsername = SecondaryUsernameLabel.hasSecondary(user.usernames?.secondaryUsername),
-                hasBotVerificationIcon = BotVerificationIconLabel.hasIcon(user.verificationStatus?.botVerificationIconCustomEmojiId),
-                userLanguageCode = userLanguageCode,
+        val isInaccessibleUser = !user.haveAccess
+        val isDeletedAccount = user.type is TdApi.UserTypeDeleted
+        val coreChanged =
+            hasUserCoreFlagChange(
+                chat,
+                user.isPremium,
+                isInaccessibleUser,
+                isDeletedAccount,
+                paidStars,
+                verificationWarningState,
+                restrictionState,
             )
-        return if (folded != chat) folded else null
+
+        val isVerified = user.verificationStatus?.isVerified ?: false
+        val isBot = botType != null
+        val botActiveUserCount = BotActiveUsersLabel.normalize(botType?.activeUserCount)
+        val botInlinePlaceholder = BotInlinePlaceholderLabel.normalize(botType?.inlineQueryPlaceholder)
+        val hasCollectibleUsername = PublicUsernameLabel.hasCollectible(user.usernames?.collectibleUsernames)
+        val hasDisabledUsername = PublicUsernameLabel.hasDisabled(user.usernames?.disabledUsernames)
+        val hasSecondaryUsername = SecondaryUsernameLabel.hasSecondary(user.usernames?.secondaryUsername)
+        val hasBotVerificationIcon = BotVerificationIconLabel.hasIcon(user.verificationStatus?.botVerificationIconCustomEmojiId)
+
+        val meta = chat.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY
+        val secondaryChanged =
+            hasUserFlagChange(
+                meta, user, isVerified, isBot, activeStoryState, publicUsername,
+                hasCollectibleUsername, hasDisabledUsername, hasSecondaryUsername,
+                hasBotVerificationIcon, userLanguageCode,
+            ) || hasUserBotFlagChange(meta, botType, botActiveUserCount, botInlinePlaceholder)
+
+        if (!coreChanged && !secondaryChanged) return null
+
+        val nextSecondary =
+            if (secondaryChanged) {
+                copyUserSecondaryFlags(
+                    meta,
+                    user,
+                    botType,
+                    isVerified,
+                    isBot,
+                    botActiveUserCount,
+                    botInlinePlaceholder,
+                    activeStoryState,
+                    publicUsername,
+                    hasCollectibleUsername,
+                    hasDisabledUsername,
+                    hasSecondaryUsername,
+                    hasBotVerificationIcon,
+                    userLanguageCode,
+                )
+            } else {
+                chat.secondaryMetadata
+            }
+        return chat.copy(
+            isPremium = user.isPremium,
+            isInaccessibleUser = isInaccessibleUser,
+            isDeletedAccount = isDeletedAccount,
+            paidMessageStarCount = paidStars,
+            verificationWarningState = verificationWarningState,
+            restrictionState = restrictionState,
+            secondaryMetadata = nextSecondary,
+        )
     }
 
     fun handleUserUpdate(user: TdApi.User) {
         updateUserCache(user)
     }
 }
+
+@Suppress("LongParameterList")
+private fun copyUserSecondaryFlags(
+    meta: ChatSecondaryMetadata,
+    user: TdApi.User,
+    botType: TdApi.UserTypeBot?,
+    isVerified: Boolean,
+    isBot: Boolean,
+    botActiveUserCount: Int,
+    botInlinePlaceholder: String,
+    activeStoryState: Int,
+    publicUsername: String,
+    hasCollectibleUsername: Boolean,
+    hasDisabledUsername: Boolean,
+    hasSecondaryUsername: Boolean,
+    hasBotVerificationIcon: Boolean,
+    userLanguageCode: String,
+): ChatSecondaryMetadata? =
+    meta.copy(
+        isCloseFriend = user.isCloseFriend,
+        restrictsNewChats = user.restrictsNewChats,
+        isSupport = user.isSupport,
+        isMutualContact = user.isMutualContact,
+        isContact = user.isContact,
+        addedToAttachmentMenu = user.addedToAttachmentMenu,
+        isVerified = isVerified,
+        isBot = isBot,
+        botReadsAllGroupMessages = botType?.canReadAllGroupMessages == true,
+        botCanJoinGroups = botType?.canJoinGroups == true,
+        botNeedsLocation = botType?.needLocation == true,
+        botConnectsToBusiness = botType?.canConnectToBusiness == true,
+        botCanManageBots = botType?.canManageBots == true,
+        botHasTopics = botType?.hasTopics == true,
+        botAllowsTopicCreation = botType?.allowsUsersToCreateTopics == true,
+        botIsGuard = botType?.isGuard == true,
+        botSupportsGuestQueries = botType?.supportsGuestQueries == true,
+        botCanJoinAttachmentMenu = botType?.canBeAddedToAttachmentMenu == true,
+        botHasTopicSidebar = botType?.hasTopicSidebar == true,
+        botActiveUserCount = botActiveUserCount,
+        botInlinePlaceholder = botInlinePlaceholder,
+        activeStoryState = activeStoryState,
+        publicUsername = publicUsername,
+        hasCollectibleUsername = hasCollectibleUsername,
+        hasDisabledUsername = hasDisabledUsername,
+        hasSecondaryUsername = hasSecondaryUsername,
+        hasBotVerificationIcon = hasBotVerificationIcon,
+        userLanguageCode = userLanguageCode,
+    ).orNullIfEmpty()
+
+@Suppress("LongParameterList")
+private fun hasUserCoreFlagChange(
+    chat: ChatModel,
+    isPremium: Boolean,
+    isInaccessibleUser: Boolean,
+    isDeletedAccount: Boolean,
+    paidStars: Long,
+    verificationWarningState: Int,
+    restrictionState: Int,
+): Boolean =
+    chat.isPremium != isPremium ||
+        chat.isInaccessibleUser != isInaccessibleUser ||
+        chat.isDeletedAccount != isDeletedAccount ||
+        chat.paidMessageStarCount != paidStars ||
+        chat.verificationWarningState != verificationWarningState ||
+        chat.restrictionState != restrictionState
+
+@Suppress("LongParameterList")
+private fun hasUserFlagChange(
+    meta: ChatSecondaryMetadata,
+    user: TdApi.User,
+    isVerified: Boolean,
+    isBot: Boolean,
+    activeStoryState: Int,
+    publicUsername: String,
+    hasCollectibleUsername: Boolean,
+    hasDisabledUsername: Boolean,
+    hasSecondaryUsername: Boolean,
+    hasBotVerificationIcon: Boolean,
+    userLanguageCode: String,
+): Boolean =
+    hasUserContactFlagChange(meta, user, isVerified, isBot) ||
+        hasUserHandleFlagChange(
+            meta,
+            activeStoryState,
+            publicUsername,
+            hasCollectibleUsername,
+            hasDisabledUsername,
+            hasSecondaryUsername,
+            hasBotVerificationIcon,
+            userLanguageCode,
+        )
+
+private fun hasUserContactFlagChange(
+    meta: ChatSecondaryMetadata,
+    user: TdApi.User,
+    isVerified: Boolean,
+    isBot: Boolean,
+): Boolean =
+    meta.isCloseFriend != user.isCloseFriend ||
+        meta.restrictsNewChats != user.restrictsNewChats ||
+        meta.isSupport != user.isSupport ||
+        meta.isMutualContact != user.isMutualContact ||
+        meta.isContact != user.isContact ||
+        meta.addedToAttachmentMenu != user.addedToAttachmentMenu ||
+        meta.isVerified != isVerified ||
+        meta.isBot != isBot
+
+@Suppress("LongParameterList")
+private fun hasUserHandleFlagChange(
+    meta: ChatSecondaryMetadata,
+    activeStoryState: Int,
+    publicUsername: String,
+    hasCollectibleUsername: Boolean,
+    hasDisabledUsername: Boolean,
+    hasSecondaryUsername: Boolean,
+    hasBotVerificationIcon: Boolean,
+    userLanguageCode: String,
+): Boolean =
+    meta.activeStoryState != activeStoryState ||
+        meta.publicUsername != publicUsername ||
+        meta.hasCollectibleUsername != hasCollectibleUsername ||
+        meta.hasDisabledUsername != hasDisabledUsername ||
+        meta.hasSecondaryUsername != hasSecondaryUsername ||
+        meta.hasBotVerificationIcon != hasBotVerificationIcon ||
+        meta.userLanguageCode != userLanguageCode
+
+private fun hasUserBotFlagChange(
+    meta: ChatSecondaryMetadata,
+    botType: TdApi.UserTypeBot?,
+    botActiveUserCount: Int,
+    botInlinePlaceholder: String,
+): Boolean =
+    meta.botReadsAllGroupMessages != (botType?.canReadAllGroupMessages == true) ||
+        meta.botCanJoinGroups != (botType?.canJoinGroups == true) ||
+        meta.botNeedsLocation != (botType?.needLocation == true) ||
+        meta.botConnectsToBusiness != (botType?.canConnectToBusiness == true) ||
+        meta.botCanManageBots != (botType?.canManageBots == true) ||
+        meta.botHasTopics != (botType?.hasTopics == true) ||
+        meta.botAllowsTopicCreation != (botType?.allowsUsersToCreateTopics == true) ||
+        meta.botIsGuard != (botType?.isGuard == true) ||
+        meta.botSupportsGuestQueries != (botType?.supportsGuestQueries == true) ||
+        meta.botCanJoinAttachmentMenu != (botType?.canBeAddedToAttachmentMenu == true) ||
+        meta.botHasTopicSidebar != (botType?.hasTopicSidebar == true) ||
+        meta.botActiveUserCount != botActiveUserCount ||
+        meta.botInlinePlaceholder != botInlinePlaceholder

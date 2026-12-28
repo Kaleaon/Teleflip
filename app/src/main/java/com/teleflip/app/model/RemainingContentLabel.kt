@@ -2,141 +2,158 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
-/*
- * Labels for the last TDLib contents that rendered as the bare
- * "[Message]" placeholder (parity §3.4 completion, slice 239):
- * poll-option updates, paid/direct-message price changes and
- * refunds, bot-payment refunds, gifts and gift purchase offers,
- * declined suggested posts, TON Connect requests, and widgets.
- * Slices 236/238 labelled the service and common contents; with
- * RemainingContentFlow's plain-label map this covers every
- * MessageContent subclass in the bundled TDLib. Amounts whose
- * unit scale is unverified on this client (Grams, TON wallet
- * transfers) are named in the flow, never numbered here. Pure:
- * no Android or TDLib classes, plain-JUnit testable, text only
- * so every label reads the same under D-pad focus.
- */
+import com.teleflip.app.R
+
 object RemainingContentLabel {
-    /** Poll option added to / removed from a poll after sending. */
     fun pollOptionLabel(
         added: Boolean,
         optionText: String,
-    ): String {
-        val action = if (added) "added" else "removed"
+    ): UiText {
+        val action = UiText.resource(if (added) R.string.label_rc_poll_opt_added else R.string.label_rc_poll_opt_removed)
         val option = optionText.trim()
         return if (option.isEmpty()) {
-            "📊 [Poll option $action]"
+            UiText.resource(R.string.label_rc_poll_opt, action)
         } else {
-            "📊 [Poll option $action: $option]"
+            UiText.resource(R.string.label_rc_poll_opt_text, action, option)
         }
     }
 
-    /** Paid-message price change; 0 Stars claims no price. */
-    fun paidMessagePriceLabel(starCount: Long): String =
+    fun paidMessagePriceLabel(starCount: Long): UiText =
         if (starCount > 0) {
-            "⭐ [Paid-message price: $starCount Star${if (starCount == 1L) "" else "s"}]"
+            UiText.plural(
+                R.plurals.label_rc_paid_msg_price,
+                starCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                starCount,
+            )
         } else {
-            "⭐ [Paid-message price changed]"
+            UiText.resource(R.string.label_rc_paid_msg_price_changed)
         }
 
-    /** Direct-message price change in a channel's DM chat. */
     fun directMessagePriceLabel(
         isEnabled: Boolean,
         starCount: Long,
-    ): String =
+    ): UiText =
         when {
-            !isEnabled -> "⭐ [Paid direct messages turned off]"
+            !isEnabled -> UiText.resource(R.string.label_rc_dm_price_off)
             starCount > 0 ->
-                "⭐ [Paid direct messages: $starCount Star${if (starCount == 1L) "" else "s"} each]"
-            else -> "⭐ [Paid direct messages turned on]"
+                UiText.plural(
+                    R.plurals.label_rc_dm_price_stars,
+                    starCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    starCount,
+                )
+            else -> UiText.resource(R.string.label_rc_dm_price_on)
         }
 
-    /** Paid messages refunded back to the sender. */
     fun paidMessagesRefundedLabel(
         messageCount: Int,
         starCount: Long,
-    ): String {
+    ): UiText {
         val messages =
             if (messageCount > 0) {
-                "$messageCount paid message${if (messageCount == 1) "" else "s"}"
+                UiText.plural(R.plurals.label_rc_paid_msgs_count, messageCount, messageCount)
             } else {
-                "Paid messages"
+                UiText.resource(R.string.label_rc_paid_msgs_default)
             }
         return if (starCount > 0) {
-            "⭐ [$messages refunded: $starCount Star${if (starCount == 1L) "" else "s"}]"
+            val stars =
+                UiText.plural(
+                    R.plurals.label_rc_stars_count,
+                    starCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    starCount,
+                )
+            UiText.resource(R.string.label_rc_paid_msgs_refunded_stars, messages, stars)
         } else {
-            "⭐ [$messages refunded]"
+            UiText.resource(R.string.label_rc_paid_msgs_refunded, messages)
         }
     }
 
-    /** Bot payment refunded; amount pre-formatted by the caller. */
-    fun paymentRefundedLabel(amountText: String): String {
+    fun paymentRefundedLabel(amountText: String): UiText {
         val amount = amountText.trim()
-        return if (amount.isEmpty()) "🧾 [Payment refunded]" else "🧾 [Payment refunded: $amount]"
+        return if (amount.isEmpty()) {
+            UiText.resource(R.string.label_rc_payment_refunded)
+        } else {
+            UiText.resource(R.string.label_rc_payment_refunded_amt, amount)
+        }
     }
 
-    /**
-     * Regular gift message: sticker emoji and Star price when
-     * TDLib reports them, plus the sender's note when present.
-     */
     fun giftLabel(
         emoji: String,
         starCount: Long,
         noteText: String,
-    ): String {
-        val parts = mutableListOf("Gift")
-        if (emoji.isNotBlank()) parts += emoji.trim()
-        if (starCount > 0) parts += "$starCount Star${if (starCount == 1L) "" else "s"}"
-        val header = "🎁 [${parts.joinToString(" • ")}]"
+    ): UiText {
+        val parts = mutableListOf<UiText>(UiText.resource(R.string.label_rc_gift_word))
+        if (emoji.isNotBlank()) parts += UiText.of(emoji.trim())
+        if (starCount > 0) {
+            parts +=
+                UiText.plural(
+                    R.plurals.label_rc_stars_count,
+                    starCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    starCount,
+                )
+        }
+        val header =
+            UiText.resource(
+                R.string.label_rc_gift_header,
+                UiText.joined(parts, UiText.resource(R.string.label_bullet_separator)),
+            )
         val note = noteText.trim()
-        return if (note.isEmpty()) header else "$header\n$note"
+        return if (note.isEmpty()) header else UiText.resource(R.string.label_rc_with_note, header, note)
     }
 
-    /** Upgraded (collectible) gift, named and numbered when known. */
     fun upgradedGiftLabel(
         title: String,
         number: Int,
         noteText: String,
-    ): String {
-        val name = title.trim().ifEmpty { "Upgraded gift" }
-        val header = if (number > 0) "🎁 [$name #$number]" else "🎁 [$name]"
+    ): UiText {
+        val name =
+            title.trim().takeIf { it.isNotEmpty() }?.let { UiText.of(it) }
+                ?: UiText.resource(R.string.label_rc_upgraded_gift_default)
+        val header =
+            if (number > 0) {
+                UiText.resource(R.string.label_rc_upgraded_gift_num, name, number)
+            } else {
+                UiText.resource(R.string.label_rc_gift_header, name)
+            }
         val note = noteText.trim()
-        return if (note.isEmpty()) header else "$header\n$note"
+        return if (note.isEmpty()) header else UiText.resource(R.string.label_rc_with_note, header, note)
     }
 
-    /** Purchase offer on an upgraded gift, or its rejection. */
     fun giftOfferLabel(
         title: String,
         rejected: Boolean,
         wasExpired: Boolean,
-    ): String {
+    ): UiText {
         val name = title.trim()
         val what =
-            when {
-                rejected && wasExpired -> "Gift purchase offer expired"
-                rejected -> "Gift purchase offer rejected"
-                else -> "Gift purchase offer"
-            }
-        return if (name.isEmpty()) "🎁 [$what]" else "🎁 [$what: $name]"
-    }
-
-    /** Suggested post declined, with the channel's comment. */
-    fun suggestedPostDeclinedLabel(comment: String): String {
-        val note = comment.trim()
-        return if (note.isEmpty()) {
-            "📝 [Suggested post declined]"
+            UiText.resource(
+                when {
+                    rejected && wasExpired -> R.string.label_rc_gift_offer_expired
+                    rejected -> R.string.label_rc_gift_offer_rejected
+                    else -> R.string.label_rc_gift_offer
+                },
+            )
+        return if (name.isEmpty()) {
+            UiText.resource(R.string.label_rc_gift_header, what)
         } else {
-            "📝 [Suggested post declined]\n$note"
+            UiText.resource(R.string.label_rc_gift_offer_named, what, name)
         }
     }
 
-    /** TON Connect request from a dapp; session data never shown. */
-    fun tonConnectLabel(dappName: String): String {
+    fun suggestedPostDeclinedLabel(comment: String): UiText {
+        val note = comment.trim()
+        return if (note.isEmpty()) {
+            UiText.resource(R.string.label_rc_suggested_post_declined)
+        } else {
+            UiText.resource(R.string.label_rc_suggested_post_declined_note, note)
+        }
+    }
+
+    fun tonConnectLabel(dappName: String): UiText {
         val name = dappName.trim()
         return if (name.isEmpty()) {
-            "💎 [TON Connect request]"
+            UiText.resource(R.string.label_rc_ton_connect)
         } else {
-            "💎 [TON Connect request: $name]"
+            UiText.resource(R.string.label_rc_ton_connect_named, name)
         }
     }
 }

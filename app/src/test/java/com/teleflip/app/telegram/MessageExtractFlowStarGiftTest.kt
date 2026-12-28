@@ -3,6 +3,7 @@
 package com.teleflip.app.telegram
 
 import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.resolveForTest
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -10,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageExtractFlowStarGiftTest {
-    private val extractor = MessageExtractFlow()
+    private val extractor = MessageExtractFlow(resolveText = { it.resolveForTest() })
 
     @Test
     fun messageGiftExtractsReadableLabelAndMapsToStarGiftMediaType() {

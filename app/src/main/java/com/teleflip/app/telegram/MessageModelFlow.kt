@@ -51,6 +51,7 @@ class MessageModelFlow(
     private val getSenderDisplayName: (TdApi.Message) -> String,
     private val formatTime: (Long) -> String,
     private val extractPaidMediaItems: (TdApi.MessageContent?) -> List<PaidMediaItem> = { emptyList() },
+    private val pollTargetsByPollId: MutableMap<Long, MutableSet<Pair<Long, Long>>> = HashMap(),
 ) {
     private fun resolveUpdatedPaidMediaItems(
         newItems: List<PaidMediaItem>,
@@ -452,7 +453,9 @@ class MessageModelFlow(
         // Ephemeral content (visible only to the signed-in
         // user) replaces the regular content for display.
         val content = msg.ephemeralContent?.content ?: msg.content
-        (content as? TdApi.MessagePoll)?.poll?.let { pollMessageIds[msg.chatId to msg.id] = it.id }
+        (content as? TdApi.MessagePoll)?.poll?.let { poll ->
+            recordPollTarget(pollMessageIds, pollTargetsByPollId, msg.chatId, msg.id, poll.id)
+        }
         val mediaType = messageExtractFlow.extractMediaType(content)
         val paidMediaItems = extractPaidMediaItems(content)
         val paidMediaCount = messageExtractFlow.extractPaidMediaCount(content)
@@ -515,7 +518,7 @@ class MessageModelFlow(
                 pollResultsHidden = pollData.resultsHidden,
                 pollCloseDate = pollData.closeDate, pollCanAddOption = pollData.canAddOption,
                 pollDescription = pollData.description, pollMediaKind = pollData.mediaKind,
-                messageThreadId = (msg.topicId as? TdApi.MessageTopicForum)?.forumTopicId?.toLong() ?: 0L,
+                messageThreadId = extractMessageTopicId(msg.topicId),
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
                 forwardedFrom = extractForwardedFrom(msg.forwardInfo),
@@ -546,6 +549,13 @@ class MessageModelFlow(
         val withInvoice = messageExtractFlow.applyInvoiceFields(attributed, content)
         return messageExtractFlow.applyChecklistFields(withInvoice, content)
     }
+
+    private fun extractMessageTopicId(topic: TdApi.MessageTopic?): Long =
+        when (topic) {
+            is TdApi.MessageTopicForum -> topic.forumTopicId.toLong()
+            is TdApi.MessageTopicDirectMessages -> topic.directMessagesChatTopicId
+            else -> 0L
+        }
 
     // Attribution/meta fields split out of toMessageModel so the
     // constructor stays under detekt's LongMethod limit as more
@@ -643,21 +653,7 @@ class MessageModelFlow(
             val effect = result as? TdApi.MessageEffect ?: return@send
             val resolved = (effect.emoji ?: "") to effect.isPremium
             messageEffectCache[effectId] = resolved
-            messages.value =
-                messages.value.mapValues { (_, messages) ->
-                    messages.map { message ->
-                        if (message.effectId == effectId &&
-                            message.effectEmoji != resolved.first
-                        ) {
-                            message.copy(
-                                effectEmoji = resolved.first,
-                                effectIsPremium = resolved.second,
-                            )
-                        } else {
-                            message
-                        }
-                    }
-                }
+            patchMessageEffect(messages, effectId, resolved.first, resolved.second)
         }
     }
 
@@ -716,6 +712,70 @@ class MessageModelFlow(
             }
         }
     }
+}
+
+private fun recordPollTarget(
+    pollMessageIds: BoundedCache<Pair<Long, Long>, Long>,
+    pollTargetsByPollId: MutableMap<Long, MutableSet<Pair<Long, Long>>>,
+    chatId: Long,
+    messageId: Long,
+    pollId: Long,
+) {
+    val key = chatId to messageId
+    val previousPollId = pollMessageIds[key]
+    pollMessageIds[key] = pollId
+    synchronized(pollTargetsByPollId) {
+        if (previousPollId != null && previousPollId != pollId) {
+            val previousTargets = pollTargetsByPollId[previousPollId]
+            if (previousTargets != null) {
+                previousTargets.remove(key)
+                if (previousTargets.isEmpty()) {
+                    pollTargetsByPollId.remove(previousPollId)
+                }
+            }
+        }
+        pollTargetsByPollId.getOrPut(pollId) { HashSet() }.add(key)
+    }
+}
+
+private fun patchMessageEffect(
+    messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
+    effectId: Long,
+    emoji: String,
+    isPremium: Boolean,
+) {
+    messages.update { current ->
+        var updatedMap: MutableMap<Long, List<MessageModel>>? = null
+        for ((chatId, chatMessages) in current) {
+            val updatedList = patchChatMessagesForEffect(chatMessages, effectId, emoji, isPremium)
+            if (updatedList != null) {
+                val targetMap = updatedMap ?: current.toMutableMap().also { updatedMap = it }
+                targetMap[chatId] = updatedList
+            }
+        }
+        updatedMap ?: current
+    }
+}
+
+private fun patchChatMessagesForEffect(
+    chatMessages: List<MessageModel>,
+    effectId: Long,
+    emoji: String,
+    isPremium: Boolean,
+): List<MessageModel>? {
+    var updatedList: MutableList<MessageModel>? = null
+    for (index in chatMessages.indices) {
+        val message = chatMessages[index]
+        if (message.effectId == effectId && message.effectEmoji != emoji) {
+            val targetList = updatedList ?: chatMessages.toMutableList().also { updatedList = it }
+            targetList[index] =
+                message.copy(
+                    effectEmoji = emoji,
+                    effectIsPremium = isPremium,
+                )
+        }
+    }
+    return updatedList
 }
 
 private fun ephemeralFlagsDiffer(

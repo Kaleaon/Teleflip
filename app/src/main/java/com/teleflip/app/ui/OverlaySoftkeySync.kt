@@ -47,6 +47,7 @@ class OverlaySoftkeyViews(
     val profileFocusControls: () -> List<View>,
     val settingsFocusControls: () -> List<View>,
     val focusActionBannerIfVisible: () -> Boolean = { false },
+    val rvMessages: () -> RecyclerView? = { null },
 )
 
 /** Sibling holders [OverlaySoftkeySync] delegates to; providers
@@ -56,6 +57,8 @@ class OverlaySoftkeySiblings(
     val softkeyManager: () -> SoftkeyManager,
     val inCallScreen: () -> InCallScreen,
     val callsScreen: (() -> CallsScreen)? = null,
+    val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
+    val audioMiniPlayerActions: (() -> AudioMiniPlayerActions)? = null,
 )
 
 /** Host seams [OverlaySoftkeySync] needs back into
@@ -80,6 +83,8 @@ interface OverlaySoftkeyHost {
     fun isConversationControlFocused(): Boolean
 
     fun updateComposeSoftkeys(chat: ChatModel)
+
+    fun showBatchChatActionsMenu() {}
 }
 
 /** Focus seams [OverlaySoftkeySync] needs back into
@@ -123,21 +128,55 @@ class OverlaySoftkeySync(
     private val host: OverlaySoftkeyHost,
     private val focusHost: OverlayFocusHost,
 ) {
-    fun setupActiveCallOverlay() {
-        val overlayView = activity.findViewById<View>(R.id.layout_active_call_overlay) ?: return
-        overlayView.setOnClickListener {
-            siblings.inCallScreen().returnToCall()
+    private val audioMiniPlayerOverlay: AudioMiniPlayerOverlay? by lazy {
+        siblings.audioMiniPlayerActions?.let { actionsProvider ->
+            AudioMiniPlayerOverlay(
+                activity = activity,
+                softkeyManager = siblings.softkeyManager,
+                actions =
+                    object : AudioMiniPlayerActions {
+                        override fun activePlaybackState(): ActiveAudioPlaybackState? = actionsProvider().activePlaybackState()
+
+                        override fun togglePlayback() = actionsProvider().togglePlayback()
+
+                        override fun stopPlayback() = actionsProvider().stopPlayback()
+
+                        override fun goToChat(state: ActiveAudioPlaybackState) = actionsProvider().goToChat(state)
+                    },
+                host =
+                    AudioMiniPlayerHost(
+                        isHostScreenForOverlay = { isHostScreenForOverlay() },
+                        currentScreen = { state.currentScreen() },
+                        activeChatId = { state.activeChat()?.id },
+                        rvMessages = { views.rvMessages() },
+                        messageAdapter = { views.messageAdapter() },
+                        isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
+                        focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
+                        syncCurrentScreenSoftkeys = { syncCurrentScreenSoftkeys() },
+                        onVisibilityChanged = { rebuildActiveScreenFocusChain() },
+                    ),
+            )
         }
-        overlayView.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                val call = telegramManager().activeCall.value
-                if (isCallOverlayEligible(call)) {
-                    applyActiveCallOverlaySoftkeys(call!!)
+    }
+
+    fun setupActiveCallOverlay() {
+        val overlayView = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        if (overlayView != null) {
+            overlayView.setOnClickListener {
+                siblings.inCallScreen().returnToCall()
+            }
+            overlayView.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    val call = telegramManager().activeCall.value
+                    if (isCallOverlayEligible(call)) {
+                        applyActiveCallOverlaySoftkeys(call!!)
+                    }
+                } else if (isHostScreenForOverlay() && !isAudioMiniPlayerFocused()) {
+                    syncCurrentScreenSoftkeys()
                 }
-            } else if (isHostScreenForOverlay()) {
-                syncCurrentScreenSoftkeys()
             }
         }
+        audioMiniPlayerOverlay?.setup()
     }
 
     fun isHostScreenForOverlay(): Boolean =
@@ -155,6 +194,18 @@ class OverlaySoftkeySync(
     fun isActiveCallOverlayVisible(): Boolean = activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility == View.VISIBLE
 
     fun isActiveCallOverlayFocused(): Boolean = activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() == true
+
+    fun isAudioMiniPlayerVisible(): Boolean = audioMiniPlayerOverlay?.isVisible() == true
+
+    fun isAudioMiniPlayerFocused(): Boolean = audioMiniPlayerOverlay?.isFocused() == true
+
+    fun focusAudioMiniPlayerIfVisible(): Boolean = audioMiniPlayerOverlay?.focusIfVisible() == true
+
+    fun focusTopOverlayIfVisible(): Boolean = focusAudioMiniPlayerIfVisible() || focusActiveCallOverlayIfVisible()
+
+    fun updateAudioMiniPlayerOverlay() {
+        audioMiniPlayerOverlay?.update()
+    }
 
     fun focusActiveCallOverlayIfVisible(): Boolean {
         val overlayView = activity.findViewById<View>(R.id.layout_active_call_overlay) ?: return false
@@ -193,6 +244,25 @@ class OverlaySoftkeySync(
     }
 
     fun applyChatListSoftkeys() {
+        val selection = siblings.chatListSelectionFlow()
+        val isSelectionMode = selection?.isSelectionMode == true
+        val tvTitle = activity.findViewById<TextView>(R.id.tv_app_title)
+        val tvHint = activity.findViewById<TextView>(R.id.tv_chat_list_hint)
+        if (isSelectionMode) {
+            tvTitle?.text = ChatListSelectionPolicy.headerTitle(selection?.selectedCount ?: 0)
+            tvHint?.text = ChatListSelectionPolicy.SELECTION_HINT_TEXT
+            siblings.softkeyManager().update(
+                left = "Actions",
+                center = "Toggle",
+                right = "Cancel",
+                onLeft = { host.showBatchChatActionsMenu() },
+                onCenter = { handleChatListCenterSoftkey() },
+                onRight = { selection?.exitSelectionMode() },
+            )
+            return
+        }
+        tvTitle?.text = ChatListSelectionPolicy.DEFAULT_APP_TITLE
+        tvHint?.text = ChatListSelectionPolicy.DEFAULT_HINT_TEXT
         val currentFocused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
         val centerLabel = if (currentFocused?.id == R.id.tv_connection_status) "Status" else "Open"
         siblings.softkeyManager().update(
@@ -208,19 +278,27 @@ class OverlaySoftkeySync(
     private fun handleChatListCenterSoftkey() {
         val focusedView = activity.currentFocus ?: activity.window?.decorView?.findFocus() ?: return
         val rv = views.rvChats()
+        val selection = siblings.chatListSelectionFlow()
+        val isSelectionMode = selection?.isSelectionMode == true
         if (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status) {
             focusedView.performClick()
         } else if (rv != null) {
             val itemView = rv.findContainingItemView(focusedView)
-            if (itemView != null) {
-                val pos = rv.getChildAdapterPosition(itemView)
-                if (pos != RecyclerView.NO_POSITION) {
-                    val item = views.chatListAdapter()?.getItemAt(pos)
-                    if (item != null) host.openConversation(item)
+            val targetChat =
+                if (itemView != null) {
+                    val pos = rv.getChildAdapterPosition(itemView)
+                    if (pos != RecyclerView.NO_POSITION) views.chatListAdapter()?.getItemAt(pos) else null
+                } else if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                    views.chatListAdapter()?.getItemAt(0)
+                } else {
+                    null
                 }
-            } else if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                val item = views.chatListAdapter()?.getItemAt(0)
-                if (item != null) host.openConversation(item)
+            if (targetChat != null) {
+                if (isSelectionMode) {
+                    selection?.toggleChatSelection(targetChat)
+                } else {
+                    host.openConversation(targetChat)
+                }
             }
         }
     }
@@ -253,7 +331,7 @@ class OverlaySoftkeySync(
     }
 
     fun syncCurrentScreenSoftkeys() {
-        if (!isHostScreenForOverlay() || isActiveCallOverlayFocused()) return
+        if (!isHostScreenForOverlay() || isActiveCallOverlayFocused() || isAudioMiniPlayerFocused()) return
         when (state.currentScreen()) {
             Screen.CHAT_LIST -> applyChatListSoftkeys()
             Screen.CALLS -> siblings.callsScreen?.invoke()?.applySoftkeys()
@@ -348,6 +426,11 @@ class OverlaySoftkeySync(
                 syncCurrentScreenSoftkeys()
             }
         }
+        audioMiniPlayerOverlay?.update()
+        rebuildActiveScreenFocusChain()
+    }
+
+    private fun rebuildActiveScreenFocusChain() {
         if (state.currentScreen() == Screen.PROFILE && views.profileFocusControls().isNotEmpty()) {
             focusHost.rebuildProfileFocusChain(views.profileFocusControls())
         } else if (state.currentScreen() == Screen.SETTINGS && views.settingsFocusControls().isNotEmpty()) {

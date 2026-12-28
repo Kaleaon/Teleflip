@@ -2,10 +2,10 @@ package com.teleflip.app.mcp.control
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.IdleTimeoutExecutors
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
@@ -45,9 +45,7 @@ internal class McpEventLogCache(
     internal var flushDelayMs: Long = DEFAULT_FLUSH_DELAY_MS
 
     private val flushExecutor: ScheduledExecutorService =
-        Executors.newSingleThreadScheduledExecutor { runnable ->
-            Thread(runnable, "mcp-control-log").apply { isDaemon = true }
-        }
+        IdleTimeoutExecutors.newSingleThreadScheduledExecutor("mcp-control-log")
 
     fun ensureHydrated(context: Context) {
         val existing = prefs

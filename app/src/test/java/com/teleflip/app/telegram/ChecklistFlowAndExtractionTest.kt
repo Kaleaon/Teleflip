@@ -6,6 +6,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChecklistTask
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.resolveForTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -19,7 +20,7 @@ import org.mockito.ArgumentCaptor
 import org.mockito.Mockito
 
 class ChecklistFlowAndExtractionTest {
-    private val extractFlow = MessageExtractFlow()
+    private val extractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() })
 
     private fun sampleChecklistContent(
         title: String = "Weekend Groceries",

@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.GroupMember
 
 /**
@@ -138,7 +139,7 @@ class MentionPickerDialog(
     private fun executeSearch(query: String) {
         val requestId = ++searchRequestId
         if (allMembers.isEmpty()) {
-            tvEmpty.text = "Searching members…"
+            tvEmpty.setText(R.string.ui_mentionpickerdialog_searching_members)
             tvEmpty.visibility = View.VISIBLE
         }
         searchMembers(query.trim()) { members, _ ->
@@ -164,7 +165,7 @@ class MentionPickerDialog(
         rvMembers.adapter?.notifyDataSetChanged()
         rvMembers.scrollToPosition(0)
         if (allMembers.isEmpty()) {
-            tvEmpty.text = "No matching members"
+            tvEmpty.setText(R.string.ui_mentionpickerdialog_no_matching_members)
             tvEmpty.visibility = View.VISIBLE
         } else {
             tvEmpty.visibility = View.GONE
@@ -218,7 +219,7 @@ class MentionPickerDialog(
         super.onStop()
     }
 
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelAndDismiss()
     }
 
@@ -281,8 +282,9 @@ class MentionPickerDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        val isNext = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_POUND
-        val isPrev = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_STAR
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+        val isNext = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND)
+        val isPrev = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR)
         if (pageCount <= 1 || (!isNext && !isPrev)) return false
         if (event.repeatCount == 0) {
             val step = if (isNext) 1 else -1
@@ -296,7 +298,7 @@ class MentionPickerDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (keyCode !in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) return false
+        if (!KeypadShortcutPolicy.isEnabled(context) || keyCode !in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) return false
         if (event.repeatCount > 0) return true
         val index = keyCode - KeyEvent.KEYCODE_1
         if (index in visibleMembers.indices) {
@@ -333,7 +335,7 @@ class MentionPickerDialog(
                 } else {
                     member.name
                 }
-            holder.tvShortcut.text = "${position + 1}."
+            holder.tvShortcut.text = holder.tvShortcut.context.getString(R.string.ui_mentionpickerdialog_text, position + 1)
             holder.tvLabel.text = label
             holder.itemView.contentDescription = "${position + 1}. $label"
             holder.itemView.setOnClickListener { selectMember(member) }

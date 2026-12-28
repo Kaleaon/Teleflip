@@ -34,7 +34,7 @@ class SecretChatFlow(
         onResult: (ChatModel?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("SecretChatFlow"))
             return
         }
         scope.launch {
@@ -61,7 +61,7 @@ class SecretChatFlow(
     ) {
         val preflightError =
             when {
-                tdClient() == null -> "TDLib is not initialized"
+                tdClient() == null -> TelegramCallbackErrors.notInitialized("SecretChatFlow")
                 secretChatId == 0 -> "Secret chat is not available"
                 else -> null
             }

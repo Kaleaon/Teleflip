@@ -74,10 +74,14 @@ object VenuePolicy {
         longitude: Double,
         accuracyMeters: Double = 0.0,
         type: String = "",
-    ): String {
+    ): UiText {
         val coords = String.format(Locale.US, "%.4f, %.4f", latitude, longitude)
-        val accuracy =
-            LocationAccuracyLabel.suffix(accuracyMeters)?.let { " • $it" }.orEmpty()
-        return "${label(title, address, type)}\n$coords$accuracy"
+        val base = UiText.of("${label(title, address, type)}\n$coords")
+        val accuracy = LocationAccuracyLabel.suffix(accuracyMeters)
+        return if (accuracy == null) {
+            base
+        } else {
+            UiText.joined(listOf(base, accuracy), UiText.of(" • "))
+        }
     }
 }

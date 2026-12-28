@@ -107,7 +107,7 @@ class McpSettingsDialogTest {
         etServer.requestFocus()
 
         assertEquals(View.VISIBLE, livServer.modeView.visibility)
-        assertEquals("[#] Abc", livServer.modeView.text.toString())
+        assertEquals("[#] abc", livServer.modeView.text.toString())
         assertEquals(View.GONE, livToken.modeView.visibility)
 
         assertTrue(
@@ -118,12 +118,12 @@ class McpSettingsDialogTest {
             "KEYCODE_2 ACTION_UP should be consumed when EditText is focused",
             dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_2)),
         )
-        assertEquals("A", etServer.text.toString())
+        assertEquals("a", etServer.text.toString())
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)))
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_POUND)))
-        assertEquals("[#] abc", livServer.modeView.text.toString())
+        assertEquals("[#] ABC", livServer.modeView.text.toString())
         assertEquals(View.GONE, livToken.modeView.visibility)
 
         assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)))
@@ -134,7 +134,7 @@ class McpSettingsDialogTest {
         livToken.editText.requestFocus()
         assertEquals(View.GONE, livServer.modeView.visibility)
         assertEquals(View.VISIBLE, livToken.modeView.visibility)
-        assertEquals("[#] Abc", livToken.modeView.text.toString())
+        assertEquals("[#] abc", livToken.modeView.text.toString())
 
         btnSave.requestFocus()
         assertEquals(View.GONE, livToken.modeView.visibility)

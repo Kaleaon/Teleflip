@@ -8,9 +8,9 @@ import org.junit.Test
 class ImportedMessageLabelTest {
     @Test
     fun notImportedRendersNothing() {
-        assertNull(ImportedMessageLabel.metaSuffix("", 0))
-        assertNull(ImportedMessageLabel.metaSuffix("   ", 0))
-        assertNull(ImportedMessageLabel.contentDescription("", 0))
+        assertNull(ImportedMessageLabel.metaSuffix("", 0).resolveForTest())
+        assertNull(ImportedMessageLabel.metaSuffix("   ", 0).resolveForTest())
+        assertNull(ImportedMessageLabel.contentDescription("", 0).resolveForTest())
     }
 
     @Test
@@ -19,11 +19,11 @@ class ImportedMessageLabelTest {
         val date = 1577923200
         assertEquals(
             " · imported from Alice",
-            ImportedMessageLabel.metaSuffix("Alice", date),
+            ImportedMessageLabel.metaSuffix("Alice", date).resolveForTest(),
         )
         assertEquals(
             "imported message from Alice, originally sent 2020-01-02",
-            ImportedMessageLabel.contentDescription("Alice", date),
+            ImportedMessageLabel.contentDescription("Alice", date).resolveForTest(),
         )
     }
 
@@ -31,22 +31,22 @@ class ImportedMessageLabelTest {
     fun dateOnlyAndNameOnlyRender() {
         assertEquals(
             " · imported",
-            ImportedMessageLabel.metaSuffix("", 1577923200),
+            ImportedMessageLabel.metaSuffix("", 1577923200).resolveForTest(),
         )
         assertEquals(
             "imported message, originally sent 2020-01-02",
-            ImportedMessageLabel.contentDescription("", 1577923200),
+            ImportedMessageLabel.contentDescription("", 1577923200).resolveForTest(),
         )
         assertEquals(
             "imported message from Bob Smith",
-            ImportedMessageLabel.contentDescription("Bob\n  Smith", 0),
+            ImportedMessageLabel.contentDescription("Bob\n  Smith", 0).resolveForTest(),
         )
     }
 
     @Test
     fun longSenderNameIsCapped() {
         val suffix =
-            ImportedMessageLabel.metaSuffix("x".repeat(100), 0)
+            ImportedMessageLabel.metaSuffix("x".repeat(100), 0).resolveForTest()
         assertTrue(suffix!!.length < 70)
         assertTrue(suffix.endsWith("…"))
     }

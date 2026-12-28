@@ -343,4 +343,26 @@ class SymbolsDialogTest {
         assertEquals("1.", holder.tvShortcut?.text?.toString())
         assertEquals("1. Fire", holder.itemView.contentDescription)
     }
+
+    @Test
+    fun testSymbolsDialog_withEmojiPickerShortcutShowsPunctuationPagesAndEmojisSoftkey() {
+        var emojiPickerOpened = false
+        val dialog =
+            SymbolsDialog(
+                context = context,
+                onSymbolSelected = {},
+                onOpenEmojiPicker = { emojiPickerOpened = true },
+            )
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(4, dialog.totalPages)
+        assertEquals("Page 1/4 (1-9)", dialog.findViewById<TextView>(R.id.tv_symbols_header).text.toString())
+        assertEquals("Emojis", dialog.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+
+        val lsk = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)
+        assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, lsk))
+        assertTrue(emojiPickerOpened)
+        assertFalse(dialog.isShowing)
+    }
 }

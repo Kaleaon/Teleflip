@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for media-timestamp entities (e.g. "1:23" in
  * a caption) that point at this message's own media. TDLib
@@ -14,7 +16,7 @@ object TimestampedMediaLabel {
      * " · timestamp links" — or null when the timestamp
      * entities do not refer to this message's media.
      */
-    fun metaSuffix(hasTimestampedMedia: Boolean): String? = if (hasTimestampedMedia) " · timestamp links" else null
+    fun metaSuffix(hasTimestampedMedia: Boolean): UiText? = if (hasTimestampedMedia) UiText.resource(R.string.label_timestamped_media_timestamp_links) else null
 
     /**
      * Video-row suffix for a sender-set start point
@@ -23,7 +25,7 @@ object TimestampedMediaLabel {
      * at the beginning (0) or the value is unknown /
      * legacy. Display only; playback is not seeked.
      */
-    fun videoStartSuffix(startTimestampSeconds: Int): String? {
+    fun videoStartSuffix(startTimestampSeconds: Int): UiText? {
         if (startTimestampSeconds <= 0) return null
         val hours = startTimestampSeconds / SECONDS_PER_HOUR
         val minutes = (startTimestampSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
@@ -34,7 +36,7 @@ object TimestampedMediaLabel {
             } else {
                 "%d:%02d".format(minutes, seconds)
             }
-        return "start $clock"
+        return UiText.resource(R.string.label_timestamped_media_start, clock)
     }
 
     /**
@@ -57,12 +59,14 @@ object TimestampedMediaLabel {
         videoNoteViewed: Boolean = false,
         videoSupportsStreaming: Boolean = false,
         videoHasStickers: Boolean = false,
-    ): String {
-        val duration = if (durationSeconds > 0) " (${durationSeconds}s)" else ""
-        val viewed = if (videoNoteViewed) " • viewed" else ""
-        val streamable = if (videoSupportsStreaming) " • streamable" else ""
-        val stickers = if (videoHasStickers) " • stickers" else ""
-        return duration + videoStartSuffix(startTimestampSeconds)?.let { " • $it" }.orEmpty() + viewed + streamable + stickers
+    ): UiText {
+        val parts = mutableListOf<UiText>()
+        if (durationSeconds > 0) parts += UiText.resource(R.string.label_timestamped_media_s, durationSeconds)
+        videoStartSuffix(startTimestampSeconds)?.let { parts += UiText.resource(R.string.label_timestamped_media_value, it) }
+        if (videoNoteViewed) parts += UiText.resource(R.string.label_timestamped_media_viewed)
+        if (videoSupportsStreaming) parts += UiText.resource(R.string.label_timestamped_media_streamable)
+        if (videoHasStickers) parts += UiText.resource(R.string.label_timestamped_media_stickers)
+        return if (parts.isEmpty()) UiText.of("") else UiText.joined(parts, UiText.of(""))
     }
 
     /**
@@ -73,15 +77,15 @@ object TimestampedMediaLabel {
      * claims "unlistened". Display only; nothing
      * is marked listened or read.
      */
-    fun voiceListenedSuffix(listened: Boolean): String = if (listened) " · listened" else ""
+    fun voiceListenedSuffix(listened: Boolean): UiText = if (listened) UiText.resource(R.string.label_timestamped_media_listened) else UiText.of("")
 
     private const val SECONDS_PER_MINUTE = 60
     private const val SECONDS_PER_HOUR = 3600
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(hasTimestampedMedia: Boolean): String? =
+    fun contentDescription(hasTimestampedMedia: Boolean): UiText? =
         if (hasTimestampedMedia) {
-            "timestamp links point to this message's media"
+            UiText.resource(R.string.label_timestamped_media_timestamp_links_point_to_this)
         } else {
             null
         }

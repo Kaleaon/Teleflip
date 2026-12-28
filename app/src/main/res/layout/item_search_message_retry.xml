@@ -20,7 +20,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:text="Couldn't load more messages."
+        android:text="@string/layout_item_search_message_retry_couldn_t_load_more_messages"
         android:textColor="?attr/tfTextError"
         android:textSize="13sp" />
 
@@ -29,7 +29,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
-        android:text="Retry"
+        android:text="@string/layout_item_search_message_retry_retry"
         android:textColor="?attr/tfTextAccent"
         android:textSize="14sp"
         android:textStyle="bold" />

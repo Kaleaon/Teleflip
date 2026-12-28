@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot's inline-query
  * placeholder (slice 426).
@@ -22,11 +24,11 @@ object BotInlinePlaceholderLabel {
     fun normalize(placeholder: String?): String = placeholder?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botInlinePlaceholder: String): String? = contentDescription(botInlinePlaceholder)?.let { " \u00b7 $it" }
+    fun metaSuffix(botInlinePlaceholder: String): UiText? = contentDescription(botInlinePlaceholder)?.let { UiText.resource(R.string.label_meta_suffix, it) }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botInlinePlaceholder: String): String? =
+    fun contentDescription(botInlinePlaceholder: String): UiText? =
         normalize(botInlinePlaceholder)
             .takeIf { it.isNotEmpty() }
-            ?.let { "inline: $it" }
+            ?.let { UiText.resource(R.string.label_bot_inline_placeholder_inline, it) }
 }

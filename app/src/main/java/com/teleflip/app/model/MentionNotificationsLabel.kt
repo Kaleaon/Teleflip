@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -29,8 +30,18 @@ object MentionNotificationsLabel {
     fun isOff(s: TdApi.ChatNotificationSettings?): Boolean = s?.let { !it.useDefaultDisableMentionNotifications && it.disableMentionNotifications } ?: false
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(mentionAlertsOff: Boolean): String? = if (mentionAlertsOff) " · mention alerts off" else null
+    fun metaSuffix(mentionAlertsOff: Boolean): UiText? =
+        if (mentionAlertsOff) {
+            UiText.resource(R.string.label_mention_notifications_mention_alerts_off)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(mentionAlertsOff: Boolean): String? = if (mentionAlertsOff) "mention notifications are off" else null
+    fun contentDescription(mentionAlertsOff: Boolean): UiText? =
+        if (mentionAlertsOff) {
+            UiText.resource(R.string.label_mention_notifications_mention_notifications_are_off)
+        } else {
+            null
+        }
 }

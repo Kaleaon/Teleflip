@@ -12,11 +12,11 @@ class MainProfileTabLabelTest {
         assertEquals(7, MainProfileTabLabel.stateOf(TdApi.ProfileTabMusic()))
         assertEquals(
             " · profile opens on gifts",
-            MainProfileTabLabel.metaSuffix(1),
+            MainProfileTabLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "profile opens on media",
-            MainProfileTabLabel.contentDescription(2),
+            MainProfileTabLabel.contentDescription(2).resolveForTest(),
         )
     }
 
@@ -24,8 +24,8 @@ class MainProfileTabLabelTest {
     fun postsOrUnknownRendersNothing() {
         assertEquals(0, MainProfileTabLabel.stateOf(TdApi.ProfileTabPosts()))
         assertEquals(0, MainProfileTabLabel.stateOf(null))
-        assertNull(MainProfileTabLabel.metaSuffix(0))
-        assertNull(MainProfileTabLabel.contentDescription(0))
-        assertNull(MainProfileTabLabel.metaSuffix(99))
+        assertNull(MainProfileTabLabel.metaSuffix(0).resolveForTest())
+        assertNull(MainProfileTabLabel.contentDescription(0).resolveForTest())
+        assertNull(MainProfileTabLabel.metaSuffix(99).resolveForTest())
     }
 }

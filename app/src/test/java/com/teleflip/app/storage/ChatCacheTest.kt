@@ -2,13 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.storage
 
+import com.teleflip.app.model.BotInfoStateLabel
+import com.teleflip.app.model.BusinessAwayMessageLabel
+import com.teleflip.app.model.BusinessGreetingLabel
+import com.teleflip.app.model.BusinessInfoLabel
+import com.teleflip.app.model.BusinessLocationLabel
+import com.teleflip.app.model.BusinessOpeningHoursLabel
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
+import com.teleflip.app.model.RevenueStateLabel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -211,66 +219,10 @@ class ChatCacheTest {
                 unreadMentionCount = 2,
                 unreadReactionCount = 1,
                 unreadPollVoteCount = 4,
-                hasScheduledMessages = true,
-                hasProtectedContent = true,
-                viewAsTopics = true,
-                isTranslatable = true,
-                hasWelcomeMessages = true, welcomeMessageCount = 3,
-                defaultDisableNotification = true,
                 blockListState = 2,
-                videoChatState = 1, videoChatHasDefaultParticipant = true,
-                pendingJoinRequestCount = 1, emojiStatusExpirationDate = 2000000000,
-                hasEmojiStatus = true, botInlinePlaceholder = "Search GIFs", botPrivacyPolicyUrl = "https://example.com/privacy", botHasManager = true,
-                hasReplyKeyboard = true, ratingAtMaximumLevel = true, pendingRatingLevel = 4, pendingRatingDate = 1799107200,
-                hasUserNote = true, ratingProgressPercent = 42, basicGroupCreatedByYou = true,
-                botVerificationDescription = "Verified as the official channel", businessStartPageTitle = "Welcome to the bakery",
-                businessStartPageMessage = "Fresh bread daily",
-                botInfoState = 31, revenueState = 15, acceptedGiftTypeMask = 21,
-                hasGiftColors = true, hasProfileAccentColor = true,
-                hasEmojiBackground = true, botGroupAdminRights = true, botChannelAdminRights = true,
-                botCanSetVerificationDescription = true,
-                hasBusinessBotManageBar = true, botCanEdit = true, botShortDescription = "Search GIFs inline", botCommandCount = 12,
-                actionBarState = 4, botDescription = "Search and send GIFs without leaving the chat", botHasDescriptionPhoto = true,
-                hasTextComposition = true, botHasDescriptionAnimation = true, botRevenueStatistics = true, botHasWebAppColors = true,
-                availableReactionsState = 1, hasAnimatedChatPhoto = true, photoByYou = true, businessBotPaused = true, textCompositionFixText = true,
-                hasMessageSenderChoice = true, textCompositionAddEmojis = true, aiTranslateLanguage = "es", aiStyleName = "formal",
-                isReadOnlyGroup = true, businessBotCannotReply = true,
-                isTextOnlyGroup = true, botConnectsToBusiness = true, businessInfoState = 7,
-                businessOpeningHoursState = 129601358, businessLocationState = 4,
-                businessOpeningHoursTimeZoneId = "America/Chicago",
-                isReactionsOffGroup = true, businessGreetingState = 234239, businessAwayState = 3730733,
-                isLinkPreviewsOffGroup = true,
-                isPinningOffGroup = true,
-                isInvitesOffGroup = true,
-                isOtherMessagesOffGroup = true,
-                isPollsOffGroup = true,
-                isInfoLockedGroup = true,
-                isTopicsLockedGroup = true, botSupportsGuestQueries = true, botCanJoinAttachmentMenu = true, botHasTopicSidebar = true,
-                isTagEditableGroup = true, secretChatOrigin = 1, secretChatLayer = 144, botCanManageBots = true, botHasTopics = true,
-                botAllowsTopicCreation = true, botIsGuard = true,
-                secretChatState = 2, hasPublicPhoto = true, hasPersonalPhoto = true, showsGiftButton = true, userRatingLevel = 3,
-                hasHiddenMembers = true, hasAggressiveAntiSpamEnabled = true, hasCustomEmojiStickerSet = true, storiesMuted = true, mainProfileTabState = 1,
-                previewHidden = true, storyPosterHidden = true, hasCustomStorySound = true, hasCustomSound = true, muteUntilEpochSeconds = 1800000000L,
-                usesUnofficialApp = true, groupInCommonCount = 3, hasPinnedStories = true, mentionAlertsOff = true, pinnedAlertsOff = true,
-                giftCount = 4, myBoostCount = 2, hasPostedToProfileStories = true, unrestrictBoostCount = 3, birthdateCode = 19920601,
-                restrictedCount = 2, bannedCount = 5, administratorCount = 3, canSendGift = true, botReadsAllGroupMessages = true, botCanJoinGroups = true,
-                verificationWarningState = 1, restrictionState = 2, botNeedsLocation = true, canHaveSponsoredMessages = true, hasPaidMediaAllowed = true,
-                paidMessageStarCount = 25L, hasGuardBot = true, isInCommunity = true, wasUpgradedFromBasicGroup = true, canHideMembers = true,
-                hasAutomaticTranslation = true, hasLinkedChat = true, canSetLocation = true, memberListUnavailable = true, cannotBeReported = true,
-                hasPrimaryInviteLink = true, hasPaidInviteLink = true, inviteLinkExpirationDate = 2000000000,
-                isHiddenInCommunity = true, inviteLinkExpiredMemberCount = 3,
-                communityHistoryHidden = true, communityAddChatRequestCount = 3,
-                joinByRequest = true, joinToSendMessages = true, hasLocation = true, canSetStickerSet = true, hasProfileAudio = true, hasTonWalletCard = true,
-                isDirectMessagesGroup = true, isBroadcastGroup = true, canToggleAggressiveAntiSpam = true, canGetStatistics = true, botActiveUserCount = 1234,
-                hasDirectMessagesGroup = true, hasForumTabs = true, isAdministeredDirectMessagesGroup = true, cannotBeCalled = true, noVideoCalls = true,
-                signMessages = true, showMessageSender = true, hasForumSidebar = true, isSlowModeEnabled = true, canGetRevenueStatistics = true,
-                canGetStarRevenueStatistics = true, boostLevel = 3, memberCount = 42, supergroupCreatedDate = 1577836800,
-                canEnablePaidReaction = true, canEnablePaidMessages = true, historyVisibleToNewMembers = true, hasGroupStickerSet = true,
-                myRoleState = 2, myMemberUntilDate = 2000000000, basicGroupState = 2, setChatBackground = true, hasPersonalChat = true, hasSharedTheme = true,
-                botVerified = true, publicUsername = "linkpoint_flip", hasCollectibleUsername = true, hasDisabledUsername = true,
-                hasSecondaryUsername = true, hasBotVerificationIcon = true, userLanguageCode = "en",
-                sponsoredMessagesEnabled = true, isVerified = true, isBot = true, voiceNotesRestricted = true, privateForwards = true,
-                privateCalls = true, phonePrivacyException = true, incomingPaidMessageStarCount = 7L,
+                verificationWarningState = 1, restrictionState = 2,
+                paidMessageStarCount = 25L,
+                secondaryMetadata = sampleRoundTripSecondaryMetadata(),
             )
         assertEquals(model, CachedChat.fromModel(model).toModel())
     }
@@ -629,6 +581,214 @@ class ChatCacheTest {
     }
 }
 
+class ChatCachePinnedIdsTest {
+    private lateinit var root: File
+    private lateinit var store: ChatCacheStore
+
+    @Before
+    fun setUp() {
+        root = Files.createTempDirectory("chat-cache-pinned-test").toFile()
+        store = ChatCacheStore(root)
+    }
+
+    @After
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun decodePinnedChatIdHandlesNegativeIdsStringsEscapesAndInvalidChatType() {
+        val supergroupId = -1001234567890L
+        val pinnedChat = sampleChat(supergroupId).copy(isPinned = true)
+        val unpinnedSpoof =
+            sampleChat(supergroupId).copy(
+                isPinned = false,
+                title = "Fake \"isPinned\":true title",
+                lastMessage = "{\"isPinned\":true,\"id\":$supergroupId}",
+            )
+        assertEquals(supergroupId, ChatCacheCodec.decodePinnedChatId(ChatCacheCodec.encodeChat(pinnedChat)))
+        assertNull(ChatCacheCodec.decodePinnedChatId(ChatCacheCodec.encodeChat(unpinnedSpoof)))
+        assertEquals(Long.MIN_VALUE, ChatCacheCodec.decodePinnedChatId("""{"id":${Long.MIN_VALUE},"isPinned":true}"""))
+        assertEquals(0L, ChatCacheCodec.decodePinnedChatId("""{"isPinned":true}"""))
+        assertEquals(42L, ChatCacheCodec.decodePinnedChatId("""{"\u0069d":42,"isPinned":true,"chatType":null}"""))
+        assertEquals(-99L, ChatCacheCodec.decodePinnedChatId("""{"id":7,"isPinned":false,"isPinned":true,"id":-99}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":7,"isPinned":true,"isPinned":false}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":7,"extra":{"isPinned":true},"items":[{"isPinned":true}]}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":1,"isPinned":true,"chatType":"NOPE"}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":1,"isPinned":true"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("""{"id":1,"isPinned":true,"title":"\u12"}"""))
+        assertNull(ChatCacheCodec.decodePinnedChatId("not json"))
+        assertNull(ChatCacheCodec.decodePinnedChatId("{}"))
+        assertNull(ChatCacheCodec.decodePinnedChatId(""))
+    }
+
+    @Test
+    fun failedAtomicSavePreservesCachedPinnedIds() {
+        store.saveChats(listOf(sampleChat(1L).copy(isPinned = false), sampleChat(2L).copy(isPinned = true)))
+        store.saveMessages(1L, listOf(minimalMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(minimalMessage(20L, 2L)))
+
+        val failingIo =
+            sequence {
+                yield(sampleChat(1L).copy(isPinned = true))
+                yield(sampleChat(2L).copy(isPinned = false))
+                throw IOException("disk full")
+            }
+        assertTrue(runCatching { store.saveChats(failingIo) }.exceptionOrNull() is IOException)
+
+        val failingOom =
+            sequence {
+                yield(sampleChat(1L).copy(isPinned = true))
+                throw OutOfMemoryError("simulated OOM")
+            }
+        assertTrue(runCatching { store.saveChats(failingOom) }.exceptionOrNull() is OutOfMemoryError)
+
+        store.setMaxBytes(0L)
+        assertTrue(store.enforceLimit() > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(minimalMessage(20L, 2L)), store.loadMessages(2L))
+    }
+
+    @Test
+    fun enforceLimitRefreshesPinnedIdsOnExternalOverwriteAndDeletion() {
+        store.saveChats(listOf(sampleChat(1L).copy(isPinned = true), sampleChat(2L).copy(isPinned = false)))
+        store.saveMessages(1L, listOf(minimalMessage(10L, 1L)))
+        store.saveMessages(2L, listOf(minimalMessage(20L, 2L)))
+
+        val chatsFile = File(root, "chats.jsonl")
+        val updated =
+            listOf(
+                ChatCacheCodec.encodeChat(sampleChat(1L).copy(isPinned = false, title = "Unpinned externally")),
+                ChatCacheCodec.encodeChat(sampleChat(2L).copy(isPinned = true, title = "Pinned externally")),
+            ).joinToString("\n", postfix = "\n")
+        chatsFile.writeText(updated, Charsets.UTF_8)
+        chatsFile.setLastModified(System.currentTimeMillis() + 5_000L)
+
+        store.setMaxBytes(0L)
+        assertTrue(store.enforceLimit() > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(1L))
+        assertEquals(listOf(minimalMessage(20L, 2L)), store.loadMessages(2L))
+
+        assertTrue(chatsFile.delete())
+        assertTrue(store.enforceLimit() > 0L)
+        assertEquals(emptyList<CachedMessage>(), store.loadMessages(2L))
+    }
+
+    @Test
+    fun enforceLimitColdStartScansNegativePinnedIdsAndSkipsInvalidLines() {
+        val pinnedId = -1009876543210L
+        val spoofId = -1001111111111L
+        val invalidTypeId = 3L
+        File(root, "chats.jsonl").writeText(
+            listOf(
+                "{corrupt",
+                ChatCacheCodec.encodeChat(sampleChat(pinnedId).copy(isPinned = true)),
+                ChatCacheCodec.encodeChat(sampleChat(spoofId).copy(isPinned = false, title = "\"isPinned\":true")),
+                """{"id":$invalidTypeId,"isPinned":true,"chatType":"INVALID"}""",
+            ).joinToString("\n", postfix = "\n"),
+            Charsets.UTF_8,
+        )
+        val coldStore = ChatCacheStore(root)
+        coldStore.saveMessages(pinnedId, listOf(minimalMessage(1L, pinnedId)))
+        coldStore.saveMessages(spoofId, listOf(minimalMessage(2L, spoofId)))
+        coldStore.saveMessages(invalidTypeId, listOf(minimalMessage(3L, invalidTypeId)))
+        coldStore.setMaxBytes(0L)
+
+        assertTrue(coldStore.enforceLimit() > 0L)
+        assertEquals(listOf(minimalMessage(1L, pinnedId)), coldStore.loadMessages(pinnedId))
+        assertEquals(emptyList<CachedMessage>(), coldStore.loadMessages(spoofId))
+        assertEquals(emptyList<CachedMessage>(), coldStore.loadMessages(invalidTypeId))
+    }
+
+    @Test
+    fun benchmarkPinnedScanReducesLatencyAndAllocationsOn500Chats() {
+        val chats =
+            (1..500).map { i ->
+                val id = if (i % 2 == 0) -1000000000L - i else i.toLong()
+                sampleChat(id).copy(isPinned = i % 10 == 0)
+            }
+        store.saveChats(chats)
+        store.saveMessages(1L, listOf(minimalMessage(10L, 1L)))
+        store.setMaxBytes(0L)
+        val chatsFile = File(root, "chats.jsonl")
+        val lines = chatsFile.readLines(Charsets.UTF_8)
+        val expectedPinned = chats.filter { it.isPinned }.map { it.id }.toSet()
+
+        val fullResult = measureScan(lines) { line -> ChatCacheCodec.decodeChat(line)?.takeIf { it.isPinned }?.id }
+        val fastResult = measureScan(lines) { line -> ChatCacheCodec.decodePinnedChatId(line) }
+        val warmStartNs = System.nanoTime()
+        store.enforceLimit()
+        val warmElapsedUs = (System.nanoTime() - warmStartNs) / 1_000L
+
+        assertEquals(expectedPinned, fullResult.pinnedIds)
+        assertEquals(expectedPinned, fastResult.pinnedIds)
+        if (fullResult.allocatedBytes > 0L) {
+            assertTrue(
+                "Expected fast scan (${fastResult.allocatedBytes}B) to allocate far less than full decode (${fullResult.allocatedBytes}B)",
+                fastResult.allocatedBytes * 5 < fullResult.allocatedBytes,
+            )
+        }
+        println(
+            "ChatCache benchmark (500 chats): fullDecode=${fullResult.elapsedUs}us/${fullResult.allocatedBytes}B, " +
+                "fastScan=${fastResult.elapsedUs}us/${fastResult.allocatedBytes}B, warmEnforceLimit=${warmElapsedUs}us",
+        )
+    }
+}
+
+private fun minimalMessage(
+    id: Long,
+    chatId: Long,
+): CachedMessage =
+    CachedMessage.fromModel(
+        MessageModel(
+            id = id,
+            chatId = chatId,
+            senderName = "Alice",
+            text = "hi",
+            time = "12:00",
+            isOutbound = false,
+        ),
+    )
+
+private data class ScanMeasurement(
+    val pinnedIds: Set<Long>,
+    val elapsedUs: Long,
+    val allocatedBytes: Long,
+)
+
+private fun measureScan(
+    lines: List<String>,
+    extractor: (String) -> Long?,
+): ScanMeasurement {
+    // Warm up JIT before measuring.
+    repeat(3) { lines.mapNotNull(extractor).toSet() }
+    val allocatedBytesFn = threadAllocatedBytesReader()
+    val beforeBytes = allocatedBytesFn()
+    val startNs = System.nanoTime()
+    var result: Set<Long> = emptySet()
+    repeat(5) {
+        result = lines.mapNotNull(extractor).toSet()
+    }
+    val elapsedUs = (System.nanoTime() - startNs) / 5_000L
+    val allocatedBytes = (allocatedBytesFn() - beforeBytes) / 5L
+    return ScanMeasurement(result, elapsedUs, allocatedBytes)
+}
+
+private fun threadAllocatedBytesReader(): () -> Long =
+    runCatching {
+        val factoryClass = Class.forName("java.lang.management.ManagementFactory")
+        val mxBeanInterface = Class.forName("com.sun.management.ThreadMXBean")
+        val bean = factoryClass.getMethod("getThreadMXBean").invoke(null)
+        val method = mxBeanInterface.getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+
+        @Suppress("DEPRECATION")
+        val tid = Thread.currentThread().id
+        val reader: () -> Long = { (method.invoke(bean, tid) as? Long) ?: 0L }
+        reader
+    }.getOrElse {
+        { 0L }
+    }
+
 private fun defaultCachedChat(id: Long): CachedChat =
     CachedChat(
         id = id,
@@ -677,6 +837,255 @@ private fun sampleChatBase(id: Long): CachedChat =
         unreadMentionCount = 2,
         unreadReactionCount = 1,
         unreadPollVoteCount = 4,
+        blockListState = 1,
+        secondaryMetadata =
+            ChatSecondaryMetadata(
+                businessInfoState =
+                    BusinessInfoLabel.stateOf(
+                        hasBusinessInfo = true,
+                        hasBusinessStartPage = true,
+                        hasStartPageSticker = true,
+                    ),
+                businessOpeningHoursState =
+                    BusinessOpeningHoursLabel.stateOf(
+                        hasBusinessOpeningHours = true,
+                        intervalCount = 7,
+                        daysCovered = 5,
+                        weeklyQuarterHours = 162,
+                    ),
+                businessLocationState = BusinessLocationLabel.stateOfDetail(hasBusinessLocation = true, detailCode = 3),
+                businessGreetingState =
+                    BusinessGreetingLabel.stateOf(
+                        hasBusinessGreetingMessage = true,
+                        inactivityDays = 7,
+                        recipientsCode = 3,
+                        namedChats = 4,
+                    ),
+                businessAwayState =
+                    BusinessAwayMessageLabel.stateOf(
+                        hasAwayMessage = true,
+                        offlineOnly = true,
+                        scheduleCode = 3,
+                        recipientsCode = 3,
+                        namedChats = 5,
+                        customWindowDays = 14,
+                    ),
+                hasScheduledMessages = true,
+                hasProtectedContent = true,
+                viewAsTopics = true,
+                isTranslatable = true,
+                hasWelcomeMessages = true,
+                welcomeMessageCount = 3,
+                defaultDisableNotification = true,
+                videoChatState = 2,
+                videoChatHasDefaultParticipant = true,
+                pendingJoinRequestCount = 3,
+                hasEmojiStatus = true,
+                emojiStatusExpirationDate = 2000000000,
+                hasReplyKeyboard = true,
+                hasGiftColors = true,
+                hasProfileAccentColor = true,
+                hasEmojiBackground = true,
+                hasBusinessBotManageBar = true,
+                actionBarState = 4,
+                hasTextComposition = true,
+                availableReactionsState = 2,
+                hasMessageSenderChoice = true,
+                isReadOnlyGroup = true,
+                isTextOnlyGroup = true,
+                businessOpeningHoursTimeZoneId = "America/Chicago",
+                isReactionsOffGroup = true,
+                isLinkPreviewsOffGroup = true,
+                isPinningOffGroup = true,
+                isInvitesOffGroup = true,
+                isOtherMessagesOffGroup = true,
+                isPollsOffGroup = true,
+                isInfoLockedGroup = true,
+                isTopicsLockedGroup = true,
+                isTagEditableGroup = true,
+                secretChatOrigin = 1,
+                secretChatLayer = 144,
+                secretChatState = 2,
+                hasPublicPhoto = true,
+                hasPersonalPhoto = true,
+                showsGiftButton = true,
+                userRatingLevel = 3,
+            ),
+    )
+
+private fun CachedChat.withSampleChatPermissions(): CachedChat =
+    copy(
+        verificationWarningState = 1,
+        restrictionState = 2,
+        paidMessageStarCount = 25L,
+        secondaryMetadata =
+            (secondaryMetadata ?: ChatSecondaryMetadata.EMPTY).copy(
+                hasHiddenMembers = true,
+                hasAggressiveAntiSpamEnabled = true,
+                hasCustomEmojiStickerSet = true,
+                storiesMuted = true,
+                previewHidden = true,
+                storyPosterHidden = true,
+                hasCustomStorySound = true,
+                hasCustomSound = true,
+                muteUntilEpochSeconds = 1800000000L,
+                usesUnofficialApp = true,
+                groupInCommonCount = 3,
+                mentionAlertsOff = true,
+                pinnedAlertsOff = true,
+                hasPinnedStories = true,
+                canSetStickerSet = true,
+                giftCount = 4,
+                acceptedGiftTypeMask = 21,
+                myBoostCount = 2,
+                hasPostedToProfileStories = true,
+                unrestrictBoostCount = 3,
+                birthdateCode = 19920601,
+                restrictedCount = 2,
+                bannedCount = 5,
+                administratorCount = 3,
+                canSendGift = true,
+                basicGroupCreatedByYou = true,
+                botVerificationDescription = "Verified as the official channel",
+                businessStartPageTitle = "Welcome to the bakery",
+                businessStartPageMessage = "Fresh bread daily",
+                canHaveSponsoredMessages = true,
+                hasPaidMediaAllowed = true,
+                hasGuardBot = true,
+                isInCommunity = true,
+                wasUpgradedFromBasicGroup = true,
+                canHideMembers = true,
+                canSetLocation = true,
+                phonePrivacyException = true,
+                cannotBeCalled = true,
+                cannotBeReported = true,
+                noVideoCalls = true,
+                hasAutomaticTranslation = true,
+                hasLinkedChat = true,
+                joinByRequest = true,
+                joinToSendMessages = true,
+                hasProfileAudio = true,
+                hasTonWalletCard = true,
+                hasLocation = true,
+                canToggleAggressiveAntiSpam = true,
+                canGetStatistics = true,
+                canGetRevenueStatistics = true,
+                canGetStarRevenueStatistics = true,
+                canEnablePaidReaction = true,
+                canEnablePaidMessages = true,
+                historyVisibleToNewMembers = true,
+                hasGroupStickerSet = true,
+                hasPrimaryInviteLink = true,
+                hasPaidInviteLink = true,
+                inviteLinkExpirationDate = 2000000000,
+                inviteLinkExpiredMemberCount = 3,
+                isHiddenInCommunity = true,
+                communityHistoryHidden = true,
+                communityAddChatRequestCount = 3,
+                setChatBackground = true,
+                hasPersonalChat = true,
+                hasSharedTheme = true,
+                revenueState =
+                    RevenueStateLabel.stateOf(
+                        withdrawalEnabled = true,
+                        hasAvailable = true,
+                        hasBalance = true,
+                        hasTotal = true,
+                    ),
+            ),
+    )
+
+private fun CachedChat.withSampleChatProfile(): CachedChat =
+    copy(
+        secondaryMetadata =
+            (secondaryMetadata ?: ChatSecondaryMetadata.EMPTY).copy(
+                isDirectMessagesGroup = true,
+                isBroadcastGroup = true,
+                botVerified = true,
+                voiceNotesRestricted = true,
+                privateForwards = true,
+                privateCalls = true,
+                hasDirectMessagesGroup = true,
+                hasForumTabs = true,
+                sponsoredMessagesEnabled = true,
+                mainProfileTabState = 1,
+                isAdministeredDirectMessagesGroup = true,
+                incomingPaidMessageStarCount = 7L,
+                signMessages = true,
+                ratingAtMaximumLevel = true,
+                pendingRatingLevel = 4,
+                pendingRatingDate = 1799107200,
+                hasUserNote = true,
+                ratingProgressPercent = 42,
+                botInfoState =
+                    BotInfoStateLabel.stateOf(
+                        hasMediaPreviews = true,
+                        canManageEmojiStatus = true,
+                        hasMenuButton = true,
+                        hasAffiliateProgram = true,
+                        canVerifyAccounts = true,
+                    ),
+                showMessageSender = true,
+                photoByYou = true,
+                hasForumSidebar = true,
+                botGroupAdminRights = true,
+                botChannelAdminRights = true,
+                botCanSetVerificationDescription = true,
+                isSlowModeEnabled = true,
+                botCanEdit = true,
+                botShortDescription = "Search GIFs inline",
+                botCommandCount = 12,
+                boostLevel = 3,
+                botDescription = "Search and send GIFs without leaving the chat",
+                botHasDescriptionPhoto = true,
+                botHasDescriptionAnimation = true,
+                botRevenueStatistics = true,
+                botHasWebAppColors = true,
+                hasAnimatedChatPhoto = true,
+                businessBotPaused = true,
+                textCompositionFixText = true,
+                memberCount = 42,
+                businessBotCannotReply = true,
+                textCompositionAddEmojis = true,
+                aiTranslateLanguage = "es",
+                aiStyleName = "formal",
+                supergroupCreatedDate = 1577836800,
+                myRoleState = 2,
+                myMemberUntilDate = 2000000000,
+                basicGroupState = 2,
+                botHasManager = true,
+                botInlinePlaceholder = "Search GIFs",
+                publicUsername = "linkpoint_flip",
+                hasCollectibleUsername = true,
+                hasDisabledUsername = true,
+                hasSecondaryUsername = true,
+                hasBotVerificationIcon = true,
+                botPrivacyPolicyUrl = "https://example.com/privacy",
+                userLanguageCode = "en",
+                botCanJoinAttachmentMenu = true,
+                botHasTopicSidebar = true,
+                botActiveUserCount = 1234,
+                isVerified = true,
+                botHasTopics = true,
+                botAllowsTopicCreation = true,
+                botIsGuard = true,
+                botSupportsGuestQueries = true,
+                isBot = true,
+                botReadsAllGroupMessages = true,
+                botCanJoinGroups = true,
+                botNeedsLocation = true,
+                botConnectsToBusiness = true,
+                botCanManageBots = true,
+            ),
+    )
+
+private fun sampleRoundTripSecondaryMetadata(): ChatSecondaryMetadata =
+    sampleRoundTripSecondaryPart1()
+        .sampleRoundTripSecondaryPart2()
+        .sampleRoundTripSecondaryPart3()
+
+private fun sampleRoundTripSecondaryPart1(): ChatSecondaryMetadata =
+    ChatSecondaryMetadata(
         hasScheduledMessages = true,
         hasProtectedContent = true,
         viewAsTopics = true,
@@ -684,35 +1093,68 @@ private fun sampleChatBase(id: Long): CachedChat =
         hasWelcomeMessages = true,
         welcomeMessageCount = 3,
         defaultDisableNotification = true,
-        blockListState = 1,
-        videoChatState = 2,
+        videoChatState = 1,
         videoChatHasDefaultParticipant = true,
-        pendingJoinRequestCount = 3,
-        hasEmojiStatus = true,
+        pendingJoinRequestCount = 1,
         emojiStatusExpirationDate = 2000000000,
+        hasEmojiStatus = true,
+        botInlinePlaceholder = "Search GIFs",
+        botPrivacyPolicyUrl = "https://example.com/privacy",
+        botHasManager = true,
         hasReplyKeyboard = true,
+        ratingAtMaximumLevel = true,
+        pendingRatingLevel = 4,
+        pendingRatingDate = 1799107200,
+        hasUserNote = true,
+        ratingProgressPercent = 42,
+        basicGroupCreatedByYou = true,
+        botVerificationDescription = "Verified as the official channel",
+        businessStartPageTitle = "Welcome to the bakery",
+        businessStartPageMessage = "Fresh bread daily",
+        botInfoState = 31,
+        revenueState = 15,
+        acceptedGiftTypeMask = 21,
         hasGiftColors = true,
         hasProfileAccentColor = true,
         hasEmojiBackground = true,
+        botGroupAdminRights = true,
+        botChannelAdminRights = true,
+        botCanSetVerificationDescription = true,
         hasBusinessBotManageBar = true,
+        botCanEdit = true,
+        botShortDescription = "Search GIFs inline",
+        botCommandCount = 12,
         actionBarState = 4,
+        botDescription = "Search and send GIFs without leaving the chat",
+        botHasDescriptionPhoto = true,
         hasTextComposition = true,
-        availableReactionsState = 2,
+        botHasDescriptionAnimation = true,
+        botRevenueStatistics = true,
+        botHasWebAppColors = true,
+        availableReactionsState = 1,
+        hasAnimatedChatPhoto = true,
+        photoByYou = true,
+        businessBotPaused = true,
+        textCompositionFixText = true,
         hasMessageSenderChoice = true,
+        textCompositionAddEmojis = true,
+        aiTranslateLanguage = "es",
+        aiStyleName = "formal",
         isReadOnlyGroup = true,
+        businessBotCannotReply = true,
         isTextOnlyGroup = true,
-        hasBusinessStartPage = true,
-        hasBusinessStartPageSticker = true,
-        hasBusinessOpeningHours = true,
-        businessOpeningHoursIntervalCount = 7,
-        businessOpeningHoursDaysCovered = 5,
-        businessOpeningHoursWeeklyQuarterHours = 162,
+        botConnectsToBusiness = true,
+        businessInfoState = 7,
+        businessOpeningHoursState = 129601358,
+        businessLocationState = 4,
         businessOpeningHoursTimeZoneId = "America/Chicago",
-        hasBusinessLocation = true,
-        businessLocationDetailCode = 3,
         isReactionsOffGroup = true,
-        hasBusinessGreetingMessage = true,
-        hasBusinessAwayMessage = true,
+        businessGreetingState = 234239,
+        businessAwayState = 3730733,
+    )
+
+private fun ChatSecondaryMetadata.sampleRoundTripSecondaryPart2(): ChatSecondaryMetadata =
+    copy(
         isLinkPreviewsOffGroup = true,
         isPinningOffGroup = true,
         isInvitesOffGroup = true,
@@ -720,23 +1162,26 @@ private fun sampleChatBase(id: Long): CachedChat =
         isPollsOffGroup = true,
         isInfoLockedGroup = true,
         isTopicsLockedGroup = true,
+        botSupportsGuestQueries = true,
+        botCanJoinAttachmentMenu = true,
+        botHasTopicSidebar = true,
         isTagEditableGroup = true,
         secretChatOrigin = 1,
         secretChatLayer = 144,
+        botCanManageBots = true,
+        botHasTopics = true,
+        botAllowsTopicCreation = true,
+        botIsGuard = true,
         secretChatState = 2,
-        hasBusinessInfo = true,
         hasPublicPhoto = true,
         hasPersonalPhoto = true,
         showsGiftButton = true,
         userRatingLevel = 3,
-    )
-
-private fun CachedChat.withSampleChatPermissions(): CachedChat =
-    copy(
         hasHiddenMembers = true,
         hasAggressiveAntiSpamEnabled = true,
         hasCustomEmojiStickerSet = true,
         storiesMuted = true,
+        mainProfileTabState = 1,
         previewHidden = true,
         storyPosterHidden = true,
         hasCustomStorySound = true,
@@ -744,12 +1189,10 @@ private fun CachedChat.withSampleChatPermissions(): CachedChat =
         muteUntilEpochSeconds = 1800000000L,
         usesUnofficialApp = true,
         groupInCommonCount = 3,
+        hasPinnedStories = true,
         mentionAlertsOff = true,
         pinnedAlertsOff = true,
-        hasPinnedStories = true,
-        canSetStickerSet = true,
         giftCount = 4,
-        acceptedGiftTypeMask = 21,
         myBoostCount = 2,
         hasPostedToProfileStories = true,
         unrestrictBoostCount = 3,
@@ -758,137 +1201,79 @@ private fun CachedChat.withSampleChatPermissions(): CachedChat =
         bannedCount = 5,
         administratorCount = 3,
         canSendGift = true,
-        basicGroupCreatedByYou = true,
-        botVerificationDescription = "Verified as the official channel",
-        businessStartPageTitle = "Welcome to the bakery",
-        businessStartPageMessage = "Fresh bread daily",
-        businessAwayOfflineOnly = true,
-        businessAwayScheduleCode = 3,
-        businessAwayRecipientsCode = 3,
-        businessAwayNamedChats = 5,
-        businessAwayCustomWindowDays = 14,
-        businessGreetingInactivityDays = 7,
-        businessGreetingRecipientsCode = 3,
-        businessGreetingNamedChats = 4,
-        verificationWarningState = 1,
+        botReadsAllGroupMessages = true,
+        botCanJoinGroups = true,
+        botNeedsLocation = true,
         canHaveSponsoredMessages = true,
         hasPaidMediaAllowed = true,
-        restrictionState = 2,
         hasGuardBot = true,
         isInCommunity = true,
         wasUpgradedFromBasicGroup = true,
         canHideMembers = true,
-        canSetLocation = true,
-        paidMessageStarCount = 25L,
-        phonePrivacyException = true,
-        cannotBeCalled = true,
-        cannotBeReported = true,
-        noVideoCalls = true,
         hasAutomaticTranslation = true,
         hasLinkedChat = true,
+        canSetLocation = true,
+        memberListUnavailable = true,
+        cannotBeReported = true,
+        hasPrimaryInviteLink = true,
+        hasPaidInviteLink = true,
+        inviteLinkExpirationDate = 2000000000,
+        isHiddenInCommunity = true,
+        inviteLinkExpiredMemberCount = 3,
+    )
+
+private fun ChatSecondaryMetadata.sampleRoundTripSecondaryPart3(): ChatSecondaryMetadata =
+    copy(
+        communityHistoryHidden = true,
+        communityAddChatRequestCount = 3,
         joinByRequest = true,
         joinToSendMessages = true,
+        hasLocation = true,
+        canSetStickerSet = true,
         hasProfileAudio = true,
         hasTonWalletCard = true,
-        hasLocation = true,
+        isDirectMessagesGroup = true,
+        isBroadcastGroup = true,
         canToggleAggressiveAntiSpam = true,
         canGetStatistics = true,
+        botActiveUserCount = 1234,
+        hasDirectMessagesGroup = true,
+        hasForumTabs = true,
+        isAdministeredDirectMessagesGroup = true,
+        cannotBeCalled = true,
+        noVideoCalls = true,
+        signMessages = true,
+        showMessageSender = true,
+        hasForumSidebar = true,
+        isSlowModeEnabled = true,
         canGetRevenueStatistics = true,
         canGetStarRevenueStatistics = true,
+        boostLevel = 3,
+        memberCount = 42,
+        supergroupCreatedDate = 1577836800,
         canEnablePaidReaction = true,
         canEnablePaidMessages = true,
         historyVisibleToNewMembers = true,
         hasGroupStickerSet = true,
-        hasPrimaryInviteLink = true,
-        hasPaidInviteLink = true,
-        inviteLinkExpirationDate = 2000000000,
-        inviteLinkExpiredMemberCount = 3,
-        isHiddenInCommunity = true,
-        communityHistoryHidden = true,
-        communityAddChatRequestCount = 3,
-        setChatBackground = true,
-        hasPersonalChat = true,
-        hasSharedTheme = true,
-        revenueWithdrawalEnabled = true,
-    )
-
-private fun CachedChat.withSampleChatProfile(): CachedChat =
-    copy(
-        hasAvailableRevenue = true,
-        isDirectMessagesGroup = true,
-        isBroadcastGroup = true,
-        botVerified = true,
-        voiceNotesRestricted = true,
-        privateForwards = true,
-        privateCalls = true,
-        hasDirectMessagesGroup = true,
-        hasForumTabs = true,
-        sponsoredMessagesEnabled = true,
-        mainProfileTabState = 1,
-        isAdministeredDirectMessagesGroup = true,
-        incomingPaidMessageStarCount = 7L,
-        signMessages = true,
-        ratingAtMaximumLevel = true,
-        pendingRatingLevel = 4,
-        pendingRatingDate = 1799107200,
-        hasUserNote = true,
-        ratingProgressPercent = 42,
-        botHasMediaPreviews = true,
-        botCanManageEmojiStatus = true,
-        hasRevenueBalance = true,
-        hasRevenueTotal = true,
-        showMessageSender = true,
-        botHasMenuButton = true,
-        photoByYou = true,
-        hasForumSidebar = true,
-        botHasAffiliateProgram = true,
-        botCanVerifyAccounts = true,
-        botGroupAdminRights = true,
-        botChannelAdminRights = true,
-        botCanSetVerificationDescription = true,
-        isSlowModeEnabled = true,
-        botCanEdit = true,
-        botShortDescription = "Search GIFs inline",
-        botCommandCount = 12,
-        boostLevel = 3,
-        botDescription = "Search and send GIFs without leaving the chat",
-        botHasDescriptionPhoto = true,
-        botHasDescriptionAnimation = true,
-        botRevenueStatistics = true,
-        botHasWebAppColors = true,
-        hasAnimatedChatPhoto = true,
-        businessBotPaused = true,
-        textCompositionFixText = true,
-        memberCount = 42,
-        businessBotCannotReply = true,
-        textCompositionAddEmojis = true,
-        aiTranslateLanguage = "es",
-        aiStyleName = "formal",
-        supergroupCreatedDate = 1577836800,
         myRoleState = 2,
         myMemberUntilDate = 2000000000,
         basicGroupState = 2,
-        botHasManager = true,
-        botInlinePlaceholder = "Search GIFs",
+        setChatBackground = true,
+        hasPersonalChat = true,
+        hasSharedTheme = true,
+        botVerified = true,
         publicUsername = "linkpoint_flip",
         hasCollectibleUsername = true,
         hasDisabledUsername = true,
         hasSecondaryUsername = true,
         hasBotVerificationIcon = true,
-        botPrivacyPolicyUrl = "https://example.com/privacy",
         userLanguageCode = "en",
-        botCanJoinAttachmentMenu = true,
-        botHasTopicSidebar = true,
-        botActiveUserCount = 1234,
+        sponsoredMessagesEnabled = true,
         isVerified = true,
-        botHasTopics = true,
-        botAllowsTopicCreation = true,
-        botIsGuard = true,
-        botSupportsGuestQueries = true,
         isBot = true,
-        botReadsAllGroupMessages = true,
-        botCanJoinGroups = true,
-        botNeedsLocation = true,
-        botConnectsToBusiness = true,
-        botCanManageBots = true,
+        voiceNotesRestricted = true,
+        privateForwards = true,
+        privateCalls = true,
+        phonePrivacyException = true,
+        incomingPaidMessageStarCount = 7L,
     )

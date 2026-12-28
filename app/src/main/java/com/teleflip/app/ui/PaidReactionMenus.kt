@@ -1,10 +1,12 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PaidReactorSummary
 import com.teleflip.app.model.StarsPaymentErrorMatcher
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.telegram.PaidReactionSenderChoice
 import com.teleflip.app.telegram.TelegramManager
@@ -24,40 +26,58 @@ class PaidReactionMenus(
     private val notify: (String, Boolean) -> Unit,
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
 ) {
-    fun showAmountPicker(msg: MessageModel) {
+    fun showAmountPicker(
+        msg: MessageModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val options = mutableListOf<MenuOption>()
         PRESET_STAR_AMOUNTS.forEach { amount ->
             val label = "⭐ $amount ${starUnit(amount)}"
             options.add(
                 MenuOption(options.size + 1, label) {
-                    showIdentityPicker(msg, amount)
+                    showIdentityPicker(msg, amount, onBack = { showAmountPicker(msg, onBack) })
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "⌨️ Custom amount...") {
-                showCustomAmountDialog(msg)
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_custom_amount)) {
+                showCustomAmountDialog(msg, onBack = { showAmountPicker(msg, onBack) })
             },
         )
-        OptionsMenuDialog(activity, "Send Star Reaction", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "Send Star Reaction",
+            options = options,
+            onCancel = onBack,
+        ).show()
     }
 
-    private fun showCustomAmountDialog(msg: MessageModel) {
+    private fun showCustomAmountDialog(
+        msg: MessageModel,
+        initial: String = "",
+        onBack: (() -> Unit)? = null,
+    ) {
         if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             context = activity,
             title = "Enter Star Amount",
+            initial = initial,
             numeric = true,
             numericProfile = KeypadInputType.INTEGER,
             hint = "$MIN_STAR_AMOUNT - $MAX_STAR_AMOUNT",
             submitLabel = "Next",
+            onCancel = onBack,
         ) { raw ->
             val amount = raw.trim().toLongOrNull()
             if (amount == null || amount !in MIN_STAR_AMOUNT..MAX_STAR_AMOUNT) {
                 notify("Enter a Star amount between $MIN_STAR_AMOUNT and $MAX_STAR_AMOUNT", true)
             } else {
-                showIdentityPicker(msg, amount)
+                showIdentityPicker(
+                    msg = msg,
+                    starCount = amount,
+                    onBack = { showCustomAmountDialog(msg, initial = amount.toString(), onBack = onBack) },
+                )
             }
         }.show()
     }
@@ -65,28 +85,49 @@ class PaidReactionMenus(
     fun showIdentityPicker(
         msg: MessageModel,
         starCount: Long,
+        onBack: (() -> Unit)? = null,
     ) {
         telegramManager.fetchAvailablePaidReactionSenders(msg.chatId) { ownedChannels ->
             if (activity.isFinishing || activity.isDestroyed) return@fetchAvailablePaidReactionSenders
             val options = mutableListOf<MenuOption>()
             options.add(
-                MenuOption(options.size + 1, "👤 Public (Show my name)") {
-                    showSpendConfirmDialog(msg, starCount, PaidReactionSenderChoice.Regular)
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_public_show_my_name)) {
+                    showSpendConfirmDialog(
+                        msg = msg,
+                        starCount = starCount,
+                        senderChoice = PaidReactionSenderChoice.Regular,
+                        onBack = { showIdentityPicker(msg, starCount, onBack) },
+                    )
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "🕶️ Anonymous (Hide my name)") {
-                    showSpendConfirmDialog(msg, starCount, PaidReactionSenderChoice.Anonymous)
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_anonymous_hide_my_name)) {
+                    showSpendConfirmDialog(
+                        msg = msg,
+                        starCount = starCount,
+                        senderChoice = PaidReactionSenderChoice.Anonymous,
+                        onBack = { showIdentityPicker(msg, starCount, onBack) },
+                    )
                 },
             )
             ownedChannels.forEach { channel ->
                 options.add(
-                    MenuOption(options.size + 1, "📢 ${channel.title} (Channel)") {
-                        showSpendConfirmDialog(msg, starCount, channel)
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_channel, channel.title)) {
+                        showSpendConfirmDialog(
+                            msg = msg,
+                            starCount = starCount,
+                            senderChoice = channel,
+                            onBack = { showIdentityPicker(msg, starCount, onBack) },
+                        )
                     },
                 )
             }
-            OptionsMenuDialog(activity, "Choose Sender Identity", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "Choose Sender Identity",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
@@ -94,6 +135,7 @@ class PaidReactionMenus(
         msg: MessageModel,
         starCount: Long,
         senderChoice: PaidReactionSenderChoice,
+        onBack: (() -> Unit)? = null,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val unit = starUnit(starCount)
@@ -110,6 +152,7 @@ class PaidReactionMenus(
                         executePaidReactionSend(msg, starCount, senderChoice)
                     },
                 negative = PromptAction("Cancel"),
+                onCancel = onBack,
             ),
         ).show()
     }
@@ -144,7 +187,10 @@ class PaidReactionMenus(
         }
     }
 
-    fun showLeaderboardDialog(msg: MessageModel) {
+    fun showLeaderboardDialog(
+        msg: MessageModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         if (msg.paidReactors.isEmpty()) {
             notify("No Star supporters yet", false)
             return
@@ -162,16 +208,24 @@ class PaidReactionMenus(
             }
             if (resolved.any { it.isMe }) {
                 options.add(
-                    MenuOption(options.size + 1, "🔒 Change my Star privacy...") {
-                        showPrivacyPicker(msg)
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_change_my_star_privacy)) {
+                        showPrivacyPicker(msg, onBack = { showLeaderboardDialog(msg, onBack) })
                     },
                 )
             }
-            OptionsMenuDialog(activity, "Top Star Supporters", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "Top Star Supporters",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
-    fun showPrivacyPicker(msg: MessageModel) {
+    fun showPrivacyPicker(
+        msg: MessageModel,
+        onBack: (() -> Unit)? = null,
+    ) {
         val myReactor = msg.paidReactors.firstOrNull { it.isMe }
         telegramManager.fetchAvailablePaidReactionSenders(msg.chatId) { ownedChannels ->
             if (activity.isFinishing || activity.isDestroyed) return@fetchAvailablePaidReactionSenders
@@ -182,12 +236,12 @@ class PaidReactionMenus(
             val anonPrefix = if (isAnonCurrent) "✓ " else ""
 
             options.add(
-                MenuOption(options.size + 1, "$regularPrefix👤 Public (Show my name)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_public_show_my_name_2, regularPrefix)) {
                     updatePrivacy(msg, PaidReactionSenderChoice.Regular)
                 },
             )
             options.add(
-                MenuOption(options.size + 1, "$anonPrefix🕶️ Anonymous (Hide my name)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_anonymous_hide_my_name_2, anonPrefix)) {
                     updatePrivacy(msg, PaidReactionSenderChoice.Anonymous)
                 },
             )
@@ -195,12 +249,17 @@ class PaidReactionMenus(
                 val isChannelCurrent = myReactor != null && myReactor.isChatSender && myReactor.senderId == channel.chatId
                 val prefix = if (isChannelCurrent) "✓ " else ""
                 options.add(
-                    MenuOption(options.size + 1, "$prefix📢 ${channel.title} (Channel)") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_paid_reaction_menus_channel_2, prefix, channel.title)) {
                         updatePrivacy(msg, channel)
                     },
                 )
             }
-            OptionsMenuDialog(activity, "Star Reaction Privacy", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "Star Reaction Privacy",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 

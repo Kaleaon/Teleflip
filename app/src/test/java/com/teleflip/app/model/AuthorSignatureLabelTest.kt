@@ -7,20 +7,20 @@ import org.junit.Test
 class AuthorSignatureLabelTest {
     @Test
     fun blankSignatureRendersNothing() {
-        assertNull(AuthorSignatureLabel.metaSuffix("", "Some Channel"))
-        assertNull(AuthorSignatureLabel.metaSuffix("   ", "Some Channel"))
-        assertNull(AuthorSignatureLabel.contentDescription("", "Some Channel"))
+        assertNull(AuthorSignatureLabel.metaSuffix("", "Some Channel").resolveForTest())
+        assertNull(AuthorSignatureLabel.metaSuffix("   ", "Some Channel").resolveForTest())
+        assertNull(AuthorSignatureLabel.contentDescription("", "Some Channel").resolveForTest())
     }
 
     @Test
     fun signatureRendersInMetaLineAndSpokenForm() {
         assertEquals(
             " · Jane Admin",
-            AuthorSignatureLabel.metaSuffix("Jane Admin", "Some Channel"),
+            AuthorSignatureLabel.metaSuffix("Jane Admin", "Some Channel").resolveForTest(),
         )
         assertEquals(
             "signed by Jane Admin",
-            AuthorSignatureLabel.contentDescription("Jane Admin", "Some Channel"),
+            AuthorSignatureLabel.contentDescription("Jane Admin", "Some Channel").resolveForTest(),
         )
     }
 
@@ -28,16 +28,16 @@ class AuthorSignatureLabelTest {
     fun signatureIsTrimmed() {
         assertEquals(
             " · Jane Admin",
-            AuthorSignatureLabel.metaSuffix("  Jane Admin  ", "Some Channel"),
+            AuthorSignatureLabel.metaSuffix("  Jane Admin  ", "Some Channel").resolveForTest(),
         )
     }
 
     @Test
     fun signatureRepeatingSenderNameIsSuppressed() {
-        assertNull(AuthorSignatureLabel.metaSuffix("Some Channel", "Some Channel"))
-        assertNull(AuthorSignatureLabel.metaSuffix("some channel", "Some Channel"))
+        assertNull(AuthorSignatureLabel.metaSuffix("Some Channel", "Some Channel").resolveForTest())
+        assertNull(AuthorSignatureLabel.metaSuffix("some channel", "Some Channel").resolveForTest())
         assertNull(
-            AuthorSignatureLabel.contentDescription("Some Channel", " Some Channel "),
+            AuthorSignatureLabel.contentDescription("Some Channel", " Some Channel ").resolveForTest(),
         )
     }
 }

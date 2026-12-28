@@ -16,6 +16,7 @@ import com.teleflip.app.Screen
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.LoginPasteSanitizer
 import com.teleflip.app.model.AccountSlotPolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.AuthFlow
 import com.teleflip.app.telegram.AuthState
@@ -81,6 +82,7 @@ class LoginRenderActionsB(
     val collectLoginFocusControls: () -> List<View>,
     val isLoginControlVisible: (View) -> Boolean,
     val updateLoginFocusChain: () -> Unit = {},
+    val requestSimPhonePrefill: () -> Unit = {},
 )
 
 /**
@@ -91,6 +93,7 @@ class LoginRenderActionsB(
  * arrive as providers so constructing this holder forces
  * nothing early.
  */
+@Suppress("LargeClass")
 class LoginRenderFlow(
     private val activity: AppCompatActivity,
     private val stateA: LoginRenderStateA,
@@ -104,6 +107,7 @@ class LoginRenderFlow(
         val binding = LoginBinding(view)
         stateC.swapScreenBinding(binding)
         stateA.setCurrentScreen(Screen.LOGIN)
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
 
         val livLoginInput = binding.livLoginInput
         val btnCountry = view.findViewById<Button>(R.id.btn_login_country)
@@ -130,19 +134,7 @@ class LoginRenderFlow(
         val btnForgotPassword = view.findViewById<Button>(R.id.btn_forgot_password)
         val btnResetAccount = view.findViewById<Button>(R.id.btn_reset_account)
         val btnUseSim = view.findViewById<Button>(R.id.btn_use_sim_number)
-        val btnLoginProxy = view.findViewById<Button>(R.id.btn_login_proxy)
-        val btnConfig = view.findViewById<Button>(R.id.btn_config_credentials)
-
-        btnLoginProxy?.setOnClickListener {
-            ProxySettingsDialog(
-                context = activity,
-                telegramManager = stateA.telegramManager(),
-                timeoutMs = stateA.telegramManager().keypadTimeoutMs,
-            ) {
-                actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
-            }.show()
-        }
-        configureSwitchAccountButton(view)
+        configureSwitchAccountButton(activity, view) { actionsB.showAccountsDialog() }
 
         btnQrLogin?.setOnClickListener {
             stateA.telegramManager().requestQrCodeLogin()
@@ -214,6 +206,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Phone Number (with +country code):"
                     liv.modeView.visibility = View.GONE
+                    liv.setAutofillPurpose(AutofillPurpose.PHONE)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -225,11 +218,14 @@ class LoginRenderFlow(
                 stateB.loginInputEngine()?.isSymbolPickerEnabled = true
                 stateB.loginInputEngine()?.isPhonePlusEnabled = true
                 stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-                btnSubmit.text = "Send Code"
+                btnSubmit.setText(R.string.ui_loginrenderflow_send_code)
                 actionsA.setupLoginCountryPicker(btnCountry, btnUseSim, btnSubmit, tvStatus, state)
             }
             is AuthState.WaitOtherDeviceConfirmation -> {
-                livLoginInput?.visibility = View.GONE
+                livLoginInput?.let { liv ->
+                    liv.visibility = View.GONE
+                    liv.setAutofillPurpose(null)
+                }
                 layoutQrContainer?.visibility = View.VISIBLE
                 btnSubmit.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
@@ -246,12 +242,13 @@ class LoginRenderFlow(
 
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                    tvStatus.announceForAccessibility(errorMessage)
+                    tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 } else {
-                    tvStatus.text = "Scan QR code with Telegram on your main phone"
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+                    tvStatus.setLoginStatus(
+                        activity,
+                        activity.getString(R.string.ui_loginrenderflow_scan_qr_code_with_telegram_on_your_main_),
+                        R.attr.tfTextPrimary,
+                    )
                 }
             }
             is AuthState.WaitCode -> {
@@ -272,6 +269,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "2-Step Verification Password:"
                     liv.modeView.visibility = View.VISIBLE
+                    liv.setAutofillPurpose(AutofillPurpose.PASSWORD)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -293,12 +291,10 @@ class LoginRenderFlow(
                     actionsA.showAccountResetConfirmationDialog()
                 }
                 stateA.etLoginInput()?.hint = "Cloud Password (letters, numbers, symbols)"
-                btnSubmit.text = "Submit Password"
+                btnSubmit.setText(R.string.ui_loginrenderflow_submit_password)
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                    tvStatus.announceForAccessibility(errorMessage)
+                    tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 } else {
                     val statusText =
                         buildString {
@@ -307,8 +303,7 @@ class LoginRenderFlow(
                                 append(" • Email: ${state.recoveryEmailAddressPattern}")
                             }
                         }
-                    tvStatus.text = statusText
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+                    tvStatus.setLoginStatus(activity, statusText, R.attr.tfTextPrimary)
                 }
             }
             is AuthState.WaitPasswordRecoveryCode -> {
@@ -316,6 +311,7 @@ class LoginRenderFlow(
                     liv.visibility = View.VISIBLE
                     liv.labelText = "Email Recovery Code (numbers only):"
                     liv.modeView.visibility = View.GONE
+                    liv.setAutofillPurpose(AutofillPurpose.EMAIL_OTP)
                 }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
@@ -329,7 +325,7 @@ class LoginRenderFlow(
                 btnUseSim?.visibility = View.GONE
                 btnForgotPassword?.visibility = View.GONE
                 btnResendCode?.visibility = View.VISIBLE
-                btnResendCode?.text = "Resend Recovery Code"
+                btnResendCode?.setText(R.string.ui_loginrenderflow_resend_recovery_code)
                 btnResendCode?.isEnabled = true
                 btnResendCode?.setOnClickListener {
                     stateA.telegramManager().requestPasswordRecovery()
@@ -341,36 +337,35 @@ class LoginRenderFlow(
 
                 stateA.etLoginInput()?.hint = "123456"
                 stateA.etLoginInput()?.setText("")
-                btnSubmit.text = "Submit Recovery Code"
+                btnSubmit.setText(R.string.ui_loginrenderflow_submit_recovery_code)
 
                 if (state.errorMessage != null) {
                     val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-                    tvStatus.text = errorMessage
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                    tvStatus.announceForAccessibility(errorMessage)
+                    tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 } else {
-                    tvStatus.text =
+                    val recoveryText =
                         if (state.recoveryEmailPattern.isNotBlank()) {
                             "Code sent to ${state.recoveryEmailPattern}"
                         } else {
                             "Enter code sent to recovery email"
                         }
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
+                    tvStatus.setLoginStatus(activity, recoveryText, R.attr.tfTextPrimary)
                 }
             }
             is AuthState.WaitRegistration -> {
                 actionsA.configureRegistrationLoginViews(view, state)
             }
             is AuthState.Error -> {
-                livLoginInput?.visibility = View.VISIBLE
+                livLoginInput?.let { liv ->
+                    liv.visibility = View.VISIBLE
+                    liv.setAutofillPurpose(null)
+                }
                 layoutQrContainer?.visibility = View.GONE
                 btnSubmit.visibility = View.VISIBLE
                 btnQrLogin?.visibility = View.GONE
                 btnUseSim?.visibility = View.GONE
                 val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.message)
-                tvStatus.text = errorMessage
-                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                tvStatus.announceForAccessibility(errorMessage)
+                tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
                 com.teleflip.app.report.AdbReporter.reportError("Auth", state.message)
             }
             else -> {}
@@ -410,10 +405,7 @@ class LoginRenderFlow(
                                 normalizedPhone = result.e164
                             }
                             is com.teleflip.app.input.PhoneNormalizationResult.Invalid -> {
-                                val errMsg = "⚠️ ${result.reason}"
-                                tvStatus.text = errMsg
-                                tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                                tvStatus.announceForAccessibility(result.reason)
+                                tvStatus.setLoginStatus(activity, "⚠️ ${result.reason}", R.attr.tfTextError, result.reason)
                                 actionsA.showToast(result.reason, true)
                                 stateA.etLoginInput()?.requestFocus()
                                 return@doSubmit
@@ -421,18 +413,23 @@ class LoginRenderFlow(
                         }
                     }
                     if (currentAuth is AuthState.WaitEmailAddress && !AuthFlow.isValidEmailAddress(text)) {
-                        val errMsg = "⚠️ ${AuthFlow.INVALID_EMAIL_MESSAGE}"
-                        tvStatus.text = errMsg
-                        tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                        tvStatus.announceForAccessibility(AuthFlow.INVALID_EMAIL_MESSAGE)
+                        tvStatus.setLoginStatus(
+                            activity,
+                            "⚠️ ${AuthFlow.INVALID_EMAIL_MESSAGE}",
+                            R.attr.tfTextError,
+                            AuthFlow.INVALID_EMAIL_MESSAGE,
+                        )
                         actionsA.showToast(AuthFlow.INVALID_EMAIL_MESSAGE, true)
                         stateA.etLoginInput()?.requestFocus()
                         return@doSubmit
                     }
                     btnSubmit.isEnabled = false
-                    btnSubmit.text = "Sending..."
-                    tvStatus.text = "Contacting Telegram servers..."
-                    tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
+                    btnSubmit.setText(R.string.ui_loginrenderflow_sending)
+                    tvStatus.setLoginStatus(
+                        activity,
+                        activity.getString(R.string.ui_loginrenderflow_contacting_telegram_servers),
+                        R.attr.tfFocusGold,
+                    )
                     progressLogin?.visibility = View.VISIBLE
                     val authStateName =
                         when (currentAuth) {
@@ -477,7 +474,6 @@ class LoginRenderFlow(
         }
 
         btnSubmit.setOnClickListener { doSubmit() }
-        btnConfig.setOnClickListener { actionsB.showSettingsScreen() }
 
         // Paste for the login fields: keypad phones have no long-press, so a
         // copied phone number / verification code / password could not be
@@ -535,13 +531,13 @@ class LoginRenderFlow(
                     }
                 actionsA.showSymbolsDialog { symbol -> activeEngine?.insertSymbol(symbol) }
             } else {
-                actionsB.showSettingsScreen()
+                showLoginOptionsMenu()
             }
         }
         val updateLoginSoftkeysForView: (View?) -> Unit = { focusedView ->
             val (centerLabel, centerAction) = actionsB.loginCenterSoftkeyForView(focusedView, state, doSubmit)
             stateA.softkeyManager().update(
-                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Settings",
+                left = if (isPasswordScreen || isEmailAddressScreen || isRegistrationScreen) "Symbols" else "Options",
                 center = centerLabel,
                 right = if (isBackToPhoneScreen || state is AuthState.WaitPasswordRecoveryCode) "Back" else "Exit",
                 onLeft = onLeftSoftkey,
@@ -590,13 +586,18 @@ class LoginRenderFlow(
         initialFocus?.requestFocus()
     }
 
-    private fun configureSwitchAccountButton(view: View) {
-        val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
-        val activeSlot = AccountSlots.activeSlot(activity)
-        val occupiedSlots = AccountSlots.occupiedSlots(activity)
-        val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
-        btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
-        btnSwitchAccount.setOnClickListener { actionsB.showAccountsDialog() }
+    private fun showLoginOptionsMenu() {
+        val options =
+            listOf(
+                MenuOption(id = 1, title = UiText.resource(R.string.menu_login_use_sim_phone_number)) { actionsB.requestSimPhonePrefill() },
+                MenuOption(id = 2, title = UiText.resource(R.string.menu_login_proxy_settings)) {
+                    ProxySettingsDialog(activity, stateA.telegramManager(), stateA.telegramManager().keypadTimeoutMs) {
+                        actionsA.updateLoginConnectionState(stateA.telegramManager().connectionState.value)
+                    }.show()
+                },
+                MenuOption(id = 3, title = UiText.resource(R.string.menu_login_api_credentials_settings)) { actionsB.showSettingsScreen() },
+            )
+        OptionsMenuDialog(activity, "Login Options", options).show()
     }
 
     private fun renderWaitEmailAddressState(
@@ -610,6 +611,7 @@ class LoginRenderFlow(
             liv.visibility = View.VISIBLE
             liv.labelText = "Email Address:"
             liv.modeView.visibility = View.VISIBLE
+            liv.setAutofillPurpose(AutofillPurpose.EMAIL_ADDRESS)
         }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         btnSubmit.visibility = View.VISIBLE
@@ -622,25 +624,16 @@ class LoginRenderFlow(
         stateB.loginInputEngine()?.isModeSwitchingEnabled = true
         stateB.loginInputEngine()?.isSymbolPickerEnabled = true
         stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.LOWER)
-        btnSubmit.text = "Send Code"
+        btnSubmit.setText(R.string.ui_loginrenderflow_send_code)
 
-        if (state.errorMessage != null) {
-            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-            tvStatus.text = errorMessage
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
-        } else {
-            tvStatus.text = "Enter your email address to receive a login code"
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
-        }
+        applyLoginStatus(
+            activity = activity,
+            tvStatus = tvStatus,
+            errorMessage = state.errorMessage,
+            defaultText = activity.getString(R.string.ui_loginrenderflow_enter_your_email_address_to_receive_a_lo),
+        )
 
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-        btnEditPhone?.visibility = View.VISIBLE
-        btnEditPhone?.setOnClickListener {
-            if (!stateA.telegramManager().isAuthQueryInProgress) {
-                stateA.telegramManager().showPhoneNumberLogin()
-            }
-        }
+        bindEditPhoneButton(view, stateA.telegramManager())
     }
 
     private fun renderWaitEmailCodeState(
@@ -654,6 +647,7 @@ class LoginRenderFlow(
             liv.visibility = View.VISIBLE
             liv.labelText = "Email Verification Code (numbers only):"
             liv.modeView.visibility = View.GONE
+            liv.setAutofillPurpose(AutofillPurpose.EMAIL_OTP)
         }
         view.findViewById<View>(R.id.layout_qr_container)?.visibility = View.GONE
         btnSubmit.visibility = View.VISIBLE
@@ -672,26 +666,19 @@ class LoginRenderFlow(
         stateB.loginInputEngine()?.isModeSwitchingEnabled = false
         stateB.loginInputEngine()?.isSymbolPickerEnabled = false
         stateB.loginInputEngine()?.setMode(com.teleflip.app.input.InputMode.NUMERIC)
-        btnSubmit.text = "Verify Code"
+        btnSubmit.setText(R.string.ui_loginrenderflow_verify_code)
 
-        if (state.errorMessage != null) {
-            val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
-            tvStatus.text = errorMessage
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
-        } else {
-            tvStatus.text =
-                if (state.emailAddressPattern.isNotBlank()) {
-                    "Code sent to ${state.emailAddressPattern}"
-                } else {
-                    "Enter code sent to your email"
-                }
-            tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
-        }
+        val defaultStatus =
+            if (state.emailAddressPattern.isNotBlank()) {
+                "Code sent to ${state.emailAddressPattern}"
+            } else {
+                "Enter code sent to your email"
+            }
+        applyLoginStatus(activity, tvStatus, state.errorMessage, defaultStatus)
 
         val btnResendCode = view.findViewById<Button>(R.id.btn_resend_code)
         btnResendCode?.visibility = View.VISIBLE
-        btnResendCode?.text = "Resend Code"
+        btnResendCode?.setText(R.string.ui_loginrenderflow_resend_code)
         btnResendCode?.isEnabled = !stateA.telegramManager().isAuthQueryInProgress
         btnResendCode?.setOnClickListener {
             if (!stateA.telegramManager().isAuthQueryInProgress) {
@@ -701,12 +688,57 @@ class LoginRenderFlow(
             }
         }
 
-        val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
-        btnEditPhone?.visibility = View.VISIBLE
-        btnEditPhone?.setOnClickListener {
-            if (!stateA.telegramManager().isAuthQueryInProgress) {
-                stateA.telegramManager().showPhoneNumberLogin()
-            }
+        bindEditPhoneButton(view, stateA.telegramManager())
+    }
+}
+
+private fun bindEditPhoneButton(
+    view: View,
+    telegramManager: TelegramManager,
+) {
+    val btnEditPhone = view.findViewById<Button>(R.id.btn_edit_phone)
+    btnEditPhone?.visibility = View.VISIBLE
+    btnEditPhone?.setOnClickListener {
+        if (!telegramManager.isAuthQueryInProgress) {
+            telegramManager.showPhoneNumberLogin()
         }
     }
+}
+
+private fun TextView.setLoginStatus(
+    activity: AppCompatActivity,
+    message: CharSequence,
+    colorAttr: Int,
+    spokenDescription: CharSequence? = null,
+) {
+    contentDescription = spokenDescription
+    text = message
+    setTextColor(ThemeApplier.resolveColor(activity, colorAttr))
+}
+
+private fun applyLoginStatus(
+    activity: AppCompatActivity,
+    tvStatus: TextView,
+    errorMessage: String?,
+    defaultText: String,
+) {
+    if (errorMessage != null) {
+        val formattedError = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, errorMessage)
+        tvStatus.setLoginStatus(activity, formattedError, R.attr.tfTextError)
+    } else {
+        tvStatus.setLoginStatus(activity, defaultText, R.attr.tfTextPrimary)
+    }
+}
+
+private fun configureSwitchAccountButton(
+    activity: AppCompatActivity,
+    view: View,
+    showAccountsDialog: () -> Unit,
+) {
+    val btnSwitchAccount = view.findViewById<Button>(R.id.btn_switch_account) ?: return
+    val activeSlot = AccountSlots.activeSlot(activity)
+    val occupiedSlots = AccountSlots.occupiedSlots(activity)
+    val hasOtherOccupied = AccountSlotPolicy.hasOtherOccupiedSlot(activeSlot, occupiedSlots)
+    btnSwitchAccount.visibility = if (hasOtherOccupied) View.VISIBLE else View.GONE
+    btnSwitchAccount.setOnClickListener { showAccountsDialog() }
 }

@@ -1,5 +1,8 @@
 package com.teleflip.app.browser
 
+import com.teleflip.app.json.JsonParser
+import com.teleflip.app.json.JsonValue
+
 /** Kind of DOM element inspected by [BrowserFocusIndexer]. */
 enum class BrowserElementKind {
     ACTION,
@@ -86,11 +89,11 @@ object BrowserFormParser {
         if (trimmed == "null" || trimmed == "undefined") return null
 
         val unwrapped =
-            when (val top = MiniJsonReader(trimmed).readRoot()) {
-                is String -> MiniJsonReader(top.trim()).readRoot()
+            when (val top = JsonParser.parseOrNull(trimmed)) {
+                is JsonValue.JsonString -> JsonParser.parseOrNull(top.value.trim())
                 else -> top
             }
-        val map = unwrapped as? Map<*, *> ?: return null
+        val map = (unwrapped as? JsonValue.JsonObject)?.toPlainValue() ?: return null
         return buildFormElement(map)
     }
 
@@ -273,7 +276,7 @@ private fun classifyTextInput(element: BrowserFormElement): BrowserFormAction.Op
             else -> KeypadInputType.TEXT
         }
     val numeric = inputType != KeypadInputType.TEXT
-    val preferLowercase = isInput && (type == "email" || type == "url" || type == "color")
+    val preferLowercase = isInput && (type == "email" || type == "url" || type == "color" || type == "password")
     val multiline = element.kind == BrowserElementKind.TEXTAREA || element.kind == BrowserElementKind.CONTENTEDITABLE
     val title = element.label.ifBlank { defaultInputTitle(element.kind, type) }
     val hint = if (isInput) formatInputHint(type, element.min, element.max, element.step) else ""
@@ -400,195 +403,4 @@ private fun defaultInputTitle(
 ): String {
     if (kind != BrowserElementKind.TEXT) return "Text"
     return DEFAULT_INPUT_TITLES[inputType] ?: "Text"
-}
-
-/** Minimal recursive-descent JSON reader with zero external dependencies. */
-private class MiniJsonReader(
-    private val input: String,
-) {
-    private var pos = 0
-
-    fun readRoot(): Any? {
-        skipWhitespace()
-        if (pos >= input.length) return null
-        val value = readValue() ?: return null
-        skipWhitespace()
-        return if (pos == input.length) value else null
-    }
-
-    private fun readValue(): Any? {
-        skipWhitespace()
-        if (pos >= input.length) return null
-        return when (input[pos]) {
-            '{' -> readObject()
-            '[' -> readArray()
-            '"' -> readString()
-            't', 'f', 'n' -> readKeyword()
-            else -> readNumber()
-        }
-    }
-
-    private fun readObject(): Map<String, Any?>? {
-        pos++ // '{'
-        skipWhitespace()
-        val map = LinkedHashMap<String, Any?>()
-        if (peek() == '}') {
-            pos++
-            return map
-        }
-        while (pos < input.length) {
-            skipWhitespace()
-            if (peek() != '"') return null
-            val key = readString() ?: return null
-            skipWhitespace()
-            if (peek() != ':') return null
-            pos++
-            val value = readValue()
-            if (value == null && !lastWasNull) return null
-            map[key] = value
-            skipWhitespace()
-            when (peek()) {
-                ',' -> pos++
-                '}' -> {
-                    pos++
-                    return map
-                }
-                else -> return null
-            }
-        }
-        return null
-    }
-
-    private fun readArray(): List<Any?>? {
-        pos++ // '['
-        skipWhitespace()
-        val list = mutableListOf<Any?>()
-        if (peek() == ']') {
-            pos++
-            return list
-        }
-        while (pos < input.length) {
-            val value = readValue()
-            if (value == null && !lastWasNull) return null
-            list.add(value)
-            skipWhitespace()
-            when (peek()) {
-                ',' -> pos++
-                ']' -> {
-                    pos++
-                    return list
-                }
-                else -> return null
-            }
-        }
-        return null
-    }
-
-    private fun readString(): String? {
-        pos++ // opening '"'
-        val sb = StringBuilder()
-        while (pos < input.length) {
-            val ch = input[pos++]
-            if (ch == '"') return sb.toString()
-            if (ch == '\\') {
-                val escaped = readEscape() ?: return null
-                sb.append(escaped)
-            } else {
-                sb.append(ch)
-            }
-        }
-        return null
-    }
-
-    private fun readEscape(): Char? {
-        if (pos >= input.length) return null
-        return when (val esc = input[pos++]) {
-            '"' -> '"'
-            '\\' -> '\\'
-            '/' -> '/'
-            'b' -> '\b'
-            'f' -> '\u000C'
-            'n' -> '\n'
-            'r' -> '\r'
-            't' -> '\t'
-            'u' -> readUnicodeEscape()
-            else -> esc
-        }
-    }
-
-    private fun readUnicodeEscape(): Char? {
-        if (pos + UNICODE_HEX_LEN > input.length) return null
-        val hex = input.substring(pos, pos + UNICODE_HEX_LEN)
-        pos += UNICODE_HEX_LEN
-        return hex.toIntOrNull(HEX_RADIX)?.toChar()
-    }
-
-    private var lastWasNull = false
-
-    private fun readKeyword(): Any? {
-        lastWasNull = false
-        return when {
-            input.startsWith("true", pos) -> {
-                pos += TRUE_LEN
-                true
-            }
-            input.startsWith("false", pos) -> {
-                pos += FALSE_LEN
-                false
-            }
-            input.startsWith("null", pos) -> {
-                pos += NULL_LEN
-                lastWasNull = true
-                null
-            }
-            else -> null
-        }
-    }
-
-    private fun readNumber(): Number? {
-        lastWasNull = false
-        val start = pos
-        if (peek() == '-') pos++
-        consumeDigits()
-        val hasFraction = consumeFraction()
-        val hasExponent = consumeExponent()
-        if (pos == start) return null
-        val token = input.substring(start, pos)
-        return if (hasFraction || hasExponent) token.toDoubleOrNull() else token.toLongOrNull()
-    }
-
-    private fun consumeDigits() {
-        while (pos < input.length && input[pos].isDigit()) pos++
-    }
-
-    private fun consumeFraction(): Boolean {
-        if (peek() != '.') return false
-        pos++
-        consumeDigits()
-        return true
-    }
-
-    private fun consumeExponent(): Boolean {
-        val ch = peek()
-        if (ch != 'e' && ch != 'E') return false
-        pos++
-        val sign = peek()
-        if (sign == '+' || sign == '-') pos++
-        consumeDigits()
-        return true
-    }
-
-    private fun skipWhitespace() {
-        while (pos < input.length && input[pos].isWhitespace()) pos++
-    }
-
-    private fun peek(): Char? = if (pos < input.length) input[pos] else null
-
-    companion object {
-        private const val HEX_RADIX = 16
-        private const val UNICODE_HEX_LEN = 4
-        private const val TRUE_LEN = 4
-        private const val FALSE_LEN = 5
-        private const val NULL_LEN = 4
-    }
 }

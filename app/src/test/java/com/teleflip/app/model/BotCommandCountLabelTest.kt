@@ -8,8 +8,8 @@ import org.junit.Test
 class BotCommandCountLabelTest {
     @Test
     fun botWithCommandsShowsSuffixAndSpokenForm() {
-        assertEquals(" · 1 bot command", BotCommandCountLabel.metaSuffix(1))
-        assertEquals("12 bot commands", BotCommandCountLabel.contentDescription(12))
+        assertEquals(" · 1 bot command", BotCommandCountLabel.metaSuffix(1).resolveForTest())
+        assertEquals("12 bot commands", BotCommandCountLabel.contentDescription(12).resolveForTest())
     }
 
     @Test
@@ -30,7 +30,7 @@ class BotCommandCountLabelTest {
 
     @Test
     fun unknownOrNoCommandsRendersNothing() {
-        assertNull(BotCommandCountLabel.metaSuffix(0))
-        assertNull(BotCommandCountLabel.contentDescription(-1))
+        assertNull(BotCommandCountLabel.metaSuffix(0).resolveForTest())
+        assertNull(BotCommandCountLabel.contentDescription(-1).resolveForTest())
     }
 }

@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.update
 
+import com.teleflip.app.json.JsonParseException
+import com.teleflip.app.json.JsonParser
+import com.teleflip.app.json.JsonValue
+
 /*
  * Self-update check core (1.0.7, Phase 1.0.7 spec §2/§4).
  *
@@ -65,7 +69,12 @@ object UpdateCheck {
      * that is not 64 hex characters.
      */
     fun parseUpdateJson(json: String): UpdateInfo {
-        val value = UpdateJsonParser(json).parse()
+        val value =
+            try {
+                JsonParser.parse(json)
+            } catch (e: JsonParseException) {
+                throw UpdateCheckException(e.message ?: "Malformed JSON")
+            }
         val entries =
             (value as? JsonValue.JsonObject)
                 ?: throw UpdateCheckException("update.json must be a JSON object")
@@ -136,208 +145,5 @@ object UpdateCheck {
                 ?: throw UpdateCheckException("update.json field '$name' must be a number")
         return raw.toLongOrNull()
             ?: throw UpdateCheckException("update.json field '$name' must be an integer")
-    }
-}
-
-/** The smallest JSON value model the update check needs. */
-sealed interface JsonValue {
-    data class JsonObject(
-        val entries: Map<String, JsonValue>,
-    ) : JsonValue
-
-    data class JsonArray(
-        val items: List<JsonValue>,
-    ) : JsonValue
-
-    data class JsonString(
-        val value: String,
-    ) : JsonValue
-
-    data class JsonNumber(
-        val raw: String,
-    ) : JsonValue
-
-    data class JsonBoolean(
-        val value: Boolean,
-    ) : JsonValue
-
-    data object JsonNull : JsonValue
-}
-
-/**
- * Recursive-descent JSON parser for the small document this check reads.
- * Same shape as the MCP layer's parser (McpJsonRpc.kt): hand-rolled on
- * purpose — the app has no JSON library on the plain-JUnit classpath —
- * depth-capped so a hostile document cannot blow the stack.
- */
-private const val MAX_JSON_DEPTH = 64
-
-private class UpdateJsonParser(
-    private val text: String,
-) {
-    private var pos = 0
-
-    fun parse(): JsonValue {
-        skipWhitespace()
-        val value = parseValue(depth = 0)
-        skipWhitespace()
-        if (pos != text.length) throw UpdateCheckException("Unexpected data after JSON value")
-        return value
-    }
-
-    private fun parseValue(depth: Int): JsonValue {
-        if (depth > MAX_JSON_DEPTH) {
-            throw UpdateCheckException("JSON is nested too deep")
-        }
-        if (pos >= text.length) throw UpdateCheckException("Unexpected end of JSON")
-        return when (val ch = text[pos]) {
-            '{' -> parseObject(depth)
-            '[' -> parseArray(depth)
-            '"' -> JsonValue.JsonString(parseString())
-            't' -> parseLiteral("true", JsonValue.JsonBoolean(true))
-            'f' -> parseLiteral("false", JsonValue.JsonBoolean(false))
-            'n' -> parseLiteral("null", JsonValue.JsonNull)
-            '-', in '0'..'9' -> parseNumber()
-            else -> throw UpdateCheckException("Unexpected character '$ch' in JSON")
-        }
-    }
-
-    private fun parseObject(depth: Int): JsonValue.JsonObject {
-        pos++
-        val entries = linkedMapOf<String, JsonValue>()
-        skipWhitespace()
-        if (pos < text.length && text[pos] == '}') {
-            pos++
-            return JsonValue.JsonObject(entries)
-        }
-        while (true) {
-            skipWhitespace()
-            if (pos >= text.length || text[pos] != '"') {
-                throw UpdateCheckException("Expected a string key in JSON object")
-            }
-            val key = parseString()
-            skipWhitespace()
-            if (pos >= text.length || text[pos] != ':') {
-                throw UpdateCheckException("Expected ':' in JSON object")
-            }
-            pos++
-            skipWhitespace()
-            entries[key] = parseValue(depth + 1)
-            skipWhitespace()
-            if (pos >= text.length) throw UpdateCheckException("Unexpected end of JSON object")
-            when (text[pos]) {
-                ',' -> {
-                    pos++
-                    continue
-                }
-                '}' -> {
-                    pos++
-                    return JsonValue.JsonObject(entries)
-                }
-                else -> throw UpdateCheckException("Expected ',' or '}' in JSON object")
-            }
-        }
-    }
-
-    private fun parseArray(depth: Int): JsonValue.JsonArray {
-        pos++
-        val items = mutableListOf<JsonValue>()
-        skipWhitespace()
-        if (pos < text.length && text[pos] == ']') {
-            pos++
-            return JsonValue.JsonArray(items)
-        }
-        while (true) {
-            skipWhitespace()
-            items.add(parseValue(depth + 1))
-            skipWhitespace()
-            if (pos >= text.length) throw UpdateCheckException("Unexpected end of JSON array")
-            when (text[pos]) {
-                ',' -> {
-                    pos++
-                    continue
-                }
-                ']' -> {
-                    pos++
-                    return JsonValue.JsonArray(items)
-                }
-                else -> throw UpdateCheckException("Expected ',' or ']' in JSON array")
-            }
-        }
-    }
-
-    private fun parseString(): String {
-        pos++
-        val out = StringBuilder()
-        while (pos < text.length) {
-            val ch = text[pos++]
-            when (ch) {
-                '"' -> return out.toString()
-                '\\' -> out.append(parseEscape())
-                else -> out.append(ch)
-            }
-        }
-        throw UpdateCheckException("Unterminated string in JSON")
-    }
-
-    private fun parseEscape(): Char {
-        if (pos >= text.length) throw UpdateCheckException("Unterminated escape in JSON")
-        return when (val ch = text[pos++]) {
-            '"' -> '"'
-            '\\' -> '\\'
-            '/' -> '/'
-            'b' -> '\b'
-            'f' -> '\u000C'
-            'n' -> '\n'
-            'r' -> '\r'
-            't' -> '\t'
-            'u' -> {
-                if (pos + 4 > text.length) {
-                    throw UpdateCheckException("Bad unicode escape in JSON")
-                }
-                val hex = text.substring(pos, pos + 4)
-                val code =
-                    hex.toIntOrNull(radix = 16)
-                        ?: throw UpdateCheckException("Bad unicode escape in JSON")
-                pos += 4
-                code.toChar()
-            }
-            else -> throw UpdateCheckException("Bad escape '\\$ch' in JSON")
-        }
-    }
-
-    private fun parseNumber(): JsonValue.JsonNumber {
-        val start = pos
-        if (pos < text.length && text[pos] == '-') pos++
-        consumeDigits()
-        if (pos < text.length && text[pos] == '.') {
-            pos++
-            consumeDigits()
-        }
-        if (pos < text.length && (text[pos] == 'e' || text[pos] == 'E')) {
-            pos++
-            if (pos < text.length && (text[pos] == '+' || text[pos] == '-')) pos++
-            consumeDigits()
-        }
-        return JsonValue.JsonNumber(text.substring(start, pos))
-    }
-
-    private fun consumeDigits() {
-        while (pos < text.length && text[pos] in '0'..'9') pos++
-    }
-
-    private fun parseLiteral(
-        literal: String,
-        value: JsonValue,
-    ): JsonValue {
-        if (!text.startsWith(literal, pos)) {
-            throw UpdateCheckException("Bad literal in JSON")
-        }
-        pos += literal.length
-        return value
-    }
-
-    private fun skipWhitespace() {
-        while (pos < text.length && text[pos] in " \t\n\r") pos++
     }
 }

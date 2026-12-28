@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -29,8 +30,18 @@ object StoryPosterHiddenLabel {
     fun isHidden(s: TdApi.ChatNotificationSettings?): Boolean = s != null && !s.useDefaultShowStoryPoster && !s.showStoryPoster
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(storyPosterHidden: Boolean): String? = if (storyPosterHidden) " · story poster hidden" else null
+    fun metaSuffix(storyPosterHidden: Boolean): UiText? =
+        if (storyPosterHidden) {
+            UiText.resource(R.string.label_story_poster_hidden_story_poster_hidden)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(storyPosterHidden: Boolean): String? = if (storyPosterHidden) "story posters are hidden" else null
+    fun contentDescription(storyPosterHidden: Boolean): UiText? =
+        if (storyPosterHidden) {
+            UiText.resource(R.string.label_story_poster_hidden_story_posters_are_hidden)
+        } else {
+            null
+        }
 }

@@ -4,6 +4,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheCodec
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,7 @@ import org.mockito.Mockito.mock
 import java.util.concurrent.CopyOnWriteArrayList
 
 class ViewOnceLifecycleTest {
-    private val extractFlow = MessageExtractFlow()
+    private val extractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() })
 
     private fun createModelFlow(messages: MutableStateFlow<Map<Long, List<MessageModel>>> = MutableStateFlow(emptyMap())): MessageModelFlow =
         MessageModelFlow(

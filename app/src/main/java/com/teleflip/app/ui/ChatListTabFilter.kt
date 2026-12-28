@@ -5,6 +5,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -30,6 +31,7 @@ class ChatListTabFilter(
     private val getChatListAdapter: () -> ChatListAdapter? = { null },
     private val getTabDebounceJob: () -> Job? = { null },
     private val setTabDebounceJob: (Job?) -> Unit = {},
+    private val onTabChanged: () -> Unit = {},
 ) {
     var currentChatTypeFilter: ChatType? = null
     var isUnreadTabSelected: Boolean = false
@@ -69,11 +71,11 @@ class ChatListTabFilter(
         val tvTitle = activity.findViewById<TextView>(R.id.tv_empty_title)
         val tvSubtitle = activity.findViewById<TextView>(R.id.tv_empty_subtitle)
         if (isUnreadTabSelected) {
-            tvTitle?.text = "All caught up"
-            tvSubtitle?.text = "No unread chats right now"
+            tvTitle?.setText(R.string.ui_chatlisttabfilter_all_caught_up)
+            tvSubtitle?.setText(R.string.ui_chatlisttabfilter_no_unread_chats_right_now)
         } else {
-            tvTitle?.text = "No chats found"
-            tvSubtitle?.text = "Press [Options] to start a new chat"
+            tvTitle?.setText(R.string.ui_chatlisttabfilter_no_chats_found)
+            tvSubtitle?.setText(R.string.ui_chatlisttabfilter_press_options_to_start_a_new_chat)
         }
     }
 
@@ -204,16 +206,11 @@ class ChatListTabFilter(
             !activeFolderFilter.isNullOrBlank() ->
                 visibleChats.filter { !it.isArchived && it.folderName.equals(activeFolderFilter, ignoreCase = true) }
             else ->
-                visibleChats.filter { chat ->
-                    chat.folderName.isNotBlank() ||
-                        folders.any { folder ->
-                            com.teleflip.app.model.ChatFolderPolicy.isChatInFolder(
-                                chat = chat,
-                                folder = folder,
-                                serverFolderChatIds = folderChatIdsMap[folder.id].orEmpty(),
-                            )
-                        }
-                }
+                com.teleflip.app.model.ChatFolderPolicy.filterForFoldersOverview(
+                    allChats = visibleChats,
+                    folders = folders,
+                    folderChatIdsByFolderId = folderChatIdsMap,
+                )
         }
     }
 
@@ -225,10 +222,18 @@ class ChatListTabFilter(
     ) {
         getTabDebounceJob()?.cancel()
         setTabDebounceJob(null)
+        val tabChanged =
+            filter != currentChatTypeFilter ||
+                archivedMode != isArchivedTabSelected ||
+                foldersMode != isFoldersTabSelected ||
+                unreadMode != isUnreadTabSelected
         currentChatTypeFilter = filter
         isArchivedTabSelected = archivedMode
         isFoldersTabSelected = foldersMode
         isUnreadTabSelected = unreadMode
+        if (tabChanged) {
+            onTabChanged()
+        }
 
         updateTabSelectionStates(filter, archivedMode, foldersMode, unreadMode)
 
@@ -249,29 +254,59 @@ class ChatListTabFilter(
         unreadMode: Boolean,
     ) {
         val isTypeMode = !archivedMode && !foldersMode && !unreadMode
-        activity.findViewById<TextView>(R.id.tab_all)?.isSelected = (isTypeMode && filter == null)
-        activity.findViewById<TextView>(R.id.tab_unread)?.isSelected = (unreadMode && !archivedMode && !foldersMode)
-        activity.findViewById<TextView>(R.id.tab_direct)?.isSelected = (isTypeMode && filter == ChatType.DIRECT)
-        activity.findViewById<TextView>(R.id.tab_groups)?.isSelected = (isTypeMode && filter == ChatType.GROUP)
-        activity.findViewById<TextView>(R.id.tab_channels)?.isSelected = (isTypeMode && filter == ChatType.CHANNEL)
-        activity.findViewById<TextView>(R.id.tab_bots)?.isSelected = (isTypeMode && filter == ChatType.BOT)
-        activity.findViewById<TextView>(R.id.tab_archived)?.isSelected = archivedMode
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_all),
+            isTypeMode && filter == null,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_unread),
+            unreadMode && !archivedMode && !foldersMode,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_direct),
+            isTypeMode && filter == ChatType.DIRECT,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_groups),
+            isTypeMode && filter == ChatType.GROUP,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_channels),
+            isTypeMode && filter == ChatType.CHANNEL,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_bots),
+            isTypeMode && filter == ChatType.BOT,
+        )
+        AccessibilitySemantics.applyTabSelection(
+            activity.findViewById(R.id.tab_archived),
+            archivedMode,
+        )
         updateDynamicFolderTabSelections(foldersMode)
+        ChatFolderTabs.applyTabSemantics(activity.findViewById(R.id.layout_tabs))
     }
 
     private fun updateDynamicFolderTabSelections(foldersMode: Boolean) {
         val tabFolders = activity.findViewById<TextView>(R.id.tab_folders)
-        tabFolders?.isSelected = (foldersMode && activeFolderFilter.isNullOrBlank())
+        AccessibilitySemantics.applyTabSelection(
+            tabFolders,
+            foldersMode && activeFolderFilter.isNullOrBlank(),
+        )
         val layoutTabs = activity.findViewById<LinearLayout>(R.id.layout_tabs)
         if (layoutTabs != null) {
             for (i in 0 until layoutTabs.childCount) {
                 val child = layoutTabs.getChildAt(i)
                 if (child.tag == ChatFolderTabs.DYNAMIC_FOLDER_TAB_TAG && child is TextView) {
-                    child.isSelected = foldersMode && matchesActiveFolder(child)
+                    AccessibilitySemantics.applyTabSelection(
+                        child,
+                        foldersMode && matchesActiveFolder(child),
+                    )
                 }
             }
         }
-        tabFolders?.text = if (!activeFolderFilter.isNullOrBlank()) "📁 $activeFolderFilter" else "📁 Folders"
+        val activeFilterLabel = activeFolderFilter?.takeIf { it.isNotBlank() }
+        tabFolders?.text = if (activeFilterLabel != null) "📁 $activeFilterLabel" else "📁 Folders"
+        tabFolders?.contentDescription = activeFilterLabel ?: "Folders"
     }
 
     private fun scrollSelectedTabIntoView() {

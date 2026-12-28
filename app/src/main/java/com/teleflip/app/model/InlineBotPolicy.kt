@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import kotlin.math.roundToInt
 
 /** Parsed `@username query` prefix extracted from the compose box. */
@@ -31,7 +32,7 @@ data class InlineBotResult(
     val queryId: Long,
     val type: InlineBotResultType,
     val title: String,
-    val subtitle: String,
+    val subtitle: UiText,
     val animationFileId: Int = 0,
     val animationFilePath: String? = null,
     val animationDuration: Int = 0,
@@ -206,18 +207,18 @@ object InlineBotPolicy {
         photoDownloadedBytes: Long = 0L,
         animationDownloadedBytes: Long = 0L,
         animationPreviewDownloadedBytes: Long = 0L,
-    ): String {
+    ): UiText {
         val name = title.trim().ifEmpty { "Game" }
         val about = description.trim()
         val body = text.trim().takeUnless { it == name || it == about }.orEmpty()
-        val parts = mutableListOf<String>()
-        if (about.isNotEmpty()) parts += about
-        if (body.isNotEmpty()) parts += body
+        val parts = mutableListOf<UiText>()
+        if (about.isNotEmpty()) parts += UiText.of(about)
+        if (body.isNotEmpty()) parts += UiText.of(body)
         if (textEntitiesCount > 0 && text.isNotBlank()) {
-            parts += if (textEntitiesCount == 1) "1 text entity" else "$textEntitiesCount text entities"
+            parts += UiText.of(if (textEntitiesCount == 1) "1 text entity" else "$textEntitiesCount text entities")
         }
         val short = shortName.trim()
-        if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += short
+        if (short.isNotEmpty() && !short.equals(name, ignoreCase = true)) parts += UiText.of(short)
         val photo =
             InlineGameArtworkLabel.photoLabel(
                 hasPhoto,
@@ -259,13 +260,15 @@ object InlineBotPolicy {
                 animationDownloadedBytes,
                 animationPreviewDownloadedBytes,
             )
-        if (photo == "with photo" && animation == "with animation") {
-            parts += "with photo and animation"
+        if (photo == UiText.resource(R.string.label_inline_with_photo) &&
+            animation == UiText.resource(R.string.label_inline_with_animation)
+        ) {
+            parts += UiText.of("with photo and animation")
         } else {
             photo?.let { parts += it }
             animation?.let { parts += it }
         }
-        return parts.joinToString(" • ")
+        return if (parts.isEmpty()) UiText.of("") else UiText.joined(parts, UiText.of(" • "))
     }
 
     /**
@@ -288,12 +291,12 @@ object InlineBotPolicy {
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
         thumbnailDownloadedBytes: Long = 0L,
-    ): String {
+    ): UiText {
         val about = description.trim()
         val link = url.trim().takeUnless { it == about }.orEmpty()
-        val parts = mutableListOf<String>()
-        if (about.isNotEmpty()) parts += about
-        if (link.isNotEmpty()) parts += link
+        val parts = mutableListOf<UiText>()
+        if (about.isNotEmpty()) parts += UiText.of(about)
+        if (link.isNotEmpty()) parts += UiText.of(link)
         InlineThumbnailLabel.label(
             hasThumbnail,
             thumbnailWidth,
@@ -304,7 +307,7 @@ object InlineBotPolicy {
             isDownloading = thumbnailIsDownloading,
             downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
-        return parts.joinToString(" • ")
+        return if (parts.isEmpty()) UiText.of("") else UiText.joined(parts, UiText.of(" • "))
     }
 
     /**
@@ -341,17 +344,27 @@ object InlineBotPolicy {
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
         thumbnailDownloadedBytes: Long = 0L,
-    ): String {
-        val parts = mutableListOf<String>()
+    ): UiText {
+        val rawParts = mutableListOf<String>()
+        val parts = mutableListOf<UiText>()
         val where = address.trim()
-        if (where.isNotEmpty()) parts += where
+        if (where.isNotEmpty()) {
+            rawParts += where
+            parts += UiText.of(where)
+        }
         val coords = coordinates.trim()
-        if (coords.isNotEmpty() && parts.none { it.equals(coords, ignoreCase = true) }) parts += coords
+        if (coords.isNotEmpty() && rawParts.none { it.equals(coords, ignoreCase = true) }) {
+            rawParts += coords
+            parts += UiText.of(coords)
+        }
         LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
         for (extra in listOf(provider.trim(), venueType.trim())) {
-            if (extra.isNotEmpty() && parts.none { it.equals(extra, ignoreCase = true) }) parts += extra
+            if (extra.isNotEmpty() && rawParts.none { it.equals(extra, ignoreCase = true) }) {
+                rawParts += extra
+                parts += UiText.of(extra)
+            }
         }
-        if (hasVenueId) parts += "listed place"
+        if (hasVenueId) parts += UiText.of("listed place")
         InlineThumbnailLabel.label(
             hasThumbnail,
             thumbnailWidth,
@@ -362,7 +375,7 @@ object InlineBotPolicy {
             isDownloading = thumbnailIsDownloading,
             downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
-        return parts.joinToString(" • ")
+        return if (parts.isEmpty()) UiText.of("") else UiText.joined(parts, UiText.of(" • "))
     }
 
     /**
@@ -389,10 +402,10 @@ object InlineBotPolicy {
         thumbnailIsDownloaded: Boolean = false,
         thumbnailIsDownloading: Boolean = false,
         thumbnailDownloadedBytes: Long = 0L,
-    ): String {
-        val parts = mutableListOf<String>()
+    ): UiText {
+        val parts = mutableListOf<UiText>()
         val coords = coordinates.trim()
-        if (coords.isNotEmpty()) parts += coords
+        if (coords.isNotEmpty()) parts += UiText.of(coords)
         LocationAccuracyLabel.suffix(accuracyMeters)?.let { parts += it }
         InlineThumbnailLabel.label(
             hasThumbnail,
@@ -404,7 +417,7 @@ object InlineBotPolicy {
             isDownloading = thumbnailIsDownloading,
             downloadedBytes = thumbnailDownloadedBytes,
         )?.let { parts += it }
-        return parts.joinToString(" • ")
+        return if (parts.isEmpty()) UiText.of("") else UiText.joined(parts, UiText.of(" • "))
     }
 
     /** Compact duration formatting for audio/video/voice inline subtitles. */

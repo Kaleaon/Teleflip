@@ -61,6 +61,7 @@ class MessageSendFlow(
         quoteText: String? = null,
         quotePosition: Int = 0,
         paidMessageStarCount: Long = 0L,
+        onSendError: ((String) -> Unit)? = null,
     ) {
         if (text.isBlank()) return
 
@@ -111,10 +112,13 @@ class MessageSendFlow(
                     applyReplyToMessageId(this, replyToMessageId, quoteText, quotePosition)
                 }
             }
-        dispatchMessage(sendReq)
+        dispatchMessage(sendReq, onSendError)
     }
 
-    fun dispatchMessage(request: TdApi.SendMessage) {
+    fun dispatchMessage(
+        request: TdApi.SendMessage,
+        onSendError: ((String) -> Unit)? = null,
+    ) {
         val client = tdClient()
         if (client == null) {
             reportOperationError("Cannot send message: TDLib is not initialized")
@@ -124,13 +128,16 @@ class MessageSendFlow(
             reportOperationError(it)
             return
         }
-        val topicId = chatMap[request.chatId]?.activeTopicId ?: 0L
+        val chat = chatMap[request.chatId]
+        val topicId = chat?.activeTopicId ?: 0L
         if (topicId != 0L) {
-            request.topicId = TdApi.MessageTopicForum(topicId.toInt())
+            request.topicId = messageTopicFor(chat, topicId)
         }
         client.send(request) { result ->
             if (result is TdApi.Error) {
-                handleSendError(request, result.message.orEmpty())
+                val msg = result.message.orEmpty()
+                handleSendError(request, msg)
+                onSendError?.invoke(msg)
             }
             // UpdateNewMessage owns insertion. The send callback may arrive after
             // UpdateMessageSendSucceeded and contain an obsolete pending ID.

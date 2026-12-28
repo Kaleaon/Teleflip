@@ -65,8 +65,6 @@
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_close"
-                android:nextFocusDown="@+id/btn_mcp_send_last"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -80,8 +78,6 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_record"
-                android:nextFocusDown="@+id/btn_mcp_tts_test"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -95,8 +91,6 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_send_last"
-                android:nextFocusDown="@+id/btn_mcp_tts_device_test"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -111,8 +105,6 @@
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:visibility="gone"
-                android:nextFocusUp="@+id/btn_mcp_tts_test"
-                android:nextFocusDown="@+id/btn_mcp_vision_test"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -126,8 +118,6 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_tts_device_test"
-                android:nextFocusDown="@+id/btn_mcp_translate_test"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -141,8 +131,6 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_vision_test"
-                android:nextFocusDown="@+id/btn_mcp_summarize_test"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -156,8 +144,6 @@
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_translate_test"
-                android:nextFocusDown="@+id/btn_mcp_close"
                 android:layout_marginBottom="6dp" />
 
             <Button
@@ -165,13 +151,12 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Close"
+                android:text="@string/layout_dialog_mcp_test_close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
-                android:nextFocusUp="@+id/btn_mcp_summarize_test"
                 android:layout_marginTop="4dp" />
 
         </LinearLayout>
