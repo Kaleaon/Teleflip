@@ -2889,4 +2889,66 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testOperatorAndTypographicLookalikesSaveAsPlainInDownloadName() {
+        // The asterisk operator and low asterisk read as
+        // the asterisk, the vertical line extension as
+        // the vertical line, the Z notation type colon,
+        // tricolon and triple colon operator as the
+        // colon, and the double question mark as the
+        // question mark, yet all seven rode into the
+        // saved name whole, so a name could read as
+        // carrying characters no filename here accepts
+        // while being one file. They save as the plain
+        // characters they read as, however they arrive,
+        // and a name of only them names nothing and
+        // shadows no real name beside it. A heavy
+        // asterisk and a question mark ornament are
+        // ornaments, not structure, and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2217b\u204Ec" +
+                    "\u23D0d\u2982e\u205Df\u2AF6g\u2047h.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%88%97b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%81%87" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2217\u204E\u23D0" +
+                    "\u2982\u205D\u2AF6\u2047\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u2731b\u2753c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2731b\u2753c.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

@@ -114,7 +114,11 @@ object BrowserDownload {
      * dotted and very heavy forms, the set minus, and the
      * double and triple solidus included), the vertical
      * colon and question presentation forms, the vertical
-     * ideographic full stop, and the one-dot leader — by
+     * ideographic full stop, the one-dot leader, and the
+     * operator and typographic forms (the asterisk operator
+     * and low asterisk, the vertical line extension, the
+     * Z notation type colon, tricolon and triple colon
+     * operator, and the double question mark) — by
      * the plain character each reads as. Structural
      * punctuation only: a fullwidth letter, a small comma,
      * script punctuation, a broken bar or an ornament is
@@ -140,6 +144,13 @@ object BrowserDownload {
             0x2216 to 0x5C, 0x2AFD to 0x2F, 0x2AFB to 0x2F,
             0x1F67C to 0x2F, 0x1F67D to 0x5C,
             0xFE16 to 0x3F, 0xFE12 to 0x2E,
+            0x2217 to 0x2A,
+            0x204E to 0x2A,
+            0x23D0 to 0x7C,
+            0x2982 to 0x3A,
+            0x205D to 0x3A,
+            0x2AF6 to 0x3A,
+            0x2047 to 0x3F,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -244,7 +255,8 @@ object BrowserDownload {
      * big, dotted and very heavy forms, the set minus,
      * and the double and triple solidus included, the
      * vertical colon and question presentation forms, the
-     * vertical ideographic full stop, the one-dot leader)
+     * vertical ideographic full stop, the one-dot leader,
+     * and the operator and typographic forms)
      * save as the plain characters they read as, so a name
      * cannot look like a path or gain a second extension
      * past a lookalike dot, while a fullwidth letter,
@@ -998,6 +1010,13 @@ internal object DownloadNameCharacters {
             0x1F67C,
             0x1F67D,
             0xFE16,
+            0x2217,
+            0x204E,
+            0x23D0,
+            0x2982,
+            0x205D,
+            0x2AF6,
+            0x2047,
         )
 
     /**
