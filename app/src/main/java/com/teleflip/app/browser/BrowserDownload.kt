@@ -118,11 +118,15 @@ object BrowserDownload {
      * operator and typographic forms (the asterisk operator
      * and low asterisk, the vertical line extension, the
      * Z notation type colon, tricolon and triple colon
-     * operator, and the double question mark) — by
-     * the plain character each reads as. Structural
-     * punctuation only: a fullwidth letter, a small comma,
-     * script punctuation, a broken bar or an ornament is
-     * spelling and stays as spelled.
+     * operator, and the double question mark), and the
+     * double prime quotation forms (the double and
+     * quadruple primes, the modifier double prime, and
+     * the reversed, plain and low double prime quotation
+     * marks) — by the plain character each reads as.
+     * Structural punctuation only: a fullwidth letter, a
+     * small comma, script punctuation, a broken bar, a
+     * curly double quote or an ornament is spelling and
+     * stays as spelled.
      */
     private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
         mapOf(
@@ -151,6 +155,8 @@ object BrowserDownload {
             0x205D to 0x3A,
             0x2AF6 to 0x3A,
             0x2047 to 0x3F,
+            0x2033 to 0x22, 0x2057 to 0x22, 0x02BA to 0x22,
+            0x301D to 0x22, 0x301E to 0x22, 0x301F to 0x22,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -256,11 +262,13 @@ object BrowserDownload {
      * and the double and triple solidus included, the
      * vertical colon and question presentation forms, the
      * vertical ideographic full stop, the one-dot leader,
-     * and the operator and typographic forms)
+     * and the operator, typographic and double prime
+     * quotation forms)
      * save as the plain characters they read as, so a name
      * cannot look like a path or gain a second extension
      * past a lookalike dot, while a fullwidth letter,
-     * script punctuation, a broken bar and ornaments stay
+     * script punctuation, a broken bar, curly double
+     * quotes and ornaments stay
      * as spelled — a
      * decomposed spelling
      * (e plus a combining accent) saves in the composed form
@@ -1017,6 +1025,12 @@ internal object DownloadNameCharacters {
             0x205D,
             0x2AF6,
             0x2047,
+            0x2033,
+            0x2057,
+            0x02BA,
+            0x301D,
+            0x301E,
+            0x301F,
         )
 
     /**

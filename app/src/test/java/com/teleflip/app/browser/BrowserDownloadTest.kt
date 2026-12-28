@@ -2951,4 +2951,66 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testDoublePrimeQuotationLookalikesSaveAsPlainInDownloadName() {
+        // The double prime, quadruple prime, modifier
+        // double prime, and the reversed, plain and low
+        // double prime quotation marks all read as the
+        // double quote, yet all six rode into the saved
+        // name whole, so a name could read as carrying a
+        // character no filename here accepts while being
+        // one file. They save as the plain character
+        // they read as, however they arrive, and a name
+        // of only them names nothing and shadows no
+        // real name beside it. Curly double quotes and
+        // a heavy double comma quotation ornament are
+        // typographic spelling, not structure, and stay
+        // as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2033b\u2057c" +
+                    "\u02BAd\u301De\u301Ef\u301Fg.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%80%B3b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E3%80%9E" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2033\u2057\u02BA" +
+                    "\u301D\u301E\u301F\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u201Cb\u201Dc\u275Dd.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u201Cb\u201Dc" +
+                    "\u275Dd.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }
