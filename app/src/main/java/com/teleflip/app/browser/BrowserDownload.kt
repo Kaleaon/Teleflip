@@ -86,7 +86,10 @@ object BrowserDownload {
      * direction marks, embeddings, overrides, and isolates with
      * them, so a name cannot read as a different extension than
      * the file has, while real right-to-left letters and the
-     * joiners their spelling uses stay, a decomposed spelling
+     * joiners their spelling uses stay — a noncharacter, an
+     * unassigned code point, or a lone surrogate half has no
+     * glyph at all and goes with the invisibles, while a
+     * private-use character stays — a decomposed spelling
      * (e plus a combining accent) saves in the composed form
      * the same visible name has when spelled composed, so the
      * two spellings are one file for dedup and resume — a
@@ -234,12 +237,20 @@ object BrowserDownload {
         // so it is named. A subdivision flag is written with
         // tag characters after the black flag, so a tag
         // sequence in that one place is spelling and stays.
+        // A noncharacter or other unassigned code point has no
+        // glyph anywhere, and a lone surrogate half is not a
+        // character at all, so neither survives either; a
+        // private-use character is spelling its sender chose
+        // and stays.
+        val namedInvisible = setOf(0x2028, 0x2029, 0x034F)
+        val glyphlessTypes =
+            setOf(Character.UNASSIGNED.toInt(), Character.SURROGATE.toInt())
         val isInvisible = { codePoint: Int ->
-            codePoint == 0x2028 ||
-                codePoint == 0x2029 ||
-                codePoint == 0x034F ||
+            val type = Character.getType(codePoint)
+            codePoint in namedInvisible ||
+                type in glyphlessTypes ||
                 (
-                    Character.getType(codePoint) == Character.FORMAT.toInt() &&
+                    type == Character.FORMAT.toInt() &&
                         codePoint != 0x200C &&
                         codePoint != 0x200D
                 )

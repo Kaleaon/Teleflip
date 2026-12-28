@@ -986,6 +986,55 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testUnassignedAndLoneSurrogateCharactersDoNotSurviveInFilename() {
+        // A noncharacter (U+FDD0, U+FFFE, a plane-ending
+        // U+1FFFE) is permanently not a character for
+        // interchange, an unassigned code point (U+0378) has no
+        // glyph anywhere, and a lone surrogate half is not a
+        // character at all — it cannot even be encoded. All of
+        // them rode into the saved name, where two names
+        // differing only by one look identical yet land as two
+        // files dedup and resume cannot match. Each leaves one
+        // underscore, however it arrives.
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFDD0b\uFFFEc\uD83F\uDFFEd\u0378e\uD800f.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%B7%90.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%CD%B8b.pdf",
+                "application/pdf",
+            ),
+        )
+        // A private-use character is spelling its sender chose
+        // (icon fonts name files with them), so it stays, and
+        // so does an assigned character next to the unassigned
+        // range.
+        assertEquals(
+            "a\uE000b\u0377.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uE000b\u0377.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",
