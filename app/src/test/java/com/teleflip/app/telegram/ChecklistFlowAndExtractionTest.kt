@@ -97,7 +97,7 @@ class ChecklistFlowAndExtractionTest {
         val modelFlow =
             MessageModelFlow(
                 messages = messagesFlow,
-                chats = MutableStateFlow(emptyList()),
+                findChatById = { null },
                 availableMessageEffectIds = MutableStateFlow(emptyList()),
                 messageExtractFlow = extractFlow,
                 extractMediaFileInfo = { Pair(0, null) },
