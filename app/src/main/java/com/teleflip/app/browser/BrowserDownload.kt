@@ -5,6 +5,7 @@ package com.teleflip.app.browser
 import java.io.File
 import java.io.IOException
 import java.net.URLDecoder
+import java.text.Normalizer
 
 /**
  * Browser download decisions (standards gap WEB-01): the in-app
@@ -77,7 +78,12 @@ object BrowserDownload {
      * direction marks, embeddings, overrides, and isolates with
      * them, so a name cannot read as a different extension than
      * the file has, while real right-to-left letters and the
-     * joiners their spelling uses stay, dots and spaces at
+     * joiners their spelling uses stay, a decomposed spelling
+     * (e plus a combining accent) saves in the composed form
+     * the same visible name has when spelled composed, so the
+     * two spellings are one file for dedup and resume — a
+     * compatibility character such as a ligature is not folded
+     * — dots and spaces at
      * either edge trim away as one edge (a name of only dots
      * and spaces names nothing and falls back), while interior
      * dots and spaces stay — and the finished name
@@ -207,7 +213,14 @@ object BrowserDownload {
         // with them.
         val invisible =
             setOf(0x061C) + (0x200E..0x200F) + (0x2028..0x202E) + (0x2066..0x2069)
-        return raw
+        // One visible name, one saved name: a decomposed
+        // spelling (e plus a combining accent, as some servers
+        // send it) composes to the form the same name has when
+        // spelled composed, or the two spellings land as two
+        // files that dedup and resume cannot match. NFC only —
+        // a ligature or fullwidth letter is the name as
+        // spelled, not folded to its compatibility form.
+        return Normalizer.normalize(raw, Normalizer.Form.NFC)
             .map { ch ->
                 if (ch in "/\\:*?\"<>|" || Character.isISOControl(ch) || ch.code in invisible) {
                     '_'

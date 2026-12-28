@@ -574,6 +574,70 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testDecomposedUnicodeNameSavesInComposedForm() {
+        // The same visible name can arrive composed (é as one
+        // code point) or decomposed (e plus a combining acute),
+        // depending on the server that spelled it. Saved as
+        // spelled, the two are different files on disk: dedup
+        // cannot match them and a re-tap cannot resume the
+        // partial beside the other spelling. The composed form
+        // is the one saved, however the name arrives.
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"cafe\u0301.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/cafe%CC%81.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''cafe%CC%81.pdf",
+                "application/pdf",
+            ),
+        )
+        // Canonical equivalents fold the same way: the angstrom
+        // sign is Å, not a separate spelling of the name.
+        assertEquals(
+            "Å.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u212B.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Compatibility characters are not folded: a ligature
+        // or fullwidth letter is the name as spelled, and the
+        // composed spelling that already worked stays.
+        assertEquals(
+            "ﬁle.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"ﬁle.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "café.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"café.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testControlAndBidiCharactersDoNotSurviveInFilename() {
         // A right-to-left override can make the saved name read
         // as a different extension than the file really has, so
