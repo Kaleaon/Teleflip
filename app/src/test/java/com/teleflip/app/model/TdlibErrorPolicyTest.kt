@@ -78,6 +78,42 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun requestAbortedOnCloseIsSilent() {
+        // Dec 24 2026 regression: deliberate storage-switch Close()
+        // aborted an in-flight request; code-500 "Request aborted"
+        // filed an ERROR report. Log only — no report, no popup.
+        val kind = TdlibErrorPolicy.classify(500, "Request aborted")
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_SILENT, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertFalse(TdlibErrorPolicy.shouldPopup(kind))
+        // The phrase alone does not silence other codes, and other
+        // 500s still report.
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(400, "Request aborted"),
+        )
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "Request failed"),
+        )
+    }
+
+    @Test
+    fun anotherAuthorizationQueryIsExpectedAndNotReported() {
+        // Dec 26 2026 login wedge: each retry after the auth
+        // timeout filed an ERROR report for this 400. Expected
+        // user-facing answer now; the login screen shows the
+        // plain-language form, no bug report.
+        val kind = TdlibErrorPolicy.classify(400, "Another authorization query has started")
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_USER, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertEquals(
+            "Another login request is already in progress. Please wait for it to finish.",
+            TdlibErrorPolicy.formatUserError(400, "Another authorization query has started"),
+        )
+    }
+
+    @Test
     fun rateLimitsAreExpected() {
         assertEquals(
             TdlibErrorPolicy.Kind.EXPECTED_USER,
@@ -176,6 +212,10 @@ class TdlibErrorPolicyTest {
             TdlibErrorPolicy.formatUserError(0, "TDLib is not initialized"),
         )
         assertEquals(
+            "Connecting to Telegram. Try again in a moment.",
+            TdlibErrorPolicy.formatUserError(0, "TDLib is not connected"),
+        )
+        assertEquals(
             "Connection problem. Check your signal and try again.",
             TdlibErrorPolicy.formatUserError(0, "NETWORK_TIMEOUT"),
         )
@@ -206,5 +246,16 @@ class TdlibErrorPolicyTest {
             "Basic groups do not have a banned list",
             TdlibErrorPolicy.formatUserError(0, "Basic groups do not have a banned list"),
         )
+    }
+
+    @Test
+    fun isRawTechnicalMessageDetectsTdlibAndProtocolTokensOnly() {
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("TDLib is not initialized"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("TDLib is not connected"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("TdApi.Error(-1, failed)"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("Error: CHAT_WRITE_FORBIDDEN"))
+        assertTrue(TdlibErrorPolicy.isRawTechnicalMessage("UNKNOWN_CODE"))
+        assertFalse(TdlibErrorPolicy.isRawTechnicalMessage("Failed to update timeout"))
+        assertFalse(TdlibErrorPolicy.isRawTechnicalMessage("Please enter a @username or +phone"))
     }
 }

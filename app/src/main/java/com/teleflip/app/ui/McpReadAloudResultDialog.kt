@@ -36,7 +36,6 @@ abstract class McpReadAloudResultDialog(
 
         val tvBody = findViewById<TextView>(bodyTextViewId)
         tvBody?.text = bodyText
-        tvBody?.announceForAccessibility(bodyText)
         findViewById<ScrollView>(scrollViewId)?.let {
             registerDpadScroll(it, requestInitialFocus = true)
         }
@@ -75,10 +74,6 @@ abstract class McpReadAloudResultDialog(
     override fun dismiss() {
         onStopReading()
         super.dismiss()
-    }
-
-    override fun onBackPressed() {
-        dismiss()
     }
 
     override fun onKeyDown(

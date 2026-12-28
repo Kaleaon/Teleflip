@@ -3,12 +3,16 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatFolderInvitePolicy
+import com.teleflip.app.model.UiText
+import com.teleflip.app.telegram.ChatHydration
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Interactive D-pad coordinator for incoming shareable chat folder invite links
@@ -23,6 +27,7 @@ class FolderInviteDialogs(
     private val api: () -> TelegramFeatures,
     private val menu: (String, List<MenuOption>) -> Unit,
     private val notify: (String, Boolean) -> Unit,
+    private val maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
     /**
      * Dispatch a Telegram URL if it targets a shareable chat folder route.
@@ -61,7 +66,7 @@ class FolderInviteDialogs(
     /** Display a plain-text folder invite error dialog with a Close action. */
     fun showError(message: String) {
         onUi {
-            menu("Shared Chat Folder\n$message", listOf(MenuOption(1, "Close") {}))
+            menu("Shared Chat Folder\n$message", listOf(MenuOption(1, UiText.resource(R.string.menu_folder_invite_dialogs_close)) {}))
         }
     }
 
@@ -75,12 +80,12 @@ class FolderInviteDialogs(
         val idsToResolve = if (isUpdate) missingIds else (missingIds + addedIds).distinct()
         val titles = ConcurrentHashMap<Long, String>()
         val uncachedIds = mutableListOf<Long>()
-        val cachedById = manager.chats.value.associateBy { it.id }
+        val cachedTitle = ChatHydration.cachedChatTitleLookup(manager)
 
         idsToResolve.forEach { chatId ->
-            val cachedTitle = cachedById[chatId]?.title?.trim().orEmpty()
-            if (cachedTitle.isNotEmpty()) {
-                titles[chatId] = cachedTitle
+            val title = cachedTitle(chatId)
+            if (title != null) {
+                titles[chatId] = title
             } else {
                 uncachedIds.add(chatId)
             }
@@ -91,18 +96,18 @@ class FolderInviteDialogs(
             return
         }
 
-        val remaining = AtomicInteger(uncachedIds.size)
-        uncachedIds.forEach { chatId ->
-            api().chat(chatId) { chatResult ->
-                val resolvedTitle = chatResult.getOrNull()?.title?.trim().orEmpty()
-                if (resolvedTitle.isNotEmpty()) {
-                    titles[chatId] = resolvedTitle
+        activity.lifecycleScope.launch {
+            val hydrated =
+                ChatHydration.hydrateChatTitles(
+                    chatIds = uncachedIds,
+                    cachedTitle = cachedTitle,
+                    maxConcurrency = maxConcurrentChatFetches,
+                ) { chatId ->
+                    ChatHydration.fetchChat(api(), chatId)
                 }
-                if (remaining.decrementAndGet() == 0) {
-                    onUi {
-                        showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()))
-                    }
-                }
+            titles.putAll(hydrated)
+            onUi {
+                showPreviewDialog(inviteLink, info, titles, missingIds.toCollection(linkedSetOf()))
             }
         }
     }
@@ -216,14 +221,14 @@ private fun buildPreviewOptions(
             }
         options.add(MenuOption(options.size + 1, confirmLabel, onConfirm))
     } else {
-        options.add(MenuOption(options.size + 1, "✓ All ${addedIds.size} chats already joined", onClose))
+        options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_all_chats_already_joined, addedIds.size), onClose))
     }
 
     missingIds.forEach { chatId ->
         val name = chatTitles[chatId]?.ifBlank { null } ?: "Chat #$chatId"
         val marker = if (chatId in selectedNewIds) "☑" else "☐"
         options.add(
-            MenuOption(options.size + 1, "$marker $name") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_option, marker, name)) {
                 onToggleChat(chatId)
             },
         )
@@ -232,10 +237,10 @@ private fun buildPreviewOptions(
     if (!isUpdate) {
         addedIds.forEach { chatId ->
             val name = chatTitles[chatId]?.ifBlank { null } ?: "Chat #$chatId"
-            options.add(MenuOption(options.size + 1, "✓ Joined: $name") {})
+            options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_joined, name)) {})
         }
     }
 
-    options.add(MenuOption(options.size + 1, "Close", onClose))
+    options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_folder_invite_dialogs_close), onClose))
     return options
 }

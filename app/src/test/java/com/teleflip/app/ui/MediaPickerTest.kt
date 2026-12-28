@@ -4,6 +4,11 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -31,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -287,6 +293,455 @@ class MediaPickerTest {
             dialog.dismiss()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertNull("onDestroyView must clear rvMediaGrid.adapter", rv.adapter)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testEmojiTabShowsSearchPackTabsSoftkeysAndInsertsWithoutSending() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        RecentEmojiStore(app).clear()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val sendMessageCount = mutableListOf<TdApi.SendMessage>()
+        val cancelDownloadIds = mutableListOf<Int>()
+        val customSet =
+            TdApi.StickerSet().apply {
+                id = 55L
+                title = "Sparkles"
+                name = "Sparkles"
+                stickerType = TdApi.StickerTypeCustomEmoji()
+                isInstalled = true
+                stickers =
+                    arrayOf(
+                        TdApi.Sticker().apply {
+                            emoji = "✨"
+                            fullType = TdApi.StickerFullTypeCustomEmoji(99001L, false)
+                            sticker =
+                                TdApi.File().apply {
+                                    id = 910
+                                    local = TdApi.LocalFile().apply { path = "" }
+                                }
+                        },
+                    )
+            }
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> {
+                    val sets =
+                        if (query.stickerType is TdApi.StickerTypeCustomEmoji) {
+                            arrayOf(TdApi.StickerSetInfo().apply { id = 55L })
+                        } else {
+                            emptyArray()
+                        }
+                    handler?.onResult(TdApi.StickerSets().apply { this.sets = sets })
+                }
+                is TdApi.GetStickerSet -> handler?.onResult(customSet)
+                is TdApi.SendMessage -> sendMessageCount.add(query)
+                is TdApi.CancelDownloadFile -> cancelDownloadIds.add(query.fileId)
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val insertedUnicode = mutableListOf<String>()
+        val insertedCustom = mutableListOf<StickerItem>()
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog =
+                MediaPickerBottomSheetDialog.newInstance(
+                    chatId = 1001L,
+                    initialTab = MediaPickerBottomSheetDialog.TAB_EMOJIS,
+                    onInsertEmoji = { insertedUnicode.add(it) },
+                    onInsertCustomEmoji = { insertedCustom.add(it) },
+                )
+            dialog.show(activity.supportFragmentManager, "media_picker_emoji_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val packTabs = root.findViewById<TabLayout>(R.id.tab_layout_sticker_packs)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+
+            assertEquals(View.VISIBLE, etSearch.visibility)
+            assertEquals("Search emojis...", etSearch.hint.toString())
+            assertEquals(View.VISIBLE, packTabs.visibility)
+            assertEquals("Packs", root.findViewById<TextView>(R.id.tv_softkey_left).text.toString())
+            assertEquals("Insert", root.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            assertEquals("Back", root.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
+
+            // Tabs: Recent + 5 Unicode categories + 1 installed custom emoji pack = 7
+            assertEquals(7, packTabs.tabCount)
+            assertEquals("Sparkles", packTabs.getTabAt(6)?.text.toString())
+
+            // Select custom emoji pack tab, bind item (triggers thumbnail download), then click to insert
+            packTabs.getTabAt(6)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val emojiAdapter = rv.adapter as EmojiGridAdapter
+            assertEquals(1, emojiAdapter.itemCount)
+            val holder = emojiAdapter.onCreateViewHolder(rv, 0)
+            emojiAdapter.onBindViewHolder(holder, 0)
+            holder.itemView.performClick()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(1, insertedCustom.size)
+            assertEquals(99001L, insertedCustom[0].customEmojiId)
+            assertTrue("Emoji picker must insert into composer, not send immediately", sendMessageCount.isEmpty())
+            assertTrue("Pending custom emoji thumbnail download must cancel on dismiss", 910 in cancelDownloadIds)
+            assertEquals(1, RecentEmojiStore(app).loadRecent().size)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testEmojiTabDebouncedSearchDropsStaleResponses() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        RecentEmojiStore(app).clear()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val pendingSearchCallbacks = mutableListOf<Pair<String, Client.ResultHandler>>()
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(TdApi.StickerSets().apply { sets = emptyArray() })
+                is TdApi.SearchEmojis -> if (handler != null) pendingSearchCallbacks.add(query.text to handler)
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog =
+                MediaPickerBottomSheetDialog.newInstance(
+                    chatId = 1001L,
+                    initialTab = MediaPickerBottomSheetDialog.TAB_EMOJIS,
+                    onInsertEmoji = {},
+                    onInsertCustomEmoji = {},
+                )
+            dialog.show(activity.supportFragmentManager, "media_picker_emoji_search_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+
+            // Typing first query does not fire immediately (debounced >= 300ms)
+            etSearch.setText("fir")
+            assertEquals(0, pendingSearchCallbacks.size)
+
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            assertEquals(1, pendingSearchCallbacks.size)
+            assertEquals("fir", pendingSearchCallbacks[0].first)
+
+            // Typing second query before first returns invalidates first response
+            etSearch.setText("heart")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            assertEquals(2, pendingSearchCallbacks.size)
+            assertEquals("heart", pendingSearchCallbacks[1].first)
+
+            // Deliver newer response first, then stale older response
+            pendingSearchCallbacks[1].second.onResult(
+                TdApi.EmojiKeywords(arrayOf(TdApi.EmojiKeyword("❤️", "heart"))),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val adapterAfterSecond = rv.adapter as EmojiGridAdapter
+            assertEquals(1, adapterAfterSecond.itemCount)
+
+            pendingSearchCallbacks[0].second.onResult(
+                TdApi.EmojiKeywords(
+                    arrayOf(
+                        TdApi.EmojiKeyword("🔥", "fire"),
+                        TdApi.EmojiKeyword("🚒", "fire engine"),
+                    ),
+                ),
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, (rv.adapter as EmojiGridAdapter).itemCount)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private fun inlineAnimationResult(
+        id: String,
+        title: String,
+        fileId: Int,
+    ): TdApi.InlineQueryResultAnimation =
+        TdApi.InlineQueryResultAnimation().apply {
+            this.id = id
+            this.title = title
+            animation = uncachedAnimation(fileId, duration = 2, fileName = "$id.mp4")
+        }
+
+    private fun layoutAtViewport(
+        view: View,
+        width: Int,
+        height: Int,
+    ) {
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST),
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    @Test
+    fun testZeroResultGifSearchShowsEmptyMessageAndRecoveryButtonInsteadOfFallback() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val gifBotChat =
+            TdApi.Chat().apply {
+                id = 999L
+                type = TdApi.ChatTypePrivate(999L)
+            }
+        val inlineHandlers = mutableMapOf<String, Client.ResultHandler?>()
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(TdApi.StickerSets().apply { sets = emptyArray() })
+                is TdApi.GetSavedAnimations -> handler?.onResult(sampleAnimations())
+                is TdApi.SearchPublicChat -> handler?.onResult(gifBotChat)
+                is TdApi.GetInlineQueryResults -> inlineHandlers[query.query] = handler
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_zero_gif_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val tabLayout = root.findViewById<TabLayout>(R.id.tab_layout_media)
+            tabLayout.getTabAt(1)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+            val pb = root.findViewById<ProgressBar>(R.id.pb_media_loading)
+            val tvEmpty = root.findViewById<TextView>(R.id.tv_empty_state)
+            val btnShowSaved = root.findViewById<Button>(R.id.btn_show_saved_gifs)
+
+            assertNotNull("Saved GIFs should initially populate the grid", rv.adapter)
+            assertEquals(View.GONE, btnShowSaved.visibility)
+
+            etSearch.setText("flipphone")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+
+            assertEquals(View.VISIBLE, pb.visibility)
+            assertTrue("Expected inline query for flipphone", inlineHandlers.containsKey("flipphone"))
+
+            inlineHandlers["flipphone"]?.onResult(
+                TdApi.InlineQueryResults().apply {
+                    inlineQueryId = 77L
+                    results = emptyArray()
+                },
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(View.GONE, pb.visibility)
+            assertNull("Zero-result search must clear rvMediaGrid instead of showing fallback", rv.adapter)
+            assertEquals(View.VISIBLE, tvEmpty.visibility)
+            assertEquals("No GIFs found for \"flipphone\"", tvEmpty.text.toString())
+            assertEquals(View.VISIBLE, btnShowSaved.visibility)
+            assertTrue("Recovery button must be D-pad focusable", btnShowSaved.isFocusable)
+
+            layoutAtViewport(root, 240, 320)
+            assertTrue(btnShowSaved.width > 0 && btnShowSaved.height > 0)
+            layoutAtViewport(root, 320, 480)
+            assertTrue(btnShowSaved.width > 0 && btnShowSaved.height > 0)
+
+            // Clicking "Show saved GIFs" clears the search and restores saved GIFs
+            btnShowSaved.performClick()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals("", etSearch.text.toString())
+            assertEquals(View.GONE, tvEmpty.visibility)
+            assertEquals(View.GONE, btnShowSaved.visibility)
+            assertNotNull("Saved GIFs grid should be restored", rv.adapter)
+            assertEquals(2, rv.adapter?.itemCount)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testStaleOutOfOrderInlineGifCallbacksAreIgnored() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val gifBotChat =
+            TdApi.Chat().apply {
+                id = 999L
+                type = TdApi.ChatTypePrivate(999L)
+            }
+        val inlineHandlers = mutableMapOf<String, Client.ResultHandler?>()
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(TdApi.StickerSets().apply { sets = emptyArray() })
+                is TdApi.GetSavedAnimations -> handler?.onResult(sampleAnimations())
+                is TdApi.SearchPublicChat -> handler?.onResult(gifBotChat)
+                is TdApi.GetInlineQueryResults -> inlineHandlers[query.query] = handler
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_stale_gif_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            root.findViewById<TabLayout>(R.id.tab_layout_media).getTabAt(1)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+            val tvEmpty = root.findViewById<TextView>(R.id.tv_empty_state)
+            val btnShowSaved = root.findViewById<Button>(R.id.btn_show_saved_gifs)
+
+            // First query ("cats") dispatched, stays in flight
+            etSearch.setText("cats")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            val catsHandler = inlineHandlers["cats"]
+            assertNotNull(catsHandler)
+
+            // Second query ("dogs") supersedes "cats"
+            etSearch.setText("dogs")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            val dogsHandler = inlineHandlers["dogs"]
+            assertNotNull(dogsHandler)
+
+            // "dogs" returns empty first
+            dogsHandler?.onResult(
+                TdApi.InlineQueryResults().apply {
+                    inlineQueryId = 200L
+                    results = emptyArray()
+                },
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("No GIFs found for \"dogs\"", tvEmpty.text.toString())
+            assertEquals(View.VISIBLE, btnShowSaved.visibility)
+            assertNull(rv.adapter)
+
+            // Late "cats" response arrives with 1 result -> MUST BE IGNORED
+            catsHandler?.onResult(
+                TdApi.InlineQueryResults().apply {
+                    inlineQueryId = 100L
+                    results = arrayOf(inlineAnimationResult("cat_1", "Cat GIF", 901))
+                },
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertNull("Stale response must not overwrite newer zero-result state", rv.adapter)
+            assertEquals("No GIFs found for \"dogs\"", tvEmpty.text.toString())
+            assertEquals(View.VISIBLE, btnShowSaved.visibility)
+
+            // Clearing search invalidates in-flight queries too
+            etSearch.setText("birds")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            val birdsHandler = inlineHandlers["birds"]
+            assertNotNull(birdsHandler)
+
+            etSearch.setText("")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(2, rv.adapter?.itemCount)
+
+            birdsHandler?.onResult(
+                TdApi.InlineQueryResults().apply {
+                    inlineQueryId = 300L
+                    results = emptyArray()
+                },
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Cleared search must stay on saved GIFs even if late empty callback arrives", 2, rv.adapter?.itemCount)
+            assertEquals(View.GONE, tvEmpty.visibility)
+            assertEquals(View.GONE, btnShowSaved.visibility)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testBlankSearchWithZeroSavedGifsPreservesReactionFallback() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(TdApi.StickerSets().apply { sets = emptyArray() })
+                is TdApi.GetSavedAnimations -> handler?.onResult(TdApi.Animations().apply { animations = emptyArray() })
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_blank_fallback_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            root.findViewById<TabLayout>(R.id.tab_layout_media).getTabAt(1)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+            val tvEmpty = root.findViewById<TextView>(R.id.tv_empty_state)
+            val btnShowSaved = root.findViewById<Button>(R.id.btn_show_saved_gifs)
+
+            assertNotNull("Blank search with zero saved GIFs should still show reaction fallback", rv.adapter)
+            assertEquals(8, rv.adapter?.itemCount)
+            assertEquals(View.GONE, tvEmpty.visibility)
+            assertEquals(View.GONE, btnShowSaved.visibility)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
         } finally {
             controller.pause().stop().destroy()
             Shadows.shadowOf(Looper.getMainLooper()).idle()

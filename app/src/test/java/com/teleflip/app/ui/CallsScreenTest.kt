@@ -179,11 +179,14 @@ class CallsScreenTest {
         }
 
     @Test
-    fun callKeyOnChatListOpensCallsScreenAndBackReturnsToChatList() {
+    fun callKeyHoldOnChatListOpensCallsScreenAndBackReturnsToChatList() {
         launchMainActivity()
         assertEquals(Screen.CHAT_LIST, activity.currentScreen)
 
-        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL)))
+        // Tap is voice input (Dec 24 2026); the calls screen moved
+        // to holding the Call key.
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(1_000L, 1_000L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL, 0)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(1_000L, 1_700L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CALL, 0)))
         ShadowLooper.idleMainLooper()
 
         assertEquals(Screen.CALLS, activity.currentScreen)
@@ -290,8 +293,9 @@ class CallsScreenTest {
         dialog.dismiss()
         ShadowLooper.idleMainLooper()
 
-        // Pressing KEYCODE_CALL redials the focused caller via initiateAudioCall -> TdApi.CreateCall
-        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL)))
+        // Holding KEYCODE_CALL redials the focused caller via initiateAudioCall -> TdApi.CreateCall
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(1_000L, 1_000L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL, 0)))
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(1_000L, 1_700L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CALL, 0)))
         ShadowLooper.idleMainLooper()
         val createIdx = sentFunctions.indexOfLast { it is TdApi.CreateCall }
         assertTrue("Expected TdApi.CreateCall to be sent on redial", createIdx >= 0)

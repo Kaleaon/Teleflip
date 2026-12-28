@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat Telegram has restricted.
  * `TdApi.Supergroup.restrictionInfo` was not read
@@ -27,18 +29,18 @@ object RestrictedChatLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(restrictionState: Int): String? =
+    fun metaSuffix(restrictionState: Int): UiText? =
         when (restrictionState) {
-            1 -> " · restricted"
-            2 -> " · sensitive content"
+            1 -> UiText.resource(R.string.label_restricted_chat_restricted)
+            2 -> UiText.resource(R.string.label_restricted_chat_sensitive_content)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when unmarked. */
-    fun contentDescription(restrictionState: Int): String? =
+    fun contentDescription(restrictionState: Int): UiText? =
         when (restrictionState) {
-            1 -> "warning, Telegram restricted this chat"
-            2 -> "warning, this chat has sensitive content"
+            1 -> UiText.resource(R.string.label_restricted_chat_warning_telegram_restricted_this_cha)
+            2 -> UiText.resource(R.string.label_restricted_chat_warning_this_chat_has_sensitive)
             else -> null
         }
 }

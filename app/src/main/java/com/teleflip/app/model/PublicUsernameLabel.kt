@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's public @username.
  * `TdApi.Supergroup.usernames` (slice 331) and,
@@ -27,32 +29,52 @@ object PublicUsernameLabel {
             ?: ""
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(publicUsername: String): String? =
+    fun metaSuffix(publicUsername: String): UiText? =
         normalize(arrayOf(publicUsername))
             .takeIf { it.isNotEmpty() }
-            ?.let { " \u00b7 @$it" }
+            ?.let { UiText.resource(R.string.label_public_username_value, it) }
 
     /** Spoken form for accessibility, or null when private. */
-    fun contentDescription(publicUsername: String): String? =
+    fun contentDescription(publicUsername: String): UiText? =
         normalize(arrayOf(publicUsername))
             .takeIf { it.isNotEmpty() }
-            ?.let { "public username @$it" }
+            ?.let { UiText.resource(R.string.label_public_username_public_username, it) }
 
     /** True when a usable collectible username exists. */
     fun hasCollectible(collectibleUsernames: Array<String>?): Boolean = normalize(collectibleUsernames).isNotEmpty()
 
     /** Meta-line suffix for a collectible username, or null. */
-    fun collectibleMetaSuffix(hasCollectibleUsername: Boolean): String? = if (hasCollectibleUsername) " \u00b7 collectible username" else null
+    fun collectibleMetaSuffix(hasCollectibleUsername: Boolean): UiText? =
+        if (hasCollectibleUsername) {
+            UiText.resource(R.string.label_public_username_collectible_username)
+        } else {
+            null
+        }
 
     /** Spoken form for a collectible username, or null. */
-    fun collectibleContentDescription(hasCollectibleUsername: Boolean): String? = if (hasCollectibleUsername) "has a collectible username" else null
+    fun collectibleContentDescription(hasCollectibleUsername: Boolean): UiText? =
+        if (hasCollectibleUsername) {
+            UiText.resource(R.string.label_public_username_has_a_collectible_username)
+        } else {
+            null
+        }
 
     /** True when a usable disabled username exists. */
     fun hasDisabled(disabledUsernames: Array<String>?): Boolean = normalize(disabledUsernames).isNotEmpty()
 
     /** Meta-line suffix for a disabled username, or null. */
-    fun disabledMetaSuffix(hasDisabledUsername: Boolean): String? = if (hasDisabledUsername) " \u00b7 disabled username" else null
+    fun disabledMetaSuffix(hasDisabledUsername: Boolean): UiText? =
+        if (hasDisabledUsername) {
+            UiText.resource(R.string.label_public_username_disabled_username)
+        } else {
+            null
+        }
 
     /** Spoken form for a disabled username, or null. */
-    fun disabledContentDescription(hasDisabledUsername: Boolean): String? = if (hasDisabledUsername) "has a disabled username" else null
+    fun disabledContentDescription(hasDisabledUsername: Boolean): UiText? =
+        if (hasDisabledUsername) {
+            UiText.resource(R.string.label_public_username_has_a_disabled_username)
+        } else {
+            null
+        }
 }

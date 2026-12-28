@@ -91,6 +91,59 @@ class ChatFoldersFlow(
         }
     }
 
+    fun setChatsInFolder(
+        chatIds: Collection<Long>,
+        folderId: Int,
+        include: Boolean,
+        onResult: ((Boolean, String?) -> Unit)? = null,
+    ) {
+        val uniqueIds = chatIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            onResult?.invoke(true, null)
+            return
+        }
+        scope.launch {
+            try {
+                setChatsInFolderInternal(uniqueIds, folderId, include)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(true, null) }
+            } catch (e: Exception) {
+                val msg = e.message ?: "Could not update chat folder"
+                reportOperationError(msg)
+                scope.launch(Dispatchers.Main) { onResult?.invoke(false, msg) }
+            }
+        }
+    }
+
+    private suspend fun setChatsInFolderInternal(
+        chatIds: List<Long>,
+        folderId: Int,
+        include: Boolean,
+    ) {
+        val idSet = chatIds.toSet()
+        val currentFolder =
+            runCatching { sendQuery(TdApi.GetChatFolder(folderId)) as TdApi.ChatFolder }
+                .getOrElse {
+                    val cached =
+                        chatFolders.value.find { it.id == folderId }
+                            ?: throw it
+                    ChatFolderPolicy.toTdApi(cached)
+                }
+        if (include) {
+            currentFolder.includedChatIds = (currentFolder.includedChatIds.toList() + chatIds).distinct().toLongArray()
+            currentFolder.excludedChatIds = currentFolder.excludedChatIds.filter { it !in idSet }.toLongArray()
+        } else {
+            currentFolder.includedChatIds = currentFolder.includedChatIds.filter { it !in idSet }.toLongArray()
+            currentFolder.pinnedChatIds = currentFolder.pinnedChatIds.filter { it !in idSet }.toLongArray()
+            val rules = ChatFolderPolicy.fromTdApi(folderId, currentFolder).rules
+            if (rules.hasAnyCategoryInclusion()) {
+                currentFolder.excludedChatIds = (currentFolder.excludedChatIds.toList() + chatIds).distinct().toLongArray()
+            }
+        }
+        sendQuery(TdApi.EditChatFolder(folderId, currentFolder))
+        handleChatFolderReceived(currentFolder, folderId)
+        loadFolderChats(folderId)
+    }
+
     private suspend fun toggleChatInFolderInternal(
         chatId: Long,
         folderId: Int,
@@ -304,12 +357,14 @@ class ChatFoldersFlow(
                         colorId = info.colorId,
                         iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
                         isShareable = info.isShareable,
+                        hasMyInviteLinks = info.hasMyInviteLinks,
                     ) ?: ChatFolderModel(
                         id = info.id,
                         title = folderName,
                         colorId = info.colorId,
                         iconName = info.icon?.name.orEmpty(),
                         isShareable = info.isShareable,
+                        hasMyInviteLinks = info.hasMyInviteLinks,
                     )
                 updatedFolders.add(merged)
             }
@@ -345,7 +400,11 @@ class ChatFoldersFlow(
         if (idx < 0) return
         val existing = currentFolders[idx]
         val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
-        currentFolders[idx] = parsed
+        // TdApi.ChatFolder has no hasMyInviteLinks
+        // (it lives on ChatFolderInfo), so carry
+        // the known value over instead of
+        // resetting it on every folder reload.
+        currentFolders[idx] = parsed.copy(hasMyInviteLinks = existing.hasMyInviteLinks)
         chatFolders.value = currentFolders
     }
 
@@ -434,7 +493,9 @@ class ChatFoldersFlow(
                 runCatching {
                     val link = sendQuery(TdApi.CreateChatFolderInviteLink(folderId, name, chatIds)) as TdApi.ChatFolderInviteLink
                     chatFolders.update { current ->
-                        current.map { if (it.id == folderId) it.copy(isShareable = true) else it }
+                        current.map {
+                            if (it.id == folderId) it.copy(isShareable = true, hasMyInviteLinks = true) else it
+                        }
                     }
                     link
                 }

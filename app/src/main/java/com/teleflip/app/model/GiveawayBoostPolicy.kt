@@ -22,6 +22,9 @@ object GiveawayBoostPolicy {
         val winnersSelectionDate: Int = 0,
         val prizeDescription: String = "",
         val onlyNewMembers: Boolean = false,
+        val hasPublicWinners: Boolean = false,
+        val additionalChatCount: Int = 0,
+        val countryCodes: String = "",
     )
 
     /** One giveaway-winners announcement. */
@@ -32,6 +35,9 @@ object GiveawayBoostPolicy {
         val unclaimedPrizeCount: Int = 0,
         val wasRefunded: Boolean = false,
         val prizeDescription: String = "",
+        val onlyNewMembers: Boolean = false,
+        val actualWinnersSelectionDate: Int = 0,
+        val additionalChatCount: Int = 0,
     )
 
     /** One prepaid giveaway waiting on a chat. */
@@ -81,27 +87,14 @@ object GiveawayBoostPolicy {
         val base =
             "🎁 [Giveaway: $winners × " +
                 prizeLabel(giveaway.monthCount, giveaway.starCount)
-        val picked =
-            if (giveaway.winnersSelectionDate > 0) {
-                " — winners picked " +
-                    java.text.SimpleDateFormat(
-                        "yyyy-MM-dd",
-                        java.util.Locale.US,
-                    ).apply {
-                        timeZone =
-                            java.util.TimeZone.getTimeZone("UTC")
-                    }.format(
-                        java.util.Date(
-                            giveaway.winnersSelectionDate * 1000L,
-                        ),
-                    )
-            } else {
-                ""
-            }
+        val picked = pickedLabel(giveaway.winnersSelectionDate)
         val extra =
             listOf(
                 giveaway.prizeDescription.trim(),
                 if (giveaway.onlyNewMembers) "new members only" else "",
+                if (giveaway.hasPublicWinners) "public winners" else "",
+                otherChatsLabel(giveaway.additionalChatCount),
+                countriesLabel(giveaway.countryCodes),
             ).filter { it.isNotBlank() }
         val suffix = if (extra.isEmpty()) "" else " (${extra.joinToString(", ")})"
         return "$base$picked$suffix]"
@@ -122,11 +115,17 @@ object GiveawayBoostPolicy {
             } else {
                 ""
             }
-        val description = winners.prizeDescription.trim()
-        val suffix = if (description.isBlank()) "" else " ($description)"
+        val picked = pickedLabel(winners.actualWinnersSelectionDate)
+        val extra =
+            listOf(
+                winners.prizeDescription.trim(),
+                if (winners.onlyNewMembers) "new members only" else "",
+                otherChatsLabel(winners.additionalChatCount),
+            ).filter { it.isNotBlank() }
+        val suffix = if (extra.isEmpty()) "" else " (${extra.joinToString(", ")})"
         return "🏆 [Giveaway winners: $count × " +
             prizeLabel(winners.monthCount, winners.starCount) +
-            "$unclaimed$suffix]"
+            "$unclaimed$picked$suffix]"
     }
 
     /** Giveaway-completed service row. */
@@ -262,4 +261,45 @@ object GiveawayBoostPolicy {
             ).filter { it.isNotBlank() }
         return if (parts.isEmpty()) "Premium" else parts.joinToString(", ")
     }
+}
+
+/** " — winners picked yyyy-MM-dd" (UTC), or "" when unset. */
+private fun pickedLabel(selectionDate: Int): String =
+    if (selectionDate > 0) {
+        " — winners picked " +
+            java.text.SimpleDateFormat(
+                "yyyy-MM-dd",
+                java.util.Locale.US,
+            ).apply {
+                timeZone =
+                    java.util.TimeZone.getTimeZone("UTC")
+            }.format(
+                java.util.Date(selectionDate * 1000L),
+            )
+    } else {
+        ""
+    }
+
+/** "also in N other chat(s)", or "" when single-chat. */
+private fun otherChatsLabel(additionalChatCount: Int): String =
+    when {
+        additionalChatCount == 1 -> "also in 1 other chat"
+        additionalChatCount > 1 -> "also in $additionalChatCount other chats"
+        else -> ""
+    }
+
+/**
+ * "countries: US, CA" (capped at three codes plus a
+ * "+N" tail), or "" when entry is open everywhere.
+ * Input is the comma-joined form PollCountryCodesLabel
+ * encodes; raw chat IDs are never carried here.
+ */
+private fun countriesLabel(encoded: String): String {
+    val codes =
+        encoded.split(",").map { it.trim().uppercase() }
+            .filter { it.isNotEmpty() }.distinct()
+    if (codes.isEmpty()) return ""
+    val shown = codes.take(3).joinToString(", ")
+    val extra = codes.size - 3
+    return if (extra > 0) "countries: $shown +$extra" else "countries: $shown"
 }

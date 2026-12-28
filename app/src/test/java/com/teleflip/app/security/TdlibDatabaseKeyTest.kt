@@ -10,6 +10,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 import javax.crypto.spec.SecretKeySpec
 
 class TdlibDatabaseKeyTest {
@@ -125,16 +127,72 @@ class TdlibDatabaseKeyTest {
     fun testResolveDefersWhenWrappingUnavailable() {
         assertEquals(
             TdlibDatabaseKey.Resolution.DeferUnencrypted,
-            TdlibDatabaseKey.resolve(dbExisted = true, storedKey = null, hadStoredBlob = true, wrappingAvailable = false),
-        )
-        assertEquals(
-            TdlibDatabaseKey.Resolution.DeferUnencrypted,
             TdlibDatabaseKey.resolve(dbExisted = true, storedKey = null, hadStoredBlob = false, wrappingAvailable = false),
         )
         assertEquals(
             TdlibDatabaseKey.Resolution.DeferUnencrypted,
             TdlibDatabaseKey.resolve(dbExisted = false, storedKey = null, hadStoredBlob = false, wrappingAvailable = false),
         )
+    }
+
+    @Test
+    fun testResolveLocksEncryptedSessionWhenWrappingUnavailable() {
+        // A stored blob means an encrypted database: an empty key
+        // cannot open it, so the launch must lock instead of
+        // looking logged out — whether or not the directory is
+        // currently present (a fresh one would shadow the session).
+        assertEquals(
+            TdlibDatabaseKey.Resolution.SessionLocked,
+            TdlibDatabaseKey.resolve(dbExisted = true, storedKey = null, hadStoredBlob = true, wrappingAvailable = false),
+        )
+        assertEquals(
+            TdlibDatabaseKey.Resolution.SessionLocked,
+            TdlibDatabaseKey.resolve(dbExisted = false, storedKey = null, hadStoredBlob = true, wrappingAvailable = false),
+        )
+    }
+
+    @Test
+    fun testQuarantineMovesDatabaseAsidePreservingContents() {
+        val parent = Files.createTempDirectory("teleflip-keylost").toFile()
+        try {
+            val dbDir = File(parent, "tdlib_12345")
+            assertTrue(dbDir.mkdirs())
+            File(dbDir, "td.binlog").writeText("session")
+            val quarantined = TdlibDatabaseKey.quarantineDatabaseDir(dbDir, 1_700_000_000_000L)
+            assertNotNull(quarantined)
+            assertEquals("tdlib_12345.keylost-1700000000000", quarantined!!.name)
+            assertFalse(dbDir.exists())
+            assertEquals("session", File(quarantined, "td.binlog").readText())
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testQuarantinePicksUnusedNameWhenTargetExists() {
+        val parent = Files.createTempDirectory("teleflip-keylost").toFile()
+        try {
+            val dbDir = File(parent, "tdlib_12345")
+            assertTrue(dbDir.mkdirs())
+            assertTrue(File(parent, "tdlib_12345.keylost-42").mkdirs())
+            assertTrue(File(parent, "tdlib_12345.keylost-42-2").mkdirs())
+            val quarantined = TdlibDatabaseKey.quarantineDatabaseDir(dbDir, 42L)
+            assertNotNull(quarantined)
+            assertEquals("tdlib_12345.keylost-42-3", quarantined!!.name)
+            assertFalse(dbDir.exists())
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testQuarantineMissingDatabaseReturnsNull() {
+        val parent = Files.createTempDirectory("teleflip-keylost").toFile()
+        try {
+            assertNull(TdlibDatabaseKey.quarantineDatabaseDir(File(parent, "tdlib_12345"), 42L))
+        } finally {
+            parent.deleteRecursively()
+        }
     }
 
     /** Flip the last base64 char of part [partIndex] (0-based) to a different valid char. */

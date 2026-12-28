@@ -190,4 +190,82 @@ class GroupSearchTest {
         assertEquals(777L, (sentFn as TdApi.JoinChat).chatId)
         assertTrue(joined?.isSuccess == true)
     }
+
+    @Test
+    fun searchPublicChatsUsesCachedChatsAndSkipsGetChatRpcs() {
+        val m = manager()
+        m.setChatsForTesting(
+            listOf(
+                ChatModel(301L, "Cached Public", "Welcome", "12:00", 0, com.teleflip.app.model.ChatType.GROUP, "CP"),
+            ),
+        )
+
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchPublicChats("public") { outcome = it }
+
+        val searchSend = capturedSends().first { it.first is TdApi.SearchPublicChats }
+        searchSend.second.onResult(
+            TdApi.Chats().apply {
+                totalCount = 2
+                chatIds = longArrayOf(301L, 302L)
+            },
+        )
+
+        val getChatSends = capturedSends().filter { it.first is TdApi.GetChat }
+        assertEquals("Only uncached public chat ID should trigger GetChat", listOf(302L), getChatSends.map { (it.first as TdApi.GetChat).chatId })
+        getChatSends.first().second.onResult(supergroupChat(302L, "Fetched Public"))
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(150)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(listOf(301L, 302L), outcome?.items?.map { it.id })
+        assertEquals(listOf("Cached Public", "Fetched Public"), outcome?.items?.map { it.title })
+    }
+
+    @Test
+    fun searchPublicChatsCapsIdsAtMaxSearchResultsAndBoundsConcurrency() {
+        val m = manager()
+        val returnedIds = (1L..65L).toList()
+        val fetchedIds = mutableListOf<Long>()
+        var active = 0
+        var maxActive = 0
+
+        org.mockito.Mockito.doAnswer { invocation ->
+            val fn = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            when (fn) {
+                is TdApi.SearchPublicChats ->
+                    handler.onResult(
+                        TdApi.Chats().apply {
+                            totalCount = returnedIds.size
+                            chatIds = returnedIds.toLongArray()
+                        },
+                    )
+                is TdApi.GetChat -> {
+                    synchronized(fetchedIds) {
+                        active++
+                        if (active > maxActive) maxActive = active
+                        fetchedIds.add(fn.chatId)
+                        active--
+                    }
+                    handler.onResult(supergroupChat(fn.chatId, "Public ${fn.chatId}"))
+                }
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        var outcome: SearchOutcome<ChatModel>? = null
+        m.searchPublicChats("many") { outcome = it }
+
+        ShadowLooper.idleMainLooper()
+        Thread.sleep(200)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("searchPublicChats must cap resolution at 50 IDs", 50, fetchedIds.size)
+        assertTrue("Concurrency must stay within 6 permits", maxActive <= 6)
+        assertTrue(outcome is SearchOutcome.Success)
+        assertEquals(50, outcome?.items?.size)
+    }
 }

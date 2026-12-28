@@ -12,6 +12,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 /**
  * Fullscreen video (WebChromeClient custom views),
@@ -77,7 +78,11 @@ class BrowserFullscreenVideoController(
         repeatCount: Int,
     ): Boolean {
         if (!isShowing) return false
-        val action = BrowserFullscreenVideo.keyAction(keyCode) ?: return false
+        val action =
+            BrowserFullscreenVideo.keyAction(
+                keyCode = keyCode,
+                shortcutsEnabled = KeypadShortcutPolicy.isEnabled(activity),
+            ) ?: return false
         if (BrowserFullscreenVideo.shouldTrigger(action, isActionDown, repeatCount)) {
             performAction(action)
         }

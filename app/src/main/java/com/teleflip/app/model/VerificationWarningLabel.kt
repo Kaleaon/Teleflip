@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat Telegram has marked
  * as a scam or fake. Neither
@@ -26,18 +28,18 @@ object VerificationWarningLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(verificationWarningState: Int): String? =
+    fun metaSuffix(verificationWarningState: Int): UiText? =
         when (verificationWarningState) {
-            1 -> " · scam warning"
-            2 -> " · fake warning"
+            1 -> UiText.resource(R.string.label_verification_warning_scam_warning)
+            2 -> UiText.resource(R.string.label_verification_warning_fake_warning)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when unmarked. */
-    fun contentDescription(verificationWarningState: Int): String? =
+    fun contentDescription(verificationWarningState: Int): UiText? =
         when (verificationWarningState) {
-            1 -> "warning, Telegram marked this chat as a scam"
-            2 -> "warning, Telegram marked this chat as fake"
+            1 -> UiText.resource(R.string.label_verification_warning_warning_telegram_marked_this_chat)
+            2 -> UiText.resource(R.string.label_verification_warning_warning_telegram_marked_this_chat_2)
             else -> null
         }
 }

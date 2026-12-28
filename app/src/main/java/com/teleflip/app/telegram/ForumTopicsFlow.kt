@@ -8,6 +8,7 @@ import com.teleflip.app.model.ForumTopicGatePolicy
 import com.teleflip.app.model.ForumTopicManagePolicy
 import com.teleflip.app.model.ForumTopicModel
 import com.teleflip.app.model.ForumTopicNavPolicy
+import com.teleflip.app.model.ForumTopicOwnReadLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,7 +101,7 @@ class ForumTopicsFlow(
         val client = tdClient()
         if (client == null) {
             topicsCache[chatId] = existing
-            onResult(!hidden, "TDLib is not initialized")
+            onResult(!hidden, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
         try {
@@ -125,6 +126,21 @@ class ForumTopicsFlow(
             topicsCache[chatId] = existing
             onResult(!hidden, e.message)
         }
+    }
+
+    // Slice 530: own-last-message-read from
+    // the paged topic. Kept out of
+    // loadForumTopics: inline ?: branches
+    // there pushed its detekt complexity
+    // over the threshold. Display only;
+    // never marks anything read.
+    private fun ownLastMessageRead(topic: TdApi.ForumTopic): Boolean {
+        val last = topic.lastMessage ?: return false
+        return ForumTopicOwnReadLabel.isOwnLastMessageRead(
+            lastMessageId = last.id,
+            lastMessageIsOutgoing = last.isOutgoing,
+            lastReadOutboxMessageId = topic.lastReadOutboxMessageId,
+        )
     }
 
     fun loadForumTopics(
@@ -175,12 +191,35 @@ class ForumTopicsFlow(
                                 topicId = topic.info.forumTopicId.toLong(),
                                 name = topic.info.name,
                                 unreadCount = topic.unreadCount,
-                                iconEmoji = "💬",
+                                iconEmoji =
+                                    ForumTopicCreatePolicy.iconEmojiFor(
+                                        topic.info.icon?.color ?: 0,
+                                        topic.info.icon?.customEmojiId ?: 0L,
+                                    ),
                                 isClosed = topic.info.isClosed,
                                 isPinned = topic.isPinned,
                                 isGeneral = topic.info.isGeneral,
                                 isHidden = topic.info.isHidden,
                                 isOutgoing = topic.info.isOutgoing,
+                                isNameImplicit = topic.info.isNameImplicit,
+                                creationDateSeconds = topic.info.creationDate.coerceAtLeast(0),
+                                unreadMentionCount = topic.unreadMentionCount.coerceAtLeast(0),
+                                unreadReactionCount = topic.unreadReactionCount.coerceAtLeast(0),
+                                unreadPollVoteCount = topic.unreadPollVoteCount.coerceAtLeast(0),
+                                hasDraft = topic.draftMessage != null,
+                                order = topic.order,
+                                // Slice 528: date only,
+                                // never text/sender.
+                                lastMessageDateSeconds =
+                                    (topic.lastMessage?.date ?: 0).coerceAtLeast(0),
+                                // Slice 530: computed
+                                // here; raw ids never
+                                // reach the model.
+                                isOwnLastMessageRead = ownLastMessageRead(topic),
+                                isMuted =
+                                    topic.notificationSettings?.let {
+                                        !it.useDefaultMuteFor && it.muteFor > 0
+                                    } ?: false,
                             )
                         },
                     )
@@ -231,7 +270,31 @@ class ForumTopicsFlow(
                 name = info.name,
                 isClosed = info.isClosed,
                 isHidden = info.isHidden,
-            )
+                isNameImplicit = info.isNameImplicit,
+            ).map { topic ->
+                // Slices 523-524: fold creation date
+                // and the creator flag via copy;
+                // applyTopicInfo is near the detekt
+                // parameter threshold. Without this,
+                // a topic appended by a live info
+                // update lost isOutgoing (paged load
+                // and create already fold it), so
+                // Joe's own topic looked like
+                // someone else's until a reload.
+                if (topic.topicId == info.forumTopicId.toLong()) {
+                    topic.copy(
+                        creationDateSeconds = info.creationDate.coerceAtLeast(0),
+                        isOutgoing = info.isOutgoing,
+                        iconEmoji =
+                            ForumTopicCreatePolicy.iconEmojiFor(
+                                info.icon?.color ?: 0,
+                                info.icon?.customEmojiId ?: 0L,
+                            ),
+                    )
+                } else {
+                    topic
+                }
+            }
         if (!info.isHidden) {
             renameActiveForumTopic(info.chatId, info.forumTopicId.toLong(), info.name)
         }
@@ -247,15 +310,31 @@ class ForumTopicsFlow(
         }
     }
 
-    /** Live UpdateForumTopic pin change into the cached list. */
+    /** Live UpdateForumTopic pin/draft/unread-count/mute change into the cached list. */
     fun applyForumTopicPin(update: TdApi.UpdateForumTopic) {
         val cached = topicsCache[update.chatId] ?: return
-        topicsCache[update.chatId] =
+        val pinned =
             ForumTopicNavPolicy.applyTopicPin(
                 topics = cached,
                 topicId = update.forumTopicId.toLong(),
                 isPinned = update.isPinned,
+                hasDraft = update.draftMessage != null,
+                unreadMentionCount = update.unreadMentionCount,
+                unreadReactionCount = update.unreadReactionCount,
+                unreadPollVoteCount = update.unreadPollVoteCount,
             )
+        // Slice 522: fold the live mute state via copy
+        // here; applyTopicPin is at the detekt parameter
+        // threshold and ForumTopicNavPolicy at its
+        // function-count threshold.
+        val isMuted =
+            update.notificationSettings?.let {
+                !it.useDefaultMuteFor && it.muteFor > 0
+            } ?: false
+        topicsCache[update.chatId] =
+            pinned.map { topic ->
+                if (topic.topicId == update.forumTopicId.toLong()) topic.copy(isMuted = isMuted) else topic
+            }
     }
 
     fun createForumTopic(
@@ -266,7 +345,7 @@ class ForumTopicsFlow(
         onResult: (ForumTopicModel?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
         scope.launch {
@@ -284,9 +363,19 @@ class ForumTopicsFlow(
                         topicId = info.forumTopicId.toLong(),
                         name = info.name,
                         unreadCount = 0,
-                        iconEmoji = iconEmoji,
+                        iconEmoji =
+                            if (info.icon != null) {
+                                ForumTopicCreatePolicy.iconEmojiFor(
+                                    info.icon.color,
+                                    info.icon.customEmojiId,
+                                )
+                            } else {
+                                iconEmoji
+                            },
                         isGeneral = info.isGeneral,
                         isOutgoing = info.isOutgoing,
+                        isNameImplicit = info.isNameImplicit,
+                        creationDateSeconds = info.creationDate.coerceAtLeast(0),
                     )
                 topicsCache[chatId] = topicsCache[chatId].orEmpty() + topic
                 selectForumTopic(chatId, topic.topicId, topic.name)
@@ -308,13 +397,13 @@ class ForumTopicsFlow(
         val updated =
             existing.map {
                 if (it.topicId == topicId) it.copy(isPinned = newPinned) else it
-            }.sortedByDescending { it.isPinned }
+            }.let { ForumTopicNavPolicy.sortTopics(it) }
         topicsCache[chatId] = updated
 
         val client = tdClient()
         if (client == null) {
             topicsCache[chatId] = existing
-            onResult?.invoke(currentPinned, "TDLib is not initialized")
+            onResult?.invoke(currentPinned, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -335,7 +424,7 @@ class ForumTopicsFlow(
                     val reverted =
                         existing.map {
                             if (it.topicId == topicId) it.copy(isPinned = currentPinned) else it
-                        }.sortedByDescending { it.isPinned }
+                        }.let { ForumTopicNavPolicy.sortTopics(it) }
                     topicsCache[chatId] = reverted
                     scope.launch(Dispatchers.Main) {
                         onResult?.invoke(currentPinned, errMsg)
@@ -347,7 +436,7 @@ class ForumTopicsFlow(
             val reverted =
                 existing.map {
                     if (it.topicId == topicId) it.copy(isPinned = currentPinned) else it
-                }.sortedByDescending { it.isPinned }
+                }.let { ForumTopicNavPolicy.sortTopics(it) }
             topicsCache[chatId] = reverted
             onResult?.invoke(currentPinned, e.message)
         }
@@ -380,7 +469,7 @@ class ForumTopicsFlow(
         if (client == null) {
             topicsCache[chatId] = existing
             if (previousName != null) renameActiveForumTopic(chatId, topicId, previousName)
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -424,7 +513,7 @@ class ForumTopicsFlow(
         val client = tdClient()
         if (client == null) {
             topicsCache[chatId] = existing
-            onResult(currentClosed, "TDLib is not initialized")
+            onResult(currentClosed, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -458,7 +547,7 @@ class ForumTopicsFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            onResult(false, "TDLib is not initialized")
+            onResult(false, TelegramCallbackErrors.notInitialized("ForumTopicsFlow"))
             return
         }
 
@@ -484,6 +573,108 @@ class ForumTopicsFlow(
         } catch (e: Exception) {
             Log.w(tag, "deleteForumTopic failed: ${e.message}")
             onResult(false, e.message ?: "Could not delete topic")
+        }
+    }
+
+    // Slices 567-569: explicit Topic Actions
+    // menu pick only; nothing calls these
+    // automatically, so mentions, reactions,
+    // and poll votes are never marked read
+    // behind Joe's back (bug d). The cached
+    // count zeroes optimistically and is
+    // restored if TDLib refuses.
+    fun readAllForumTopicMentions(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = readAllForumTopicUnread(
+        chatId,
+        topicId,
+        onResult,
+        { it.unreadMentionCount },
+        { topic, count -> topic.copy(unreadMentionCount = count) },
+    ) {
+        TdApi.ReadAllForumTopicMentions().apply {
+            this.chatId = chatId
+            this.forumTopicId = topicId.toInt()
+        }
+    }
+
+    fun readAllForumTopicReactions(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = readAllForumTopicUnread(
+        chatId,
+        topicId,
+        onResult,
+        { it.unreadReactionCount },
+        { topic, count -> topic.copy(unreadReactionCount = count) },
+    ) {
+        TdApi.ReadAllForumTopicReactions().apply {
+            this.chatId = chatId
+            this.forumTopicId = topicId.toInt()
+        }
+    }
+
+    fun readAllForumTopicPollVotes(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = readAllForumTopicUnread(
+        chatId,
+        topicId,
+        onResult,
+        { it.unreadPollVoteCount },
+        { topic, count -> topic.copy(unreadPollVoteCount = count) },
+    ) {
+        TdApi.ReadAllForumTopicPollVotes().apply {
+            this.chatId = chatId
+            this.forumTopicId = topicId.toInt()
+        }
+    }
+
+    private fun readAllForumTopicUnread(
+        chatId: Long,
+        topicId: Long,
+        onResult: ((Boolean) -> Unit)?,
+        countOf: (ForumTopicModel) -> Int,
+        withCount: (ForumTopicModel, Int) -> ForumTopicModel,
+        request: () -> TdApi.Function<*>,
+    ) {
+        if (chatId == 0L || topicId <= 0L || topicId > Int.MAX_VALUE) {
+            onResult?.invoke(false)
+            return
+        }
+        val previousCount =
+            topicsCache[chatId]?.firstOrNull { it.topicId == topicId }?.let(countOf) ?: 0
+
+        fun setCount(count: Int) {
+            topicsCache[chatId] =
+                topicsCache[chatId].orEmpty().map {
+                    if (it.topicId == topicId) withCount(it, count) else it
+                }
+        }
+        setCount(0)
+        val client = tdClient()
+        if (client == null) {
+            setCount(previousCount)
+            onResult?.invoke(false)
+            return
+        }
+        try {
+            client.send(request()) { obj ->
+                if (obj is TdApi.Ok) {
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(true) }
+                } else {
+                    setCount(previousCount)
+                    scope.launch(Dispatchers.Main) { onResult?.invoke(false) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(tag, "readAllForumTopicUnread failed: ${e.message}")
+            setCount(previousCount)
+            onResult?.invoke(false)
         }
     }
 

@@ -122,6 +122,7 @@ object ForumTopicNavPolicy {
         name: String,
         isClosed: Boolean,
         isHidden: Boolean,
+        isNameImplicit: Boolean = false,
     ): List<ForumTopicModel> {
         if (isHidden && topicId != GENERAL_TOPIC_ID) {
             return topics.filterNot { it.topicId == topicId }
@@ -135,11 +136,12 @@ object ForumTopicNavPolicy {
                     isClosed = isClosed,
                     isGeneral = topicId == GENERAL_TOPIC_ID,
                     isHidden = isHidden,
+                    isNameImplicit = isNameImplicit,
                 )
         }
         return topics.map { topic ->
             if (topic.topicId == topicId) {
-                topic.copy(name = name, isClosed = isClosed, isHidden = isHidden)
+                topic.copy(name = name, isClosed = isClosed, isHidden = isHidden, isNameImplicit = isNameImplicit)
             } else {
                 topic
             }
@@ -148,34 +150,77 @@ object ForumTopicNavPolicy {
 
     /**
      * Apply an UpdateForumTopic pin change to the cached list,
-     * re-sorted pinned-first. Unknown topics are left alone:
-     * the update carries no name, so inventing a row would show
-     * a blank topic.
+     * re-sorted pinned-first. The same update also carries the
+     * topic's draft presence (slice 520) and unread mention /
+     * reaction / poll-vote counts (slice 521), folded when
+     * given; null keeps the cached value, so a pin-only fold
+     * cannot clear them. Unknown topics are left
+     * alone: the update carries no name, so inventing a row
+     * would show a blank topic.
      */
     fun applyTopicPin(
         topics: List<ForumTopicModel>,
         topicId: Long,
         isPinned: Boolean,
+        hasDraft: Boolean? = null,
+        unreadMentionCount: Int? = null,
+        unreadReactionCount: Int? = null,
+        unreadPollVoteCount: Int? = null,
     ): List<ForumTopicModel> =
         sortTopics(
             topics.map { topic ->
-                if (topic.topicId == topicId) topic.copy(isPinned = isPinned) else topic
+                if (topic.topicId == topicId) {
+                    topic.copy(
+                        isPinned = isPinned,
+                        hasDraft = hasDraft ?: topic.hasDraft,
+                        unreadMentionCount = unreadMentionCount?.coerceAtLeast(0) ?: topic.unreadMentionCount,
+                        unreadReactionCount = unreadReactionCount?.coerceAtLeast(0) ?: topic.unreadReactionCount,
+                        unreadPollVoteCount = unreadPollVoteCount?.coerceAtLeast(0) ?: topic.unreadPollVoteCount,
+                    )
+                } else {
+                    topic
+                }
             },
         )
 
-    /** Pinned topics first; server order kept within each group. */
-    fun sortTopics(topics: List<ForumTopicModel>): List<ForumTopicModel> = topics.sortedByDescending { it.isPinned }
+    /**
+     * Pinned topics first, then TdApi.ForumTopic.order
+     * descending (slice 527) so a topic appended by a live
+     * info update or merged from a later page still lands
+     * in server order instead of at the end. Unknown order
+     * (0) keeps its relative place: the sort is stable.
+     */
+    fun sortTopics(topics: List<ForumTopicModel>): List<ForumTopicModel> =
+        topics.sortedWith(
+            compareByDescending<ForumTopicModel> { it.isPinned }
+                .thenByDescending { it.order },
+        )
 
     /** D-pad row wording for one topic, unread count included. */
     fun topicLabel(
         topic: ForumTopicModel,
         activeTopicId: Long,
-    ): String {
+    ): UiText {
         val activeMark = if (topic.topicId == activeTopicId) "✓ " else ""
         val pinBadge = if (topic.isPinned) "📌 " else ""
         val unread = if (topic.unreadCount > 0) " (${topic.unreadCount} unread)" else ""
+        val counts =
+            ChatUnreadCountsLabel.contentDescription(
+                topic.unreadMentionCount,
+                topic.unreadReactionCount,
+                topic.unreadPollVoteCount,
+            )
         val closed = if (topic.isClosed) " 🔒" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$unread$closed"
+        val autoNamed = if (topic.isNameImplicit) " (auto-named)" else ""
+        val draft = if (topic.hasDraft) " (draft)" else ""
+        val muted = if (topic.isMuted) " (muted)" else ""
+        val head = "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$muted$draft$unread"
+        return if (counts == null) {
+            UiText.of("$head$closed")
+        } else {
+            val parts = mutableListOf(UiText.of("$head ("), counts, UiText.of(")$closed"))
+            UiText.joined(parts, UiText.of(""))
+        }
     }
 
     /** Row wording for the flattened all-topics escape hatch. */

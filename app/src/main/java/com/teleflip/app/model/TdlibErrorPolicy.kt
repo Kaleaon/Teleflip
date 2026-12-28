@@ -44,6 +44,13 @@ object TdlibErrorPolicy {
             // share a formatUserError mapping below).
             "user_banned_in_channel",
             "user_kicked",
+            // Dec 26 2026, 1.2.3 login wedge: retries after the
+            // 15 s auth timeout each filed an ERROR report for
+            // this 400 while TDLib still held the first query.
+            // AuthFlow now latches its guard so the retry is
+            // never issued; if the answer still arrives (race),
+            // it is expected noise, not a bug report.
+            "another authorization query has started",
             "chat not found",
             "message not found",
             "user not found",
@@ -60,6 +67,13 @@ object TdlibErrorPolicy {
         listOf(
             "supergroup not found",
         )
+
+    // Dec 24 2026, 1.2.3 on the Schok: code-500 "Request aborted"
+    // 0.05 s after a deliberate TDLib Close() for a storage switch
+    // filed an ERROR report. TDLib only aborts in-flight requests
+    // when the client closes, so this exact phrase on 500 is the
+    // shutdown answering, not a server fault — log only.
+    private val abortedOnClosePhrase = "request aborted"
 
     private val floodWaitRegex =
         Regex("""(?:FLOOD_WAIT_|retry after\s+)(\d+)""", RegexOption.IGNORE_CASE)
@@ -128,6 +142,8 @@ object TdlibErrorPolicy {
                 "2-step verification password is required.",
             listOf("AUTH_RESTART") to
                 "Login session timed out. Please try again.",
+            listOf("ANOTHER AUTHORIZATION QUERY HAS STARTED") to
+                "Another login request is already in progress. Please wait for it to finish.",
             // Rate limits (slow mode; flood wait handled separately with duration)
             listOf("SLOWMODE_WAIT") to
                 "Slow mode is active in this chat. Wait before sending again.",
@@ -179,8 +195,19 @@ object TdlibErrorPolicy {
                 "Already a member of this chat.",
             listOf("CHANNELS_TOO_MUCH") to
                 "You have joined the maximum number of groups and channels.",
+            // Story publishing and forwarding errors
+            listOf("STORY_PERIOD_INVALID") to
+                "Custom story expiration requires Telegram Premium.",
+            listOf("PREMIUM_ACCOUNT_REQUIRED") to
+                "This feature requires Telegram Premium.",
+            listOf("STORIES_TOO_MUCH") to
+                "Too many active stories right now.",
+            listOf("STORY_NOT_FOUND", "STORY_ID_INVALID") to
+                "Story has expired or is no longer available.",
+            listOf("CHAT_FORWARDS_RESTRICTED", "STORY_CANNOT_BE_FORWARDED") to
+                "This story cannot be forwarded.",
             // Connection & initialization errors
-            listOf("TDLIB IS NOT INITIALIZED", "NOT INITIALIZED", "CLIENT IS CLOSED") to
+            listOf("TDLIB IS NOT INITIALIZED", "TDLIB IS NOT CONNECTED", "NOT INITIALIZED", "CLIENT IS CLOSED") to
                 "Connecting to Telegram. Try again in a moment.",
             listOf("LOCK FILE", "ALREADY IN USE") to
                 "Telegram is reconnecting. Please wait a moment.",
@@ -197,6 +224,7 @@ object TdlibErrorPolicy {
         val silentText = silentPhrases.any { text.contains(it, ignoreCase = true) }
         val expectedText = expectedPhrases.any { text.contains(it, ignoreCase = true) }
         return when {
+            code == 500 && text.contains(abortedOnClosePhrase, ignoreCase = true) -> Kind.EXPECTED_SILENT
             expectedCode && silentText -> Kind.EXPECTED_SILENT
             expectedCode && expectedText -> Kind.EXPECTED_USER
             else -> Kind.UNEXPECTED
@@ -258,7 +286,7 @@ object TdlibErrorPolicy {
             else -> null
         }
 
-    private fun isRawTechnicalMessage(text: String): Boolean {
+    internal fun isRawTechnicalMessage(text: String): Boolean {
         if (uppercaseTokenRegex.containsMatchIn(text)) return true
         if (allCapsSingleTokenRegex.matches(text)) return true
         val lower = text.lowercase(Locale.US)

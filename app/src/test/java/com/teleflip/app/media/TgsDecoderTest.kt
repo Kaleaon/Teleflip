@@ -2,6 +2,7 @@ package com.teleflip.app.media
 
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import coil.decode.DataSource
 import coil.decode.ImageSource
@@ -16,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -37,11 +39,15 @@ class TgsDecoderTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        AnimationMotionPolicy.setReduceMotionEnabled(context, false)
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         LottieCompositionFactory.clearCache(context)
     }
 
     @After
     fun tearDown() {
+        AnimationMotionPolicy.setReduceMotionEnabled(context, false)
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         LottieCompositionFactory.clearCache(context)
     }
 
@@ -96,5 +102,26 @@ class TgsDecoderTest {
 
             LottieCompositionFactory.clearCache(context)
             assertNull("LottieCompositionFactory.clearCache should evict cached compositions", cache.get(cacheKey))
+        }
+
+    @Test
+    fun animatedDecodeRespectsReduceMotionPolicyWithoutBreakingStaticFrame(): Unit =
+        runBlocking {
+            val file = writeTgsFile("reduced_motion_sticker.tgs", sizePx = 128)
+            val options = Options(context = context, size = Size(64, 64))
+
+            ImageSource(file.toOkioPath(), FileSystem.SYSTEM).use { source ->
+                val normalResult = TgsDecoder(SourceResult(source, "application/x-tgsticker", DataSource.DISK), options).decode()
+                val lottie = normalResult.drawable as LottieDrawable
+                assertTrue("Normal animated TGS should repeat (not 0)", lottie.repeatCount != 0)
+            }
+
+            AnimationMotionPolicy.setReduceMotionEnabled(context, true)
+            ImageSource(file.toOkioPath(), FileSystem.SYSTEM).use { source ->
+                val reducedResult = TgsDecoder(SourceResult(source, "application/x-tgsticker", DataSource.DISK), options).decode()
+                val lottie = reducedResult.drawable as LottieDrawable
+                assertEquals(0, lottie.repeatCount)
+                assertEquals(0f, lottie.progress, 0.001f)
+            }
         }
 }

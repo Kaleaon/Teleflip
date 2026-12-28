@@ -41,9 +41,12 @@ class BrowserFormController(
         rawJson: String?,
         onCompleted: (() -> Unit)? = null,
     ) {
-        if (isHostUnavailable()) return
         val element = BrowserFormParser.parseMetadata(rawJson)
         val targetToken = element?.targetToken.orEmpty()
+        if (isHostUnavailable()) {
+            if (targetToken.isNotEmpty()) clearBrowserFormTarget(webView, targetToken)
+            return
+        }
         when (val action = BrowserFormParser.classify(element)) {
             BrowserFormAction.Click -> {
                 if (targetToken.isNotEmpty()) clearBrowserFormTarget(webView, targetToken)
@@ -68,7 +71,7 @@ class BrowserFormController(
         targetToken: String,
         onCompleted: (() -> Unit)?,
     ) {
-        pauseBrowserDomObserver(webView)
+        pauseBrowserDomObserver(webView, targetToken)
         KeypadTextDialog(
             context = context,
             title = config.title,
@@ -95,7 +98,7 @@ class BrowserFormController(
         targetToken: String,
         onCompleted: (() -> Unit)?,
     ) {
-        pauseBrowserDomObserver(webView)
+        pauseBrowserDomObserver(webView, targetToken)
         val menuOptions =
             action.options.mapIndexed { pos, option ->
                 MenuOption(pos + 1, BrowserFormParser.formatOptionLabel(option)) {
@@ -119,7 +122,7 @@ class BrowserFormController(
         targetToken: String,
         onCompleted: (() -> Unit)?,
     ) {
-        pauseBrowserDomObserver(webView)
+        pauseBrowserDomObserver(webView, targetToken)
         val selectedIndices = action.options.filter { it.selected }.map { it.index }.toMutableSet()
         var dialog: OptionsMenuDialog? = null
 

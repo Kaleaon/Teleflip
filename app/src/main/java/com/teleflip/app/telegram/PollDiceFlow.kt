@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.util.Log
 import com.teleflip.app.model.DiceGamePolicy
+import com.teleflip.app.model.PollAddOptionPolicy
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 
@@ -36,6 +37,7 @@ class PollDiceFlow(
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         paidMessageStarCount: Long = 0L,
+        allowAddingOptions: Boolean = false,
     ) {
         val trimmedQuestion = question.trim()
         val cleanOptions = options.map { it.trim() }.filter { it.isNotEmpty() }
@@ -52,10 +54,10 @@ class PollDiceFlow(
                         val formattedExp = TdApi.FormattedText(explanation.trim(), emptyArray())
                         this.type = TdApi.InputPollTypeQuiz(correctOptionIds, formattedExp, null)
                     } else {
-                        this.type = TdApi.InputPollTypeRegular(false)
+                        this.type = TdApi.InputPollTypeRegular(allowAddingOptions)
                     }
                 }
-            setPollQuestionAndOptionsCompat(pollContent, trimmedQuestion, cleanOptions)
+            setPollQuestionAndOptions(pollContent, trimmedQuestion, cleanOptions)
             val sendReq =
                 TdApi.SendMessage().apply {
                     this.chatId = chatId
@@ -98,31 +100,21 @@ class PollDiceFlow(
         }
     }
 
-    private fun setPollQuestionAndOptionsCompat(
+    private fun setPollQuestionAndOptions(
         pollContent: TdApi.InputMessagePoll,
         question: String,
         options: List<String>,
     ) {
-        try {
-            val qField = pollContent.javaClass.getField("question")
-            if (qField.type == String::class.java) {
-                qField.set(pollContent, question)
-            } else {
-                qField.set(pollContent, TdApi.FormattedText(question, emptyArray()))
-            }
-            val optField = pollContent.javaClass.getField("options")
-            if (optField.type == Array<String>::class.java) {
-                optField.set(pollContent, options.toTypedArray())
-            } else if (optField.type == Array<TdApi.InputPollOption>::class.java) {
-                val inputPollOptions =
-                    options.map { TdApi.InputPollOption(TdApi.FormattedText(it, emptyArray()), null) }.toTypedArray()
-                optField.set(pollContent, inputPollOptions)
-            } else {
-                val ftArray = options.map { TdApi.FormattedText(it, emptyArray()) }.toTypedArray()
-                optField.set(pollContent, ftArray)
-            }
-        } catch (ignore: Throwable) {
-        }
+        // Typed assignment (slice 685): the previous reflection
+        // compat shim probed field types by name and swallowed
+        // every failure, so a TDLib shape change would dispatch
+        // a poll with no question or options and no error. The
+        // pinned TDLib carries FormattedText question and
+        // InputPollOption[] options; a failure now surfaces
+        // through sendPoll's catch as a reported error.
+        pollContent.question = TdApi.FormattedText(question, emptyArray())
+        pollContent.options =
+            options.map { TdApi.InputPollOption(TdApi.FormattedText(it, emptyArray()), null) }.toTypedArray()
     }
 
     fun votePoll(
@@ -184,6 +176,64 @@ class PollDiceFlow(
             throw e
         } catch (e: Exception) {
             Log.w(tag, "getPollVoters TDLib call failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Adds one option to an open regular poll (slice 564).
+     * The result is the server's answer: a poll whose
+     * creator did not allow added options fails here and
+     * the caller says so, instead of a hopeful toast.
+     */
+    suspend fun addPollOption(
+        chatId: Long,
+        messageId: Long,
+        text: String,
+    ): Result<Unit> {
+        val clean = PollAddOptionPolicy.normalized(text)
+        if (clean.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Option cannot be empty"))
+        }
+        return try {
+            val option = TdApi.InputPollOption(TdApi.FormattedText(clean, emptyArray()), null)
+            when (val response = sendQuery(TdApi.AddPollOption(chatId, messageId, option))) {
+                is TdApi.Ok -> Result.success(Unit)
+                is TdApi.Error -> Result.failure(IllegalStateException(response.message))
+                else -> Result.failure(IllegalStateException("Unexpected add-option response"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "addPollOption TDLib call failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Deletes one option you added to an open regular
+     * poll (slice 565). The result is the server's
+     * answer, reported truthfully by the caller; a
+     * blank option id is refused without a request.
+     */
+    suspend fun deletePollOption(
+        chatId: Long,
+        messageId: Long,
+        optionId: String,
+    ): Result<Unit> {
+        if (optionId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Option cannot be empty"))
+        }
+        return try {
+            when (val response = sendQuery(TdApi.DeletePollOption(chatId, messageId, optionId))) {
+                is TdApi.Ok -> Result.success(Unit)
+                is TdApi.Error -> Result.failure(IllegalStateException(response.message))
+                else -> Result.failure(IllegalStateException("Unexpected delete-option response"))
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(tag, "deletePollOption TDLib call failed: ${e.message}")
             Result.failure(e)
         }
     }

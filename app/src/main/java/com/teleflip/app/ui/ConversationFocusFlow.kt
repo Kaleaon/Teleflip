@@ -22,6 +22,10 @@ import com.teleflip.app.model.ChatModel
 class ConversationTopBannerViews(
     val layoutTranslationBanner: () -> View? = { null },
     val layoutSavedFilterBanner: () -> View? = { null },
+    val btnInChatSearchPrev: () -> Button? = { null },
+    val btnInChatSearchNext: () -> Button? = { null },
+    val btnInChatSearchList: () -> Button? = { null },
+    val btnInChatSearchClose: () -> Button? = { null },
 )
 
 @Suppress("LongParameterList")
@@ -66,6 +70,7 @@ class ConversationFocusActions(
     val clearSavedMessagesFilter: (ChatModel) -> Unit = {},
     val focusDisplayedTopBanner: () -> Boolean = { false },
     val expandTopBannerAndFocus: () -> Boolean = { false },
+    val showPinnedMessagesDialog: (ChatModel) -> Unit = {},
 )
 
 class ConversationFocusFlow(
@@ -103,6 +108,10 @@ class ConversationFocusFlow(
 
     fun isConversationControlFocused(view: View? = state.currentFocus()): Boolean =
         when (view?.id) {
+            R.id.btn_in_chat_search_prev,
+            R.id.btn_in_chat_search_next,
+            R.id.btn_in_chat_search_list,
+            R.id.btn_in_chat_search_close,
             R.id.layout_chat_action_banner,
             R.id.btn_action_banner_primary,
             R.id.btn_action_banner_secondary,
@@ -174,7 +183,16 @@ class ConversationFocusFlow(
             leftLabel = "Clear",
             onLeft = { actions.clearSavedMessagesFilter(chat) },
         )
-        bindControlFocusSoftkeys(views.layoutPinnedBanner(), centerLabel = "Jump")
+        bindControlFocusSoftkeys(views.topBanners.btnInChatSearchPrev(), centerLabel = "Prev")
+        bindControlFocusSoftkeys(views.topBanners.btnInChatSearchNext(), centerLabel = "Next")
+        bindControlFocusSoftkeys(views.topBanners.btnInChatSearchList(), centerLabel = "List")
+        bindControlFocusSoftkeys(views.topBanners.btnInChatSearchClose(), centerLabel = "Close")
+        bindControlFocusSoftkeys(
+            view = views.layoutPinnedBanner(),
+            centerLabel = "Jump",
+            leftLabel = "List",
+            onLeft = { actions.showPinnedMessagesDialog(chat) },
+        )
         bindControlFocusSoftkeys(views.btnJumpBack(), centerLabel = "Return")
         bindControlFocusSoftkeys(views.btnJumpToBottom(), centerLabel = "Bottom")
         bindControlFocusSoftkeys(views.layoutReplyEditBar(), centerLabel = "Jump")

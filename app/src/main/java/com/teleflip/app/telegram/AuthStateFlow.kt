@@ -81,16 +81,56 @@ class AuthStateFlow(
                 if (shouldRenameLegacy) {
                     legacyDbDir.renameTo(targetDbDir)
                 }
+                // Stay signed in (Joe, Dec 24 2026): if the configured
+                // apiId changed, the target dir is new/empty while the
+                // real session sits in the old apiId's dir — adopt that
+                // single orphan instead of starting logged out. Runs
+                // before the encryption key resolves so the adopted
+                // dir counts as the existing database.
+                val adoptedDbDir =
+                    com.teleflip.app.model.AccountSlotPolicy.adoptOrphanedDatabaseDir(
+                        context.filesDir,
+                        targetDbDir.name,
+                        accountSlot,
+                    )
+                if (adoptedDbDir != null) {
+                    com.teleflip.app.report.AdbReporter.reportInfo(
+                        tag,
+                        "Adopted existing session database from a previous API ID configuration; staying signed in.",
+                    )
+                }
                 // SEC-03: encrypt the TDLib database. Fresh installs get a
                 // Keystore-wrapped random key; existing unencrypted databases
                 // keep running unencrypted (TDLib cannot re-key in place)
                 // and are flagged for a later re-encrypt action.
                 val encryptionKey = DatabaseKeyStore.resolveDatabaseKey(context, targetDbDir, accountSlot)
+                if (encryptionKey == null) {
+                    // Saved session is encrypted but its key is
+                    // unavailable this launch. Do not hand TDLib an
+                    // empty key (cannot open the database, looks
+                    // logged out) or a fresh directory (shadows the
+                    // saved session): change nothing, say so, and
+                    // let the next launch retry.
+                    com.teleflip.app.report.AdbReporter.reportWarning(
+                        tag,
+                        "Saved session locked this launch; TDLib not started, database untouched.",
+                    )
+                    authState.value =
+                        AuthState.WaitPhoneNumber(
+                            errorMessage =
+                                "Your saved session is locked this launch and was left untouched. " +
+                                    "You are not logged out. Close and reopen TeleFlip; " +
+                                    "do not log in again or clear app data.",
+                        )
+                    return
+                }
                 if (!targetDbDir.exists()) {
                     targetDbDir.mkdirs()
                 }
                 val dbDir = targetDbDir.absolutePath
-                val filesDir = com.teleflip.app.storage.StorageManager.getFilesDirectory(context).absolutePath
+                val mediaDir = com.teleflip.app.storage.StorageManager.getFilesDirectory(context)
+                com.teleflip.app.storage.StorageManager.rememberTdMediaDirectory(mediaDir)
+                val filesDir = mediaDir.absolutePath
                 val params =
                     TdApi.SetTdlibParameters().apply {
                         databaseDirectory = dbDir
@@ -145,6 +185,7 @@ class AuthStateFlow(
                 fetchAutoDownloadPresets()
                 scheduleAutoContactSync()
                 scope.launch { resumePendingDownloads() }
+                tdClient()?.let { TdMediaCacheBudget.trim(context, it) }
             }
             TdApi.AuthorizationStateClosing.CONSTRUCTOR -> {
                 com.teleflip.app.report.AdbReporter.reportInfo(tag, "TDLib is closing gracefully...")

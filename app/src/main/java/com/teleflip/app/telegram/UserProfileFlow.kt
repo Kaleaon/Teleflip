@@ -1,6 +1,9 @@
 package com.teleflip.app.telegram
 
 import android.content.Context
+import com.teleflip.app.model.PersonalChatOption
+import com.teleflip.app.model.ProfileBirthdate
+import com.teleflip.app.model.ProfileBirthdatePolicy
 import com.teleflip.app.model.UserProfileModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,33 +45,17 @@ class UserProfileFlow(
             if (meObj is TdApi.User) {
                 setCurrentUserIsPremium(meObj.isPremium)
                 client.send(TdApi.GetUserFullInfo(meObj.id)) { infoObj ->
-                    val bioText = if (infoObj is TdApi.UserFullInfo) infoObj.bio?.text.orEmpty() else ""
-                    val model =
-                        UserProfileModel(
-                            userId = meObj.id,
-                            firstName = meObj.firstName,
-                            lastName = meObj.lastName,
-                            phoneNumber = meObj.phoneNumber,
-                            username = meObj.usernames?.activeUsernames?.firstOrNull() ?: "",
-                            bio = bioText,
-                            profilePhotoId = meObj.profilePhoto?.id ?: 0L,
-                        )
-                    if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slotAtRequest) {
-                        setCurrentUser(model)
-                        // Name the slot for the account list (name
-                        // or @username, never the phone number)
-                        // and make sure it counts as occupied.
-                        val label =
-                            "${model.firstName} ${model.lastName}".trim().ifBlank {
-                                if (model.username.isNotBlank()) "@${model.username}" else ""
-                            }
-                        if (label.isNotBlank()) {
-                            com.teleflip.app.storage.AccountSlots.setLabel(context, slotAtRequest, label)
+                    val fullInfo = infoObj as? TdApi.UserFullInfo
+                    val personalChatId = fullInfo?.personalChatId ?: 0L
+                    if (personalChatId != 0L) {
+                        client.send(TdApi.GetChat(personalChatId)) { chatObj ->
+                            val title = (chatObj as? TdApi.Chat)?.title.orEmpty()
+                            val model = buildUserProfileModel(meObj, fullInfo, title)
+                            publishLoadedUser(slotAtRequest, model, onResult)
                         }
-                        com.teleflip.app.storage.AccountSlots.markOccupied(context, slotAtRequest)
-                    }
-                    scope.launch(Dispatchers.Main) {
-                        onResult?.invoke(model)
+                    } else {
+                        val model = buildUserProfileModel(meObj, fullInfo, "")
+                        publishLoadedUser(slotAtRequest, model, onResult)
                     }
                 }
             } else {
@@ -79,11 +66,60 @@ class UserProfileFlow(
         }
     }
 
+    private fun buildUserProfileModel(
+        meObj: TdApi.User,
+        fullInfo: TdApi.UserFullInfo?,
+        personalChatTitle: String,
+    ): UserProfileModel {
+        val birthdate = fullInfo?.birthdate
+        val validBirthdate = birthdate != null && birthdate.day in 1..31 && birthdate.month in 1..12
+        return UserProfileModel(
+            userId = meObj.id,
+            firstName = meObj.firstName,
+            lastName = meObj.lastName,
+            phoneNumber = meObj.phoneNumber,
+            username = meObj.usernames?.activeUsernames?.firstOrNull() ?: "",
+            bio = fullInfo?.bio?.text.orEmpty(),
+            profilePhotoId = meObj.profilePhoto?.id ?: 0L,
+            birthdateDay = if (validBirthdate) birthdate?.day else null,
+            birthdateMonth = if (validBirthdate) birthdate?.month else null,
+            birthdateYear = if (validBirthdate) birthdate?.year?.takeIf { it > 0 } else null,
+            personalChatId = fullInfo?.personalChatId ?: 0L,
+            personalChatTitle = personalChatTitle,
+        )
+    }
+
+    private fun publishLoadedUser(
+        slotAtRequest: Int,
+        model: UserProfileModel,
+        onResult: ((UserProfileModel?) -> Unit)?,
+    ) {
+        if (com.teleflip.app.storage.AccountSlots.activeSlot(context) == slotAtRequest) {
+            setCurrentUser(model)
+            // Name the slot for the account list (name
+            // or @username, never the phone number)
+            // and make sure it counts as occupied.
+            val label =
+                "${model.firstName} ${model.lastName}".trim().ifBlank {
+                    if (model.username.isNotBlank()) "@${model.username}" else ""
+                }
+            if (label.isNotBlank()) {
+                com.teleflip.app.storage.AccountSlots.setLabel(context, slotAtRequest, label)
+            }
+            com.teleflip.app.storage.AccountSlots.markOccupied(context, slotAtRequest)
+        }
+        scope.launch(Dispatchers.Main) {
+            onResult?.invoke(model)
+        }
+    }
+
     fun updateProfile(
         firstName: String,
         lastName: String,
         bio: String,
         username: String,
+        birthdate: ProfileBirthdate? = null,
+        personalChatId: Long = 0L,
         onResult: (Boolean, String?) -> Unit,
     ) {
         val client = tdClient()
@@ -91,28 +127,22 @@ class UserProfileFlow(
             onResult(false, "Client not connected")
             return
         }
+        val previous = currentUser()
         scope.launch {
             try {
-                sendQuery(
-                    TdApi.SetName().apply {
-                        this.firstName = firstName
-                        this.lastName = lastName
-                    },
-                )
-                sendQuery(
-                    TdApi.SetBio().apply {
-                        this.bio = bio
-                    },
-                )
-                if (username.isNotBlank()) {
-                    val cleanUsername = username.removePrefix("@").trim()
-                    sendQuery(
-                        TdApi.SetUsername().apply {
-                            this.username = cleanUsername
-                        },
+                val changed =
+                    sendChangedProfileFields(
+                        previous = previous,
+                        firstName = firstName,
+                        lastName = lastName,
+                        bio = bio,
+                        username = username,
+                        birthdate = birthdate,
+                        personalChatId = personalChatId,
                     )
+                if (changed) {
+                    loadCurrentUser()
                 }
-                loadCurrentUser()
                 withContext(Dispatchers.Main) {
                     onResult(true, null)
                 }
@@ -122,6 +152,91 @@ class UserProfileFlow(
                 }
             }
         }
+    }
+
+    private suspend fun sendChangedProfileFields(
+        previous: UserProfileModel?,
+        firstName: String,
+        lastName: String,
+        bio: String,
+        username: String,
+        birthdate: ProfileBirthdate?,
+        personalChatId: Long,
+    ): Boolean {
+        var anyChanged = false
+        if (previous == null || firstName != previous.firstName || lastName != previous.lastName) {
+            sendQuery(
+                TdApi.SetName().apply {
+                    this.firstName = firstName
+                    this.lastName = lastName
+                },
+            )
+            anyChanged = true
+        }
+        if (previous == null || bio != previous.bio) {
+            sendQuery(
+                TdApi.SetBio().apply {
+                    this.bio = bio
+                },
+            )
+            anyChanged = true
+        }
+        val cleanUsername = username.removePrefix("@").trim()
+        val previousUsername = previous?.username?.removePrefix("@")?.trim().orEmpty()
+        if (cleanUsername != previousUsername) {
+            sendQuery(
+                TdApi.SetUsername().apply {
+                    this.username = cleanUsername
+                },
+            )
+            anyChanged = true
+        }
+        val previousBirthdate = ProfileBirthdatePolicy.fromProfile(previous)
+        if (birthdate != previousBirthdate) {
+            val tdBirthdate = birthdate?.let { TdApi.Birthdate(it.day, it.month, it.year) }
+            sendQuery(TdApi.SetBirthdate(tdBirthdate))
+            anyChanged = true
+        }
+        val previousPersonalChatId = previous?.personalChatId ?: 0L
+        if (personalChatId != previousPersonalChatId) {
+            sendQuery(TdApi.SetPersonalChat(personalChatId))
+            anyChanged = true
+        }
+        return anyChanged
+    }
+
+    fun loadSuitablePersonalChats(onResult: (List<PersonalChatOption>, String?) -> Unit) {
+        if (tdClient() == null) {
+            onResult(emptyList(), "Client not connected")
+            return
+        }
+        scope.launch {
+            try {
+                val chatsObj = sendQuery(TdApi.GetSuitablePersonalChats())
+                val chatIds = (chatsObj as? TdApi.Chats)?.chatIds ?: LongArray(0)
+                val options = chatIds.map { chatId -> resolvePersonalChatOption(chatId) }
+                withContext(Dispatchers.Main) {
+                    onResult(options, null)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(emptyList(), e.message ?: "Could not load personal channels")
+                }
+            }
+        }
+    }
+
+    private suspend fun resolvePersonalChatOption(chatId: Long): PersonalChatOption {
+        val title =
+            try {
+                (sendQuery(TdApi.GetChat(chatId)) as? TdApi.Chat)?.title.orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+        return PersonalChatOption(
+            chatId = chatId,
+            title = title.ifBlank { "Channel #$chatId" },
+        )
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's send-as sender.
  * `TdApi.Chat.messageSenderId` (the sender
@@ -15,8 +17,30 @@ package com.teleflip.app.model
  */
 object MessageSenderLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasMessageSenderChoice: Boolean): String? = if (hasMessageSenderChoice) " · send as" else null
+    fun metaSuffix(
+        hasMessageSenderChoice: Boolean,
+        senderName: String = "",
+    ): UiText? {
+        if (!hasMessageSenderChoice) return null
+        val trimmed = senderName.trim()
+        return if (trimmed.isNotEmpty()) {
+            UiText.resource(R.string.label_message_sender_send_as_named, trimmed)
+        } else {
+            BooleanMetadataLabel.MESSAGE_SENDER.metaSuffix(true)
+        }
+    }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasMessageSenderChoice: Boolean): String? = if (hasMessageSenderChoice) "send-as identity set" else null
+    fun contentDescription(
+        hasMessageSenderChoice: Boolean,
+        senderName: String = "",
+    ): UiText? {
+        if (!hasMessageSenderChoice) return null
+        val trimmed = senderName.trim()
+        return if (trimmed.isNotEmpty()) {
+            UiText.resource(R.string.label_message_sender_sending_as_named, trimmed)
+        } else {
+            BooleanMetadataLabel.MESSAGE_SENDER.contentDescription(true)
+        }
+    }
 }

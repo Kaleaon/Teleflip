@@ -3,12 +3,10 @@ package com.teleflip.app.telegram
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.InlineBotPolicy
 import com.teleflip.app.model.InlineBotResult
-import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.InlineBotSwitchPm
 import com.teleflip.app.model.InlineQueryOutcome
 import com.teleflip.app.model.InlineQueryPage
 import org.drinkless.tdlib.TdApi
-import java.util.Locale
 
 /**
  * Generalized TDLib inline bot query engine.
@@ -22,15 +20,9 @@ class InlineBotEngine(
     private val send: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
     private val requestFileDownload: (Int, Int) -> Unit,
 ) {
-    private data class CachedInlineBot(
-        val userId: Long,
-        val isInline: Boolean,
-    )
+    private data class CachedInlineBot(val userId: Long, val isInline: Boolean)
 
-    // Heap slice 8: were unbounded ConcurrentHashMaps retained for
-    // the process life — one entry per distinct inline bot ever
-    // resolved, never evicted (clearCache had no caller). Entries
-    // are re-resolvable from TDLib on demand, so LRU-bound both.
+    // Heap slice 8: LRU-bound both caches; entries re-resolve from TDLib on demand.
     private val botByUsername = BoundedCache<String, CachedInlineBot>(MAX_CACHED_BOTS)
     private val usernameByBotId = BoundedCache<Long, String>(MAX_CACHED_BOTS)
 
@@ -203,157 +195,19 @@ class InlineBotEngine(
     }
 
     private fun extractSwitchPm(button: TdApi.InlineQueryResultsButton?): InlineBotSwitchPm? {
-        val startBot = button?.type as? TdApi.InlineQueryResultsButtonTypeStartBot ?: return null
-        val label = button.text.orEmpty().trim().ifEmpty { "Configure bot" }
-        return InlineBotSwitchPm(text = label, parameter = startBot.parameter.orEmpty())
+        val label = button?.text.orEmpty().trim().ifEmpty { "Configure bot" }
+        return when (val type = button?.type) {
+            is TdApi.InlineQueryResultsButtonTypeStartBot -> InlineBotSwitchPm(text = label, parameter = type.parameter.orEmpty())
+            is TdApi.InlineQueryResultsButtonTypeWebApp ->
+                type.url.orEmpty().trim().takeIf { it.isNotEmpty() }?.let { InlineBotSwitchPm(text = label, webAppUrl = it) }
+            else -> null
+        }
     }
 
     internal fun mapResult(
         result: TdApi.InlineQueryResult?,
         queryId: Long,
-    ): InlineBotResult? =
-        when (result) {
-            is TdApi.InlineQueryResultArticle ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.ARTICLE,
-                    title = result.title.orEmpty().ifBlank { "Article" },
-                    subtitle = result.description.orEmpty().ifBlank { result.url.orEmpty() },
-                )
-            is TdApi.InlineQueryResultPhoto ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.PHOTO,
-                    title = result.title.orEmpty().ifBlank { "Photo" },
-                    subtitle = result.description.orEmpty(),
-                )
-            is TdApi.InlineQueryResultAnimation -> mapAnimation(result, queryId)
-            is TdApi.InlineQueryResultVideo ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.VIDEO,
-                    title = result.title.orEmpty().ifBlank { result.video?.fileName.orEmpty().ifBlank { "Video" } },
-                    subtitle = result.description.orEmpty().ifBlank { InlineBotPolicy.formatDuration(result.video?.duration ?: 0) },
-                )
-            is TdApi.InlineQueryResultDocument ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.DOCUMENT,
-                    title = result.title.orEmpty().ifBlank { result.document?.fileName.orEmpty().ifBlank { "Document" } },
-                    subtitle = result.description.orEmpty().ifBlank { result.document?.mimeType.orEmpty() },
-                )
-            else -> mapSecondaryResult(result, queryId)
-        }
-
-    private fun mapSecondaryResult(
-        result: TdApi.InlineQueryResult?,
-        queryId: Long,
-    ): InlineBotResult? =
-        when (result) {
-            is TdApi.InlineQueryResultAudio -> {
-                val audio = result.audio
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.AUDIO,
-                    title = audio?.title.orEmpty().ifBlank { audio?.fileName.orEmpty().ifBlank { "Audio" } },
-                    subtitle = audio?.performer.orEmpty().ifBlank { InlineBotPolicy.formatDuration(audio?.duration ?: 0) },
-                )
-            }
-            is TdApi.InlineQueryResultVoiceNote ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.VOICE_NOTE,
-                    title = result.title.orEmpty().ifBlank { "Voice note" },
-                    subtitle = InlineBotPolicy.formatDuration(result.voiceNote?.duration ?: 0),
-                )
-            is TdApi.InlineQueryResultSticker ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.STICKER,
-                    title = result.sticker?.emoji.orEmpty().ifBlank { "Sticker" },
-                    subtitle = "Sticker",
-                )
-            is TdApi.InlineQueryResultContact -> {
-                val contact = result.contact
-                val name = listOf(contact?.firstName.orEmpty(), contact?.lastName.orEmpty()).joinToString(" ").trim()
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.CONTACT,
-                    title = name.ifBlank { "Contact" },
-                    subtitle = contact?.phoneNumber.orEmpty(),
-                )
-            }
-            is TdApi.InlineQueryResultLocation -> {
-                val loc = result.location
-                val coords =
-                    if (loc != null) {
-                        String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
-                    } else {
-                        ""
-                    }
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.LOCATION,
-                    title = result.title.orEmpty().ifBlank { "Location" },
-                    subtitle = coords,
-                )
-            }
-            is TdApi.InlineQueryResultVenue ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.VENUE,
-                    title = result.venue?.title.orEmpty().ifBlank { "Venue" },
-                    subtitle = result.venue?.address.orEmpty(),
-                )
-            is TdApi.InlineQueryResultGame ->
-                InlineBotResult(
-                    id = result.id.orEmpty(),
-                    queryId = queryId,
-                    type = InlineBotResultType.GAME,
-                    title = result.game?.title.orEmpty().ifBlank { "Game" },
-                    subtitle = result.game?.description.orEmpty(),
-                )
-            else -> null
-        }
-
-    private fun mapAnimation(
-        result: TdApi.InlineQueryResultAnimation,
-        queryId: Long,
-    ): InlineBotResult {
-        val anim = result.animation
-        val file = anim?.animation
-        var localPath: String? = null
-        if (file != null) {
-            if (file.local?.isDownloadingCompleted == true && !file.local.path.isNullOrBlank()) {
-                localPath = file.local.path
-            } else if (file.local?.isDownloadingActive != true) {
-                requestFileDownload(file.id, 1)
-            }
-        }
-        val title = result.title.orEmpty().ifBlank { anim?.fileName.orEmpty().ifBlank { "GIF" } }
-        val duration = anim?.duration ?: 0
-        val subtitle = InlineBotPolicy.formatDuration(duration).ifBlank { anim?.fileName.orEmpty() }
-        return InlineBotResult(
-            id = result.id.orEmpty(),
-            queryId = queryId,
-            type = InlineBotResultType.ANIMATION,
-            title = title,
-            subtitle = subtitle,
-            animationFileId = file?.id ?: 0,
-            animationFilePath = localPath,
-            animationDuration = duration,
-        )
-    }
+    ): InlineBotResult? = mapInlineBotResult(result, queryId, requestFileDownload)
 
     companion object {
         const val MAX_CACHED_BOTS = 128

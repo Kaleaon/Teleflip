@@ -6,6 +6,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
+import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.ChatModel
@@ -48,6 +50,10 @@ interface VoicePlaybackHost {
         chatId: Long,
         messageId: Long,
     ) {}
+
+    fun messagesForChat(chatId: Long): List<MessageModel> = emptyList()
+
+    fun onAudioPlaybackStateChanged(state: ActiveAudioPlaybackState?) {}
 }
 
 /**
@@ -77,6 +83,10 @@ class VoicePlaybackFlow(
     private val views: VoicePlaybackViews,
 ) {
     private var activeVoiceMessageId: Long? = null
+    private var activeVoiceMessage: MessageModel? = null
+    var activePlaybackState: ActiveAudioPlaybackState? = null
+        private set
+
     internal var playbackScopeProvider: () -> CoroutineScope = { activity.lifecycleScope }
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
@@ -85,17 +95,113 @@ class VoicePlaybackFlow(
     private var downloadGeneration: Long = 0L
 
     /**
-     * Invalidate pending async downloads, path resolutions, and active
-     * completion callbacks (called when leaving the conversation screen
-     * so late callbacks never start playback in the background or after
-     * re-entering).
+     * Invalidate pending async downloads when leaving the conversation screen
+     * without clearing active playback metadata or bumping [playbackGeneration],
+     * so background playback, completion callbacks, and sequential auto-advance
+     * keep working across screens.
      */
     internal fun cancelPendingPlayback() {
-        activeVoiceMessageId = null
+        if (activeVoiceMessageId == null) {
+            playbackJob?.cancel()
+            playbackJob = null
+        }
+        downloadGeneration++
+    }
+
+    fun syncToMessageAdapter(
+        chatId: Long,
+        adapter: MessageAdapter,
+    ) {
+        val state = activePlaybackState ?: return
+        if (state.chatId != chatId) return
+        if (state.isPaused) {
+            adapter.setPausedMessageId(state.messageId)
+            adapter.setPlaybackSpeed(state.speed)
+        } else {
+            adapter.setPlayingMessageId(state.messageId, state.speed)
+        }
+        if (state.durationMs > 0) {
+            adapter.setPlaybackProgress(state.messageId, state.elapsedMs, state.durationMs)
+        }
+    }
+
+    fun toggleActivePlayback() {
+        val state = activePlaybackState ?: return
+        val msg = activeVoiceMessage
+        if (!state.isPaused && voicePlayer().isPlayingPath(state.filePath)) {
+            downloadGeneration++
+            voicePlayer().pause()
+            updateActiveState(state.copy(isPaused = true))
+            if (isInActiveChat(state.chatId)) {
+                views.messageAdapter()?.setPausedMessageId(state.messageId)
+                if (msg != null) {
+                    host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
+                }
+            }
+            return
+        }
+        if (state.isPaused && voicePlayer().isPausedPath(state.filePath)) {
+            downloadGeneration++
+            if (msg != null) {
+                resumePausedVoiceMessage(msg)
+            } else {
+                val resumed = voicePlayer().resume()
+                if (resumed) {
+                    updateActiveState(state.copy(isPaused = false, speed = voicePlayer().currentSpeed))
+                } else {
+                    clearActivePlaybackState()
+                    host.showToast("Unable to play audio recording", true)
+                }
+            }
+        }
+    }
+
+    fun stopActivePlayback() {
+        val previous = activePlaybackState
+        val previousMsg = activeVoiceMessage
         playbackJob?.cancel()
         playbackJob = null
         playbackGeneration++
         downloadGeneration++
+        voicePlayer().stop()
+        clearActivePlaybackState()
+        if (previous != null && isInActiveChat(previous.chatId)) {
+            views.messageAdapter()?.setPlayingMessageId(null)
+            views.messageAdapter()?.setPausedMessageId(null)
+            previousMsg?.let { msg ->
+                host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
+            }
+        }
+    }
+
+    fun seekActivePlayback(deltaMs: Int): Boolean {
+        val state = activePlaybackState ?: return false
+        val newPosition = voicePlayer().seekBy(deltaMs)
+        if (newPosition < 0) return false
+        val totalMs = state.durationMs
+        updateActiveState(state.copy(elapsedMs = newPosition))
+        if (isInActiveChat(state.chatId)) {
+            views.messageAdapter()?.setPlaybackProgress(state.messageId, newPosition, totalMs)
+        }
+        announceSeekPosition(activity, deltaMs, newPosition, totalMs)
+        return true
+    }
+
+    fun cycleActivePlaybackSpeed(): Float? {
+        val state = activePlaybackState ?: return null
+        val newSpeed = voicePlayer().cyclePlaybackSpeed()
+        syncSpeed(newSpeed)
+        val badge = AudioMiniPlayerFormatter.speedBadge(newSpeed) ?: "1x"
+        AccessibilityAnnouncer.announce(activity.window?.decorView, "Playback speed $badge")
+        return newSpeed
+    }
+
+    fun syncSpeed(speed: Float) {
+        val state = activePlaybackState ?: return
+        updateActiveState(state.copy(speed = speed))
+        if (isInActiveChat(state.chatId)) {
+            views.messageAdapter()?.setPlaybackSpeed(speed)
+        }
     }
 
     fun handlePlayVoiceMessage(msg: MessageModel) {
@@ -132,6 +238,7 @@ class VoicePlaybackFlow(
             // paused track's own completion listener after a future resume.
             downloadGeneration++
             voicePlayer().pause()
+            activePlaybackState?.let { updateActiveState(it.copy(isPaused = true)) }
             views.messageAdapter()?.setPausedMessageId(msg.id)
             host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
             return
@@ -216,10 +323,10 @@ class VoicePlaybackFlow(
         val newPosition = voicePlayer().seekBy(deltaMs)
         if (newPosition < 0) return false
         val totalMs = msg.durationSeconds.coerceAtLeast(0) * 1000
-        val positionText = formatElapsedTotal(newPosition, totalMs)
-        val spoken = if (totalMs > 0) positionText.replace(" / ", " of ") else positionText.substringBefore(" / ")
-        val direction = if (deltaMs < 0) "Back" else "Forward"
-        activity.window?.decorView?.announceForAccessibility("$direction 5 seconds, $spoken")
+        activePlaybackState?.takeIf { it.messageId == msg.id }?.let {
+            updateActiveState(it.copy(elapsedMs = newPosition, durationMs = if (it.durationMs > 0) it.durationMs else totalMs))
+        }
+        announceSeekPosition(activity, deltaMs, newPosition, totalMs)
         return true
     }
 
@@ -240,13 +347,20 @@ class VoicePlaybackFlow(
     private fun resumePausedVoiceMessage(msg: MessageModel) {
         val resumed = voicePlayer().resume()
         if (!resumed) {
-            views.messageAdapter()?.setPlayingMessageId(null)
-            views.messageAdapter()?.setPausedMessageId(null)
-            host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
+            clearActivePlaybackState()
+            if (isInActiveChat(msg.chatId)) {
+                views.messageAdapter()?.setPlayingMessageId(null)
+                views.messageAdapter()?.setPausedMessageId(null)
+                host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
+            }
             host.showToast("Unable to play audio recording", true)
         } else {
-            views.messageAdapter()?.setPlayingMessageId(msg.id, voicePlayer().currentSpeed)
-            host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
+            val speed = voicePlayer().currentSpeed
+            activePlaybackState?.let { updateActiveState(it.copy(isPaused = false, speed = speed)) }
+            if (isInActiveChat(msg.chatId)) {
+                views.messageAdapter()?.setPlayingMessageId(msg.id, speed)
+                host.activeChat()?.let { host.updateSoftkeysForFocusedMessage(it, msg) }
+            }
         }
     }
 
@@ -260,20 +374,36 @@ class VoicePlaybackFlow(
         generation: Long,
         forceSoftkeyUpdate: Boolean,
     ) {
-        views.messageAdapter()?.setPlayingMessageId(msg.id, voicePlayer().currentSpeed)
+        val initialSpeed = voicePlayer().currentSpeed
+        if (isInActiveChat(msg.chatId)) {
+            views.messageAdapter()?.setPlayingMessageId(msg.id, initialSpeed)
+        }
         val success =
             voicePlayer().playResolved(
                 originalPath = originalPath,
                 resolvedPath = resolvedPath,
                 fileExists = fileExists,
                 onProgress = { current, total ->
-                    views.messageAdapter()?.setPlaybackProgress(msg.id, current, total)
+                    if (generation == playbackGeneration) {
+                        activePlaybackState?.takeIf { it.messageId == msg.id }?.let {
+                            val resolvedTotal = if (total > 0) total else it.durationMs
+                            updateActiveState(it.copy(elapsedMs = current, durationMs = resolvedTotal))
+                        }
+                        if (isInActiveChat(msg.chatId)) {
+                            views.messageAdapter()?.setPlaybackProgress(msg.id, current, total)
+                        }
+                    }
+                },
+                onStateChanged = { playerState ->
+                    handlePlayerStateChanged(msg, generation, playerState)
                 },
                 onError = {
                     if (generation == playbackGeneration) {
-                        activeVoiceMessageId = null
-                        views.messageAdapter()?.setPlayingMessageId(null)
-                        refreshSoftkeysIfFocused(msg, force = false)
+                        clearActivePlaybackState()
+                        if (isInActiveChat(msg.chatId)) {
+                            views.messageAdapter()?.setPlayingMessageId(null)
+                            refreshSoftkeysIfFocused(msg, force = false)
+                        }
                         host.showToast("Unable to play audio recording", true)
                     }
                 },
@@ -282,29 +412,94 @@ class VoicePlaybackFlow(
                 },
             )
         if (!success) {
-            activeVoiceMessageId = null
-            views.messageAdapter()?.setPlayingMessageId(null)
-            refreshSoftkeysIfFocused(msg, force = forceSoftkeyUpdate)
+            clearActivePlaybackState()
+            if (isInActiveChat(msg.chatId)) {
+                views.messageAdapter()?.setPlayingMessageId(null)
+                refreshSoftkeysIfFocused(msg, force = forceSoftkeyUpdate)
+            }
             host.showToast("Unable to play audio recording", true)
         } else {
             activeVoiceMessageId = msg.id
+            activeVoiceMessage = msg
+            updateActiveState(
+                buildActivePlaybackState(
+                    msg = msg,
+                    originalPath = originalPath,
+                    speed = initialSpeed,
+                    activeChat = host.activeChat(),
+                    previousState = activePlaybackState,
+                ),
+            )
             if (msg.isViewOnce) {
                 host.openMessageContent(msg.chatId, msg.id)
             }
-            refreshSoftkeysIfFocused(msg, force = forceSoftkeyUpdate)
+            if (isInActiveChat(msg.chatId)) {
+                refreshSoftkeysIfFocused(msg, force = forceSoftkeyUpdate)
+            }
         }
+    }
+
+    private fun handlePlayerStateChanged(
+        msg: MessageModel,
+        generation: Long,
+        playerState: PlayerState,
+    ) {
+        if (generation != playbackGeneration) return
+        val current = activePlaybackState?.takeIf { it.messageId == msg.id } ?: return
+        when (playerState) {
+            PlayerState.PAUSED -> {
+                if (!current.isPaused) {
+                    updateActiveState(current.copy(isPaused = true))
+                    if (isInActiveChat(msg.chatId)) {
+                        views.messageAdapter()?.setPausedMessageId(msg.id)
+                        refreshSoftkeysIfFocused(msg, force = false)
+                    }
+                }
+            }
+            PlayerState.PLAYING -> {
+                val speed = voicePlayer().currentSpeed
+                if (current.isPaused || current.speed != speed) {
+                    updateActiveState(current.copy(isPaused = false, speed = speed))
+                    if (isInActiveChat(msg.chatId)) {
+                        views.messageAdapter()?.setPlayingMessageId(msg.id, speed)
+                    }
+                }
+            }
+            PlayerState.IDLE -> {
+                clearActivePlaybackState()
+                if (isInActiveChat(msg.chatId)) {
+                    views.messageAdapter()?.setPlayingMessageId(null)
+                    views.messageAdapter()?.setPausedMessageId(null)
+                    refreshSoftkeysIfFocused(msg, force = false)
+                }
+            }
+            PlayerState.COMPLETED,
+            PlayerState.ERROR,
+            -> Unit
+        }
+    }
+
+    private fun updateActiveState(state: ActiveAudioPlaybackState?) {
+        activePlaybackState = state
+        host.onAudioPlaybackStateChanged(state)
+    }
+
+    private fun clearActivePlaybackState() {
+        activeVoiceMessageId = null
+        activeVoiceMessage = null
+        updateActiveState(null)
     }
 
     fun stopIfExpired(messages: List<MessageModel>) {
         val activeId = activeVoiceMessageId ?: return
         val current = messages.find { it.id == activeId }
         if (current == null || current.isExpiredMedia) {
-            activeVoiceMessageId = null
             playbackJob?.cancel()
             playbackJob = null
             playbackGeneration++
             downloadGeneration++
             voicePlayer().stop()
+            clearActivePlaybackState()
             views.messageAdapter()?.setPlayingMessageId(null)
             views.messageAdapter()?.setPausedMessageId(null)
             val chat = host.activeChat()
@@ -319,17 +514,30 @@ class VoicePlaybackFlow(
         generation: Long,
     ) {
         if (generation != playbackGeneration) return
+        val previousChatTitle = activePlaybackState?.takeIf { it.chatId == completedMsg.chatId }?.chatTitle
         activeVoiceMessageId = null
-        views.messageAdapter()?.setPlayingMessageId(null)
-        val nextTarget =
-            if (isInActiveChat(completedMsg.chatId)) {
-                findNextPlayableMessage(completedMsg)
-            } else {
-                null
-            }
+        activeVoiceMessage = null
+        if (isInActiveChat(completedMsg.chatId)) {
+            views.messageAdapter()?.setPlayingMessageId(null)
+        }
+        val nextTarget = findNextPlayableMessage(completedMsg)
         if (nextTarget == null) {
-            refreshSoftkeysIfFocused(completedMsg, force = false)
+            updateActiveState(null)
+            if (isInActiveChat(completedMsg.chatId)) {
+                refreshSoftkeysIfFocused(completedMsg, force = false)
+            }
         } else {
+            if (previousChatTitle != null && activePlaybackState == null) {
+                activePlaybackState =
+                    ActiveAudioPlaybackState(
+                        chatId = completedMsg.chatId,
+                        chatTitle = previousChatTitle,
+                        senderLabel = completedMsg.senderName,
+                        messageId = completedMsg.id,
+                        filePath = completedMsg.mediaFilePath.orEmpty(),
+                        mediaType = completedMsg.mediaType,
+                    )
+            }
             advanceToNextVoiceMessage(completedMsg, nextTarget.first, nextTarget.second, generation)
         }
     }
@@ -354,20 +562,26 @@ class VoicePlaybackFlow(
                     } else if (nextMsg.mediaFileId > 0) {
                         requestAutoAdvanceDownload(completedMsg, nextMsg, nextPos, generation)
                     } else {
-                        refreshSoftkeysIfFocused(completedMsg, force = false)
+                        updateActiveState(null)
+                        if (isInActiveChat(completedMsg.chatId)) {
+                            refreshSoftkeysIfFocused(completedMsg, force = false)
+                        }
                     }
                 }
         } else if (nextMsg.mediaFileId > 0) {
             requestAutoAdvanceDownload(completedMsg, nextMsg, nextPos, generation)
         } else {
-            refreshSoftkeysIfFocused(completedMsg, force = false)
+            updateActiveState(null)
+            if (isInActiveChat(completedMsg.chatId)) {
+                refreshSoftkeysIfFocused(completedMsg, force = false)
+            }
         }
     }
 
     private fun isAutoAdvanceStillValid(
         generation: Long,
         chatId: Long,
-    ): Boolean = isActivityReadyForPlayback() && generation == playbackGeneration && isInActiveChat(chatId)
+    ): Boolean = isActivityReadyForPlayback() && generation == playbackGeneration && hasTrackSourceForChat(chatId)
 
     private fun requestAutoAdvanceDownload(
         completedMsg: MessageModel,
@@ -375,11 +589,13 @@ class VoicePlaybackFlow(
         nextPos: Int,
         generation: Long,
     ) {
-        refreshSoftkeysIfFocused(completedMsg, force = false)
+        if (isInActiveChat(completedMsg.chatId)) {
+            refreshSoftkeysIfFocused(completedMsg, force = false)
+        }
         val dlGen = ++downloadGeneration
         host.withDownloadedMedia(nextMsg) { ready ->
             val readyPath = ready.mediaFilePath
-            if (isDownloadStillValid(generation, dlGen, ready.chatId) && !readyPath.isNullOrBlank()) {
+            if (isAutoAdvanceDownloadStillValid(generation, dlGen, ready.chatId) && !readyPath.isNullOrBlank()) {
                 playbackJob?.cancel()
                 playbackJob =
                     playbackScopeProvider().launch {
@@ -387,10 +603,15 @@ class VoicePlaybackFlow(
                         if (!isActive || !exists || !isActivityReadyForPlayback()) {
                             return@launch
                         }
-                        if (!isDownloadStillValid(generation, dlGen, ready.chatId)) {
+                        if (!isAutoAdvanceDownloadStillValid(generation, dlGen, ready.chatId)) {
                             return@launch
                         }
-                        val adapterPos = views.messageAdapter()?.getPositionForMessageId(ready.id) ?: -1
+                        val adapterPos =
+                            if (isInActiveChat(ready.chatId)) {
+                                views.messageAdapter()?.getPositionForMessageId(ready.id) ?: -1
+                            } else {
+                                -1
+                            }
                         val targetPos = if (adapterPos >= 0) adapterPos else nextPos
                         startAutoAdvancedTrack(completedMsg, ready, readyPath, resolvedPath, targetPos, generation)
                     }
@@ -407,8 +628,8 @@ class VoicePlaybackFlow(
         nextPos: Int,
         generation: Long,
     ) {
-        val movedFocus = isMessageRowFocused(completedMsg.id)
-        if (movedFocus) {
+        val movedFocus = isInActiveChat(completedMsg.chatId) && isMessageRowFocused(completedMsg.id)
+        if (movedFocus && nextPos >= 0) {
             host.focusMessageAt(nextPos)
         }
         startVoiceMessagePlayback(
@@ -422,10 +643,21 @@ class VoicePlaybackFlow(
     }
 
     private fun findNextPlayableMessage(completedMsg: MessageModel): Pair<MessageModel, Int>? {
-        val adapter = views.messageAdapter() ?: return null
-        val currentPos = adapter.getPositionForMessageId(completedMsg.id)
+        if (isInActiveChat(completedMsg.chatId)) {
+            val adapter = views.messageAdapter() ?: return null
+            val currentPos = adapter.getPositionForMessageId(completedMsg.id)
+            val nextPos = currentPos + 1
+            val nextMsg = if (currentPos >= 0) adapter.getItemAt(nextPos) else null
+            return if (nextMsg != null && isEligibleAutoAdvanceTarget(completedMsg.chatId, nextMsg)) {
+                nextMsg to nextPos
+            } else {
+                null
+            }
+        }
+        val chatMessages = host.messagesForChat(completedMsg.chatId)
+        val currentPos = chatMessages.indexOfFirst { it.id == completedMsg.id }
         val nextPos = currentPos + 1
-        val nextMsg = if (currentPos >= 0) adapter.getItemAt(nextPos) else null
+        val nextMsg = if (currentPos >= 0) chatMessages.getOrNull(nextPos) else null
         return if (nextMsg != null && isEligibleAutoAdvanceTarget(completedMsg.chatId, nextMsg)) {
             nextMsg to nextPos
         } else {
@@ -476,5 +708,56 @@ class VoicePlaybackFlow(
         chatId: Long,
     ): Boolean = playGen == playbackGeneration && dlGen == downloadGeneration && isInActiveChat(chatId)
 
+    private fun isAutoAdvanceDownloadStillValid(
+        playGen: Long,
+        dlGen: Long,
+        chatId: Long,
+    ): Boolean = playGen == playbackGeneration && dlGen == downloadGeneration && hasTrackSourceForChat(chatId)
+
+    private fun hasTrackSourceForChat(chatId: Long): Boolean = isInActiveChat(chatId) || host.messagesForChat(chatId).isNotEmpty()
+
     private fun isInActiveChat(chatId: Long): Boolean = host.currentScreen() == Screen.CONVERSATION && host.activeChat()?.id == chatId
+}
+
+private fun buildActivePlaybackState(
+    msg: MessageModel,
+    originalPath: String,
+    speed: Float,
+    activeChat: ChatModel?,
+    previousState: ActiveAudioPlaybackState?,
+): ActiveAudioPlaybackState {
+    val chatTitle =
+        activeChat?.takeIf { it.id == msg.chatId }?.title?.takeIf { it.isNotBlank() }
+            ?: previousState?.takeIf { it.chatId == msg.chatId }?.chatTitle
+            ?: msg.senderName.ifBlank { "Chat" }
+    val senderLabel =
+        if (msg.mediaType == MediaType.AUDIO && msg.mediaCaption.isNotBlank()) {
+            msg.mediaCaption.lineSequence().firstOrNull()?.trim().orEmpty().ifBlank { msg.senderName.ifBlank { chatTitle } }
+        } else {
+            msg.senderName.ifBlank { chatTitle }
+        }
+    return ActiveAudioPlaybackState(
+        chatId = msg.chatId,
+        chatTitle = chatTitle,
+        senderLabel = senderLabel,
+        messageId = msg.id,
+        filePath = originalPath,
+        mediaType = msg.mediaType,
+        elapsedMs = 0,
+        durationMs = msg.durationSeconds.coerceAtLeast(0) * 1000,
+        isPaused = false,
+        speed = speed,
+    )
+}
+
+private fun announceSeekPosition(
+    activity: AppCompatActivity,
+    deltaMs: Int,
+    newPosition: Int,
+    totalMs: Int,
+) {
+    val positionText = formatElapsedTotal(newPosition, totalMs)
+    val spoken = if (totalMs > 0) positionText.replace(" / ", " of ") else positionText.substringBefore(" / ")
+    val direction = if (deltaMs < 0) "Back" else "Forward"
+    AccessibilityAnnouncer.announce(activity.window?.decorView, "$direction 5 seconds, $spoken")
 }

@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -69,6 +70,7 @@ class ReplyEditComposeFlow(
     private val views: ReplyEditComposeViews,
     private val host: ReplyEditComposeHost,
     private val mentionDraftTracker: MentionDraftTracker? = null,
+    private val customEmojiDraftTracker: CustomEmojiDraftTracker? = null,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
     private val onReplyEditContextChanged: ((String?, Boolean) -> Unit)? = null,
 ) {
@@ -122,6 +124,7 @@ class ReplyEditComposeFlow(
     @androidx.annotation.VisibleForTesting
     fun startEditingMessage(msg: MessageModel) {
         mentionDraftTracker?.clear()
+        customEmojiDraftTracker?.clear()
         host.setActiveEditMessage(msg)
         host.setActiveReplyMessage(null)
         host.activeReplyQuote = null
@@ -165,6 +168,7 @@ class ReplyEditComposeFlow(
         }
         if (wasEditing) {
             mentionDraftTracker?.clear()
+            customEmojiDraftTracker?.clear()
             views.etComposeInput()?.setText("")
         }
         views.etComposeInput()?.requestFocus()
@@ -243,7 +247,7 @@ class ReplyEditComposeFlow(
             val formatted = String.format(java.util.Locale.US, "%02d:%02d", minutes, secs)
             val warningText = "Slow mode is active. Wait $formatted to send next message."
             notify(warningText, true)
-            views.layoutSlowModeBanner()?.announceForAccessibility(warningText)
+            AccessibilityAnnouncer.announce(views.layoutSlowModeBanner(), warningText)
             return
         }
         telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
@@ -258,6 +262,7 @@ class ReplyEditComposeFlow(
                 }
             }
             mentionDraftTracker?.clear()
+            customEmojiDraftTracker?.clear()
             clearReplyOrEditMode()
             views.etComposeInput()?.setText("")
             notifySendOptions(disableNotification, schedulingState, effectId)
@@ -293,29 +298,64 @@ class ReplyEditComposeFlow(
                 notifySendOptions(disableNotification, schedulingState, effectId)
             }
         } else {
-            val restoreDraft = {
-                views.etComposeInput()?.setText(rawText)
-                views.etComposeInput()?.setSelection(rawText.length)
-                telegramManager.saveChatDraft(chat.id, text)
-            }
-            confirmPaidSend(
+            dispatchPlainTextMessage(
                 chat = chat,
-                onRestoreDraft = restoreDraft,
-            ) { paidStarCount ->
-                val entities = consumeOutboundEntities(rawText)
-                views.etComposeInput()?.setText("")
-                telegramManager.sendMessage(
-                    chatId = chat.id,
-                    text = text,
-                    disableNotification = disableNotification,
-                    schedulingState = schedulingState,
-                    disableLinkPreview = disableLinkPreview,
-                    effectId = effectId,
-                    entities = entities,
-                    paidMessageStarCount = paidStarCount,
-                )
-                notifySendOptions(disableNotification, schedulingState, effectId)
-            }
+                rawText = rawText,
+                text = text,
+                disableNotification = disableNotification,
+                schedulingState = schedulingState,
+                disableLinkPreview = disableLinkPreview,
+                effectId = effectId,
+            )
+        }
+    }
+
+    private fun dispatchPlainTextMessage(
+        chat: ChatModel,
+        rawText: String,
+        text: String,
+        disableNotification: Boolean,
+        schedulingState: org.drinkless.tdlib.TdApi.MessageSchedulingState?,
+        disableLinkPreview: Boolean,
+        effectId: Long,
+    ) {
+        val restoreDraft = {
+            views.etComposeInput()?.setText(rawText)
+            views.etComposeInput()?.setSelection(rawText.length)
+            telegramManager.saveChatDraft(chat.id, text)
+        }
+        confirmPaidSend(
+            chat = chat,
+            onRestoreDraft = restoreDraft,
+        ) { paidStarCount ->
+            val customEmojiSnapshot = customEmojiDraftTracker?.snapshot().orEmpty()
+            val entities = consumeOutboundEntities(rawText)
+            val hasCustomEmoji = entities.any { it.type is org.drinkless.tdlib.TdApi.TextEntityTypeCustomEmoji }
+            views.etComposeInput()?.setText("")
+            telegramManager.sendMessage(
+                chatId = chat.id,
+                text = text,
+                disableNotification = disableNotification,
+                schedulingState = schedulingState,
+                disableLinkPreview = disableLinkPreview,
+                effectId = effectId,
+                entities = entities,
+                paidMessageStarCount = paidStarCount,
+                onSendError =
+                    if (hasCustomEmoji) {
+                        {
+                            restoreDraftAfterCustomEmojiError(
+                                chatId = chat.id,
+                                rawText = rawText,
+                                trimmedText = text,
+                                customEmojiSnapshot = customEmojiSnapshot,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+            )
+            notifySendOptions(disableNotification, schedulingState, effectId)
         }
     }
 
@@ -383,6 +423,7 @@ class ReplyEditComposeFlow(
                 ) { paidStarCount ->
                     telegramManager.cancelTypingAction(chat.id, chat.activeTopicId)
                     mentionDraftTracker?.clear()
+                    customEmojiDraftTracker?.clear()
                     clearReplyOrEditMode()
                     views.etComposeInput()?.setText("")
                     telegramManager.sendTextAsDocument(
@@ -415,7 +456,9 @@ class ReplyEditComposeFlow(
         effectId: Long,
         paidMessageStarCount: Long = 0L,
     ) {
+        val customEmojiSnapshot = customEmojiDraftTracker?.snapshot().orEmpty()
         val entities = consumeOutboundEntities(rawText)
+        val hasCustomEmoji = entities.any { it.type is org.drinkless.tdlib.TdApi.TextEntityTypeCustomEmoji }
         val quote = host.activeReplyQuote
         clearReplyOrEditMode(persistDraft = false)
         views.etComposeInput()?.setText("")
@@ -431,6 +474,21 @@ class ReplyEditComposeFlow(
             quoteText = quote?.text,
             quotePosition = quote?.position ?: 0,
             paidMessageStarCount = paidMessageStarCount,
+            onSendError =
+                if (hasCustomEmoji) {
+                    {
+                        restoreDraftAfterCustomEmojiError(
+                            chatId = chat.id,
+                            rawText = rawText,
+                            trimmedText = text,
+                            customEmojiSnapshot = customEmojiSnapshot,
+                            replying = replying,
+                            quote = quote,
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 
@@ -454,9 +512,45 @@ class ReplyEditComposeFlow(
     }
 
     private fun consumeOutboundEntities(rawText: String): List<org.drinkless.tdlib.TdApi.TextEntity> {
-        val tracker = mentionDraftTracker ?: return emptyList()
-        val entities = tracker.buildEntitiesForTrimmedText(rawText)
-        tracker.clear()
-        return entities
+        val mentionEntities = mentionDraftTracker?.buildEntitiesForTrimmedText(rawText).orEmpty()
+        val customEmojiEntities = customEmojiDraftTracker?.buildEntitiesForTrimmedText(rawText).orEmpty()
+        mentionDraftTracker?.clear()
+        customEmojiDraftTracker?.clear()
+        if (mentionEntities.isEmpty() && customEmojiEntities.isEmpty()) return emptyList()
+        return (mentionEntities + customEmojiEntities).sortedBy { it.offset }
+    }
+
+    private fun restoreDraftAfterCustomEmojiError(
+        chatId: Long,
+        rawText: String,
+        trimmedText: String,
+        customEmojiSnapshot: List<TrackedCustomEmoji>,
+        replying: MessageModel? = null,
+        quote: QuoteChunk? = null,
+    ) {
+        val applyRestore = {
+            val input = views.etComposeInput()
+            if (input != null && input.text.isNullOrEmpty()) {
+                input.setText(rawText)
+                input.setSelection(rawText.length)
+                customEmojiDraftTracker?.restore(customEmojiSnapshot)
+                customEmojiDraftTracker?.applyHighlights(input.text)
+                if (replying != null) {
+                    startReplyToMessage(replying, quote, persistDraft = false)
+                }
+            }
+            telegramManager.saveChatDraft(
+                chatId = chatId,
+                draftText = trimmedText,
+                replyToMessageId = replying?.id ?: 0L,
+                quoteText = if (replying != null) quote?.text else null,
+                quotePosition = if (replying != null) quote?.position ?: 0 else 0,
+            )
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            applyRestore()
+        } else {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { applyRestore() }
+        }
     }
 }

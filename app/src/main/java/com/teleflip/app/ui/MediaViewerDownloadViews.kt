@@ -24,6 +24,14 @@ internal fun setMediaButtonsEnabled(
     val alpha = if (enabled) 1.0f else 0.5f
     buttons.forEach { button ->
         button.alpha = alpha
+        button.isEnabled = enabled
+        button.isFocusable = enabled
+        if (!enabled) {
+            button.isFocusableInTouchMode = false
+            if (button.hasFocus()) {
+                button.clearFocus()
+            }
+        }
     }
 }
 
@@ -33,9 +41,8 @@ internal class ViewerFlowBindings(
     val currentMessage: () -> MessageModel,
     val isDownloaded: () -> Boolean,
     val mediaLabelProvider: () -> String,
-    val onMessageUpdated: (MessageModel) -> Unit,
+    val onChatMessagesUpdated: (List<MessageModel>) -> Unit,
     val onDownloadState: (ViewerDownloadState) -> Unit,
-    val playlistProvider: () -> List<MessageModel> = { emptyList() },
 )
 
 internal fun observeViewerFlows(
@@ -43,29 +50,71 @@ internal fun observeViewerFlows(
     bindings: ViewerFlowBindings,
 ) {
     bindings.messageUpdates?.let { updates ->
-        scope.launch {
-            updates.collect { chats ->
-                val active = bindings.currentMessage()
-                val messages = chats[active.chatId].orEmpty()
-                MediaViewerGalleryOverlay
-                    .collectMatchingUpdates(messages, bindings.playlistProvider(), active)
-                    .forEach { updated -> bindings.onMessageUpdated(updated) }
+        observeViewerMessageUpdates(scope, updates, bindings)
+    }
+    bindings.downloadProgress?.let { progressFlow ->
+        observeViewerDownloadProgress(scope, progressFlow, bindings)
+    }
+}
+
+private fun observeViewerMessageUpdates(
+    scope: CoroutineScope,
+    updates: StateFlow<Map<Long, List<MessageModel>>>,
+    bindings: ViewerFlowBindings,
+) {
+    scope.launch {
+        var lastChatId: Long? = null
+        var lastMessages: List<MessageModel>? = null
+        updates.collect { chats ->
+            val chatId = bindings.currentMessage().chatId
+            val messages = chats[chatId]
+            if (lastChatId != chatId || messages !== lastMessages) {
+                lastChatId = chatId
+                lastMessages = messages
+                if (!messages.isNullOrEmpty()) {
+                    bindings.onChatMessagesUpdated(messages)
+                }
             }
         }
     }
-    bindings.downloadProgress?.let { progressFlow ->
-        scope.launch {
-            progressFlow.collect { progressMap ->
-                val fileId = bindings.currentMessage().mediaFileId
-                if (!bindings.isDownloaded() && fileId > 0) {
+}
+
+private fun observeViewerDownloadProgress(
+    scope: CoroutineScope,
+    progressFlow: StateFlow<Map<Int, DownloadProgress>>,
+    bindings: ViewerFlowBindings,
+) {
+    scope.launch {
+        var lastFileId = 0
+        var lastMediaLabel: String? = null
+        var lastProgress: DownloadProgress? = null
+        var lastState: ViewerDownloadState? = null
+        progressFlow.collect { progressMap ->
+            val fileId = bindings.currentMessage().mediaFileId
+            if (bindings.isDownloaded() || fileId <= 0) {
+                lastFileId = 0
+                lastMediaLabel = null
+                lastProgress = null
+                lastState = null
+            } else {
+                val mediaLabel = bindings.mediaLabelProvider()
+                val progress = progressMap[fileId]
+                val sameInput = fileId == lastFileId && mediaLabel == lastMediaLabel && progress == lastProgress
+                if (!sameInput) {
+                    lastFileId = fileId
+                    lastMediaLabel = mediaLabel
+                    lastProgress = progress
                     val state =
                         MediaViewerDownloadController.resolveForFile(
                             fileId = fileId,
                             progressMap = progressMap,
                             isFileReady = false,
-                            mediaLabel = bindings.mediaLabelProvider(),
+                            mediaLabel = mediaLabel,
                         )
-                    bindings.onDownloadState(state)
+                    if (state != lastState) {
+                        lastState = state
+                        bindings.onDownloadState(state)
+                    }
                 }
             }
         }

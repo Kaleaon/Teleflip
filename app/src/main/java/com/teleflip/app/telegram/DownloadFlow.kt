@@ -34,9 +34,11 @@ class DownloadFlow(
     private val removeDownloadProgress: (Int) -> Unit,
     private val clearDownloadTracking: (Int) -> Unit,
     private val reportOperationError: (String) -> Unit,
+    private val canDownloadMedia: () -> Boolean = { true },
 ) {
     private val prefPendingDownloadsKey = "pending_download_file_ids"
     private val maxPendingDownloads = 200
+    private val pendingDownloadsLock = Any()
 
     companion object {
         const val MAX_FAILED_DOWNLOADS: Int = 50
@@ -51,6 +53,7 @@ class DownloadFlow(
         return withTimeoutOrNull(totalTimeoutMs) {
             val current = sendQuery(TdApi.GetFile(fileId)) as? TdApi.File
             current?.let { localFilePath(it) }?.let { return@withTimeoutOrNull it }
+            if (!canDownloadMedia()) return@withTimeoutOrNull null
             val deferred = CompletableDeferred<String?>()
             val waiters = fileDownloadWaiters.computeIfAbsent(fileId) { CopyOnWriteArrayList() }
             waiters.add(deferred)
@@ -64,18 +67,7 @@ class DownloadFlow(
                     if (size > lastSize) {
                         lastSize = size
                     } else {
-                        clearPendingDownload(fileId)
-                        val total =
-                            current?.expectedSize?.takeIf { it > 0L }
-                                ?: current?.size
-                                ?: 0L
-                        recordFailedDownload(
-                            fileId = fileId,
-                            errorMessage = "Download timed out",
-                            fallbackDownloadedBytes = lastSize,
-                            fallbackTotalBytes = total,
-                        )
-                        clearDownloadTracking(fileId)
+                        recordDownloadTimeout(fileId, current, lastSize)
                         return@withTimeoutOrNull null
                     }
                 }
@@ -85,6 +77,22 @@ class DownloadFlow(
                 if (waiters.isEmpty()) fileDownloadWaiters.remove(fileId, waiters)
             }
         }
+    }
+
+    private fun recordDownloadTimeout(
+        fileId: Int,
+        current: TdApi.File?,
+        lastSize: Long,
+    ) {
+        clearPendingDownload(fileId)
+        val total = current?.expectedSize?.takeIf { it > 0L } ?: current?.size ?: 0L
+        recordFailedDownload(
+            fileId = fileId,
+            errorMessage = "Download timed out",
+            fallbackDownloadedBytes = lastSize,
+            fallbackTotalBytes = total,
+        )
+        clearDownloadTracking(fileId)
     }
 
     fun downloadFilePriority(fileId: Int) {
@@ -105,6 +113,7 @@ class DownloadFlow(
         if (fileId <= 0) return
         val client = tdClient() ?: return
         if (!paused) {
+            if (!canDownloadMedia()) return
             // Resume re-issues the download as well as unpausing:
             // requestFileDownload clears the paused mark, sends
             // ToggleDownloadIsPaused(false), then DownloadFile, so
@@ -174,7 +183,7 @@ class DownloadFlow(
 
     /** Retry a retained failed download by clearing its failed state and re-issuing the transfer. */
     fun retryDownload(fileId: Int) {
-        if (fileId <= 0 || tdClient() == null) return
+        if (fileId <= 0 || tdClient() == null || !canDownloadMedia()) return
         downloadProgress.update { current ->
             val entry = current[fileId] ?: return@update current
             current + (
@@ -255,30 +264,40 @@ class DownloadFlow(
         evictedIds.forEach { evictedId -> clearDownloadTracking(evictedId) }
     }
 
-    private fun readPendingDownloadIds(): Set<Int> {
-        val raw = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return emptySet()
-        return raw.mapNotNull { it.toIntOrNull() }.toSet()
-    }
+    @androidx.annotation.VisibleForTesting
+    internal fun readPendingDownloadIds(): Set<Int> =
+        synchronized(pendingDownloadsLock) {
+            prefs
+                .getStringSet(prefPendingDownloadsKey, emptySet())
+                .orEmpty()
+                .mapNotNull { it.toIntOrNull() }
+                .toSet()
+        }
 
-    private fun recordPendingDownload(fileId: Int) {
+    @androidx.annotation.VisibleForTesting
+    internal fun recordPendingDownload(fileId: Int) {
         if (fileId <= 0) return
-        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
-        current.add(fileId.toString())
-        val trimmed =
-            if (current.size > maxPendingDownloads) {
-                val live = fileDownloadWaiters.keys.map { it.toString() }.toSet()
-                (live + fileId.toString()).take(maxPendingDownloads).toSet()
-            } else {
-                current
-            }
-        prefs.edit().putStringSet(prefPendingDownloadsKey, trimmed).apply()
+        synchronized(pendingDownloadsLock) {
+            val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+            current.add(fileId.toString())
+            val trimmed =
+                if (current.size > maxPendingDownloads) {
+                    val live = fileDownloadWaiters.keys.map { it.toString() }.toSet()
+                    (live + fileId.toString()).take(maxPendingDownloads).toSet()
+                } else {
+                    current
+                }
+            prefs.edit().putStringSet(prefPendingDownloadsKey, trimmed).apply()
+        }
     }
 
     fun clearPendingDownload(fileId: Int) {
-        val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return
-        if (!current.contains(fileId.toString())) return
-        val updated = current.toMutableSet().apply { remove(fileId.toString()) }
-        prefs.edit().putStringSet(prefPendingDownloadsKey, updated).apply()
+        synchronized(pendingDownloadsLock) {
+            val current = prefs.getStringSet(prefPendingDownloadsKey, emptySet()) ?: return
+            if (!current.contains(fileId.toString())) return
+            val updated = current.toMutableSet().apply { remove(fileId.toString()) }
+            prefs.edit().putStringSet(prefPendingDownloadsKey, updated).apply()
+        }
     }
 
     /**
@@ -291,7 +310,7 @@ class DownloadFlow(
     @androidx.annotation.VisibleForTesting
     internal suspend fun resumePendingDownloads() {
         val pending = readPendingDownloadIds()
-        if (pending.isEmpty()) return
+        if (pending.isEmpty() || !canDownloadMedia()) return
         for (fileId in pending) {
             if (fileId <= 0) {
                 clearPendingDownload(fileId)
@@ -324,7 +343,7 @@ class DownloadFlow(
         fileId: Int,
         priority: Int = 1,
     ): Boolean {
-        val unavailable = fileId <= 0 || tdClient() == null
+        val unavailable = fileId <= 0 || tdClient() == null || !canDownloadMedia()
         val alreadyTracked =
             !unavailable &&
                 (downloadProgress.value[fileId]?.isActive == true || isExternallyTrackedDownload(fileId))
@@ -344,6 +363,10 @@ class DownloadFlow(
         priority: Int = 32,
         recordPending: Boolean = true,
     ) {
+        if (!canDownloadMedia()) {
+            fileDownloadWaiters.remove(fileId)?.forEach { it.complete(null) }
+            return
+        }
         val client = tdClient()
         if (client == null) {
             clearDownloadTracking(fileId)

@@ -27,6 +27,7 @@ object InvoicePaymentPolicy {
         val totalAmount: Long,
         val isTest: Boolean = false,
         val isPaid: Boolean = false,
+        val needShippingAddress: Boolean = false,
     )
 
     data class ReceiptDisplay(
@@ -105,6 +106,7 @@ object InvoicePaymentPolicy {
             buildList {
                 if (invoice.isTest) add("TEST")
                 if (invoice.isPaid) add("Paid")
+                if (invoice.needShippingAddress && !invoice.isPaid) add("Needs shipping address")
             }
         val prefix = if (tags.isEmpty()) "🧾 $title" else "🧾 [${tags.joinToString(" • ")}] $title"
         val description = invoice.description.trim()
@@ -124,13 +126,15 @@ object InvoicePaymentPolicy {
         totalAmount: Long,
         isTest: Boolean,
         isPaid: Boolean,
+        needShippingAddress: Boolean = false,
     ): String {
         val amount = formatAmount(currency, totalAmount)
         val testTag = if (isTest) "TEST • " else ""
+        val shippingTag = if (needShippingAddress && !isPaid) " • Needs shipping address" else ""
         return when {
             isPaid -> "✅ [${testTag}Paid Invoice • $amount • Press OK for Receipt]"
-            isStarsCurrency(currency) -> "🧾 [${testTag}Invoice • $amount • Press OK to Pay]"
-            else -> "🧾 [${testTag}Invoice • $amount • Press OK for Details]"
+            isStarsCurrency(currency) -> "🧾 [${testTag}Invoice • $amount$shippingTag • Press OK to Pay]"
+            else -> "🧾 [${testTag}Invoice • $amount$shippingTag • Press OK for Details]"
         }
     }
 

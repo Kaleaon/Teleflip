@@ -20,6 +20,10 @@ class VoskModelPolicyTest {
                 .contains("Downloading…"),
         )
         assertTrue(
+            VoskModelPolicy.settingsLabel(VoskModelPolicy.State.DELETING)
+                .contains("Deleting…"),
+        )
+        assertTrue(
             VoskModelPolicy.settingsLabel(VoskModelPolicy.State.READY)
                 .contains("Downloaded"),
         )

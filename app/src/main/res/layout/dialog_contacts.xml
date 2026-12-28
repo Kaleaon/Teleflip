@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfBackground">
+
+    <!-- Top Header Bar -->
+    <LinearLayout
+        style="@style/Widget.TeleFlip.HeaderBar.Bar44"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?attr/tfSurface"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <com.teleflip.app.ui.SectionHeaderView
+            android:id="@+id/tv_contacts_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/layout_dialog_contacts_title"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_contacts_input_mode"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:background="?attr/tfBackground"
+            android:text="@string/layout_dialog_contacts_mode"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <!-- Inline Search Input -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="6dp">
+
+        <EditText
+            android:id="@+id/et_contacts_search"
+            style="@style/Widget.TeleFlip.EditText.Input44"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="@string/layout_dialog_contacts_search_hint"
+            android:inputType="textNoSuggestions"
+            android:singleLine="true"
+            android:maxLines="1"
+            android:textColor="?attr/tfTextPrimary"
+            android:textColorHint="?attr/tfTextHint"
+            android:textSize="14sp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:background="@drawable/bg_edittext_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+
+    </LinearLayout>
+
+    <!-- Compact 2-Button Quick Action Row -->
+    <LinearLayout
+        android:id="@+id/layout_contacts_quick_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp">
+
+        <Button
+            android:id="@+id/btn_contacts_add"
+            style="@style/Widget.TeleFlip.Button.Action40"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:text="@string/layout_dialog_contacts_add"
+            android:textAllCaps="false"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+
+        <Button
+            android:id="@+id/btn_contacts_my_qr"
+            style="@style/Widget.TeleFlip.Button.Action40"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/layout_dialog_contacts_my_qr"
+            android:textAllCaps="false"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_item_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true" />
+
+    </LinearLayout>
+
+    <!-- Scrollable Contact List -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_contacts_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="6dp"
+            android:scrollbars="vertical" />
+
+        <TextView
+            android:id="@+id/tv_contacts_empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="20dp"
+            android:text="@string/layout_dialog_contacts_empty"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <!-- Compact Footer Hint -->
+    <TextView
+        android:id="@+id/tv_contacts_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp"
+        android:text="@string/layout_dialog_contacts_hint"
+        android:textColor="?attr/tfTextSecondary"
+        android:textSize="12sp" />
+
+    <!-- Bottom Softkey Bar -->
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

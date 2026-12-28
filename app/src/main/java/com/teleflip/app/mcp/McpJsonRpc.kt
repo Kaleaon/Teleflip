@@ -1,5 +1,8 @@
 package com.teleflip.app.mcp
 
+import com.teleflip.app.json.JsonParseException
+import com.teleflip.app.json.JsonParser
+import com.teleflip.app.json.JsonValue
 import java.io.FilterOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -24,18 +27,6 @@ import java.util.Base64
 data class SttResult(
     val transcript: String,
     val language: String?,
-    val isError: Boolean,
-    val errorText: String?,
-)
-
-/**
- * Audio returned by the `speak_text` tool (Phase 5a). A plain class, not
- * a data class: a `ByteArray` property breaks data-class equality.
- */
-class TtsResult(
-    val audioBytes: ByteArray,
-    val mimeType: String?,
-    val durationSeconds: Double?,
     val isError: Boolean,
     val errorText: String?,
 )
@@ -88,31 +79,6 @@ class McpProtocolException(
     message: String,
 ) : Exception(message)
 
-/** The smallest JSON value model this layer needs. */
-sealed interface JsonValue {
-    data class JsonObject(
-        val entries: Map<String, JsonValue>,
-    ) : JsonValue
-
-    data class JsonArray(
-        val items: List<JsonValue>,
-    ) : JsonValue
-
-    data class JsonString(
-        val value: String,
-    ) : JsonValue
-
-    data class JsonNumber(
-        val raw: String,
-    ) : JsonValue
-
-    data class JsonBoolean(
-        val value: Boolean,
-    ) : JsonValue
-
-    data object JsonNull : JsonValue
-}
-
 object McpJsonRpc {
     const val PROTOCOL_VERSION = "2025-03-26"
     const val CLIENT_NAME = "Teleflip"
@@ -137,16 +103,6 @@ object McpJsonRpc {
     ): String =
         """{"jsonrpc":"2.0","id":$id,"method":"tools/call","params":""" +
             """{"name":${jsonString(name)},"arguments":$argumentsJson}}"""
-
-    /** Arguments object for `transcribe_audio` (see the tool contract). */
-    fun buildTranscribeArguments(
-        audioBase64: String,
-        mimeType: String,
-        language: String?,
-    ): String {
-        val languagePart = if (language.isNullOrBlank()) "" else ""","language":${jsonString(language)}"""
-        return """{"audio_base64":${jsonString(audioBase64)},"mime_type":${jsonString(mimeType)}$languagePart}"""
-    }
 
     /** Arguments object for `speak_text` (see the tool contract). */
     fun buildSpeakArguments(
@@ -184,47 +140,141 @@ object McpJsonRpc {
 
     /**
      * Parse one JSON-RPC response object. Fails closed (throws
-     * [McpProtocolException]) on a missing id, a reply that is neither a
-     * result nor an error, or a result that is not an object.
+     * [McpProtocolException]) on a present `jsonrpc` member that is not
+     * exactly `"2.0"`, a missing id, an id that is neither a string
+     * nor a number, a string id past the server-side 128-char cap,
+     * or a numeric id that is not a whole number in Int range
+     * (this client only sends Int ids)
+     * (JSON-RPC 2.0 section 5; a boolean/object/array id
+     * cannot be the id this client sent, mirroring the server-side
+     * request guard, slice 707), a request-shaped reply carrying a
+     * `method` or `params` member (a request or notification is not
+     * a response, however result-shaped the rest looks; mirroring the
+     * server-side unknown-member guard, slice 722), any other
+     * unknown top-level member (only jsonrpc/id/result/error belong
+     * in a response; a typo'd "reslt" alongside a result, or a
+     * stray relay field, is not this protocol), a reply that is
+     * neither a result nor an error, a reply carrying both (JSON-RPC
+     * 2.0 section 5 forbids it; the error must not silently win over
+     * a result), or a
+     * result that is not an object. A missing `jsonrpc` member is
+     * tolerated, mirroring the server-side request guard (slice 712):
+     * plain-JSON servers that omit it still work, but one that names a
+     * different version is not speaking this protocol.
      */
     fun parseResponse(json: String): McpResponse {
-        val parsed = JsonParser(json).parse()
+        // A leading UTF-8 BOM is transport framing a server
+        // or proxy may add, not part of the reply: it made a
+        // well-formed reply fail as malformed JSON. Strip one
+        // BOM (after any leading whitespace); a BOM anywhere
+        // else stays malformed.
+        val parsed = parseResponseJson(json)
         val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Server reply is not an object")
-        val id = obj.entries["id"] ?: throw McpProtocolException("Server reply has no id")
-        if (id is JsonValue.JsonNull) throw McpProtocolException("Server reply has no id")
+        val version = obj.entries["jsonrpc"]
+        if (version != null && (version as? JsonValue.JsonString)?.value != "2.0") {
+            throw McpProtocolException("Server reply is not JSON-RPC 2.0")
+        }
+        val id = requireResponseId(obj)
+        requireResponseMembers(obj)
+        if (obj.entries.containsKey("result") && obj.entries.containsKey("error")) {
+            throw McpProtocolException("Server reply has both result and error")
+        }
         val error = obj.entries["error"]
         if (error != null) {
             val errorObj = error as? JsonValue.JsonObject ?: throw McpProtocolException("Server error is not an object")
+            // Only code/message/data belong in an error object
+            // (JSON-RPC 2.0 section 5.1), mirroring the unknown
+            // top-level member guard: a typo'd "mesage" beside a
+            // valid message, or a stray relay field, is not this
+            // protocol. The data member stays tolerated.
+            if (errorObj.entries.keys.any { it !in ERROR_MEMBERS }) {
+                throw McpProtocolException("Server error has an unknown member")
+            }
             val code =
                 (errorObj.entries["code"] as? JsonValue.JsonNumber)?.raw?.toIntOrNull()
                     ?: throw McpProtocolException("Server error has no code")
             val message =
                 (errorObj.entries["message"] as? JsonValue.JsonString)?.value
                     ?: throw McpProtocolException("Server error has no message")
-            return McpResponse.Error(id, code, message)
+            return McpResponse.Error(id, code, boundedErrorDisplay(message, MAX_RPC_ERROR_MESSAGE_CHARS))
         }
         val result = obj.entries["result"] ?: throw McpProtocolException("Server reply has neither result nor error")
         if (result !is JsonValue.JsonObject) throw McpProtocolException("Server result is not an object")
         return McpResponse.Success(id, result)
     }
 
+    private fun requireResponseId(obj: JsonValue.JsonObject): JsonValue {
+        val id = obj.entries["id"] ?: throw McpProtocolException("Server reply has no id")
+        if (id is JsonValue.JsonNull) throw McpProtocolException("Server reply has no id")
+        if (id !is JsonValue.JsonString && id !is JsonValue.JsonNumber) {
+            throw McpProtocolException("Server reply id is not a string or number")
+        }
+        // Bounded like the server-side request id guard (slice 707):
+        // this client only sends small integer ids, so a string id
+        // past the cap cannot be an echo of one.
+        if (id is JsonValue.JsonString && id.value.length > MAX_RESPONSE_ID_CHARS) {
+            throw McpProtocolException("Server reply id is too long")
+        }
+        // This client only sends Int ids, and JSON-RPC 2.0
+        // section 5 says ids SHOULD NOT contain fractional
+        // parts: a fractional, exponent-form, non-finite, or
+        // out-of-Int-range numeric id cannot be an echo of one.
+        if (id is JsonValue.JsonNumber && id.raw.toIntOrNull() == null) {
+            throw McpProtocolException("Server reply id is not a whole number")
+        }
+        return id
+    }
+
     /**
      * Pull the `data:` payloads out of an SSE body. `[DONE]` lines are
-     * skipped. A plain-JSON body is returned as a single item, so callers
+     * skipped, and each run of consecutive `data:` lines also yields
+     * its newline-joined payload last (multi-line SSE events). A
+     * plain-JSON body is returned as a single item, so callers
      * can try JSON first and SSE second without branching.
      */
     fun extractSseData(body: String): List<String> {
-        val trimmed = body.trim()
+        // Strip one leading UTF-8 BOM, as in parseResponse:
+        // ahead of a plain-JSON body it hid the object, and
+        // ahead of an SSE stream it hid the first data line.
+        val trimmed = body.trim().removePrefix("\uFEFF").trim()
         if (trimmed.startsWith("{")) return listOf(trimmed)
         val items = mutableListOf<String>()
-        for (rawLine in body.lines()) {
+        val joined = mutableListOf<String>()
+        var run = mutableListOf<String>()
+        // SSE joins an event's data: lines with newlines, so
+        // a server that pretty-prints its JSON (or splits a
+        // long frame) sends one reply across several data:
+        // lines and no single line parses. Each maximal run
+        // of data: lines therefore also yields its joined
+        // payload -- after every individual payload, so
+        // sloppy servers that send whole frames on
+        // consecutive data: lines with no blank line between
+        // still read frame by frame and the join is only a
+        // fallback. A blank line ends the event; [DONE]
+        // ends it too and is never part of the reply; an
+        // empty data: line contributes its newline.
+
+        fun flushRun() {
+            if (run.size > 1) joined.add(run.joinToString("\n"))
+            run = mutableListOf()
+        }
+        for (rawLine in trimmed.lines()) {
             val line = rawLine.trim()
+            if (line.isEmpty()) {
+                flushRun()
+                continue
+            }
             if (!line.startsWith("data:")) continue
             val payload = line.removePrefix("data:").trim()
-            if (payload.isEmpty() || payload == "[DONE]") continue
-            items.add(payload)
+            if (payload == "[DONE]") {
+                flushRun()
+                continue
+            }
+            run.add(payload)
+            if (payload.isNotEmpty()) items.add(payload)
         }
-        return items
+        flushRun()
+        return items + joined
     }
 
     /**
@@ -234,41 +284,163 @@ object McpJsonRpc {
      */
     fun parseToolsCallResult(result: JsonValue): SttResult {
         val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-        val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+        val isError = toolResultIsError(obj)
         val text = extractToolText(obj)
-        if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = text)
+        if (isError) return SttResult(transcript = "", language = null, isError = true, errorText = boundedToolErrorText(text))
         return parseTranscriptText(text)
-    }
-
-    /**
-     * Read a `tools/call` result for `speak_text`: one `text` content
-     * block whose text is `{"audio_base64", "mime_type",
-     * "duration_seconds"}` JSON.
-     */
-    fun parseSpeakResult(result: JsonValue): TtsResult {
-        val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-        val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
-        val text = extractToolText(obj)
-        if (isError) return TtsResult(audioBytes = byteArrayOf(), mimeType = null, durationSeconds = null, isError = true, errorText = text)
-        return parseSpeakText(text)
     }
 }
 
 /**
- * Arguments object for `describe_image` (see the tool contract).
- * Package-visible, next to [parseDescribeResult]: the object stays
- * under detekt's function-count threshold.
+ * Parse a response body (plain JSON or SSE `data:` frames),
+ * returning the first frame that answers [expectedId], or
+ * null when none does. A frame carrying any other id is
+ * not this request's reply (JSON-RPC 2.0 section 5: the
+ * response id must match the request id), yet the first
+ * parseable frame used to win unchecked, so a server
+ * frame answering some other request (or a string id this
+ * client never sent) read as the initialize/tools-call
+ * reply. Such frames are skipped like notifications, so a
+ * later frame answering this request still lands.
  */
-fun buildDescribeArguments(
-    imageBase64: String,
-    mimeType: String,
-): String = """{"image_base64":${jsonString(imageBase64)},"mime_type":${jsonString(mimeType)}}"""
+fun parseResponseBody(
+    body: String,
+    expectedId: Int,
+): McpResponse? {
+    for (candidate in McpJsonRpc.extractSseData(body)) {
+        val parsed =
+            try {
+                McpJsonRpc.parseResponse(candidate)
+            } catch (ignored: McpProtocolException) {
+                continue
+            }
+        val id =
+            when (parsed) {
+                is McpResponse.Success -> parsed.id
+                is McpResponse.Error -> parsed.id
+            }
+        if ((id as? JsonValue.JsonNumber)?.raw?.toIntOrNull() == expectedId) return parsed
+    }
+    return null
+}
+
+/**
+ * Whether an `initialize` success result is shaped like an
+ * MCP initialize result. The handshake previously accepted
+ * any success object, so a numeric/null protocolVersion or
+ * a non-object capabilities/serverInfo (or a non-string
+ * serverInfo name/version) opened the session anyway and
+ * only failed later, opaquely, on the first real call --
+ * mirroring the server-side initialize-params guard. A
+ * present protocolVersion must be a string (any string:
+ * version negotiation answers with the server's supported
+ * version, per MCP), capabilities/serverInfo when present
+ * must be objects, and serverInfo's name/version when
+ * present must be strings. Capabilities' inner members
+ * get the same treatment the server side gives client
+ * capabilities: a known server capability (experimental,
+ * logging, completions, prompts, resources, tools) when
+ * present must be an object, and its listChanged (prompts,
+ * resources, tools) / subscribe (resources) when present
+ * must be a boolean. serverInfo's remaining Implementation
+ * members get the same treatment: title/websiteUrl when
+ * present must be strings, and icons when present must be
+ * an array of icon objects whose src/mimeType when present
+ * are strings, sizes when present is an array of strings,
+ * and theme when present is "light" or "dark"; the
+ * top-level instructions when present must be a string.
+ * Missing members and unknown members stay tolerated for
+ * plain-JSON servers, matching the missing-"jsonrpc"
+ * tolerance in [McpJsonRpc.parseResponse].
+ */
+fun isInitializeResult(result: JsonValue): Boolean {
+    val obj = result as? JsonValue.JsonObject ?: return false
+    val version = obj.entries["protocolVersion"]
+    if (version != null && version !is JsonValue.JsonString) return false
+    val instructions = obj.entries["instructions"]
+    if (instructions != null && instructions !is JsonValue.JsonString) return false
+    val capabilities = obj.entries["capabilities"]
+    if (capabilities != null && capabilities !is JsonValue.JsonObject) return false
+    if (capabilities is JsonValue.JsonObject && !isServerCapabilities(capabilities)) return false
+    val serverInfo = obj.entries["serverInfo"] ?: return true
+    if (serverInfo !is JsonValue.JsonObject) return false
+    return isServerInfo(serverInfo)
+}
+
+private fun isServerInfo(serverInfo: JsonValue.JsonObject): Boolean {
+    for (member in listOf("name", "version", "title", "websiteUrl")) {
+        val value = serverInfo.entries[member]
+        if (value != null && value !is JsonValue.JsonString) return false
+    }
+    val icons = serverInfo.entries["icons"] ?: return true
+    if (icons !is JsonValue.JsonArray) return false
+    return icons.items.all { it is JsonValue.JsonObject && isServerIcon(it) }
+}
+
+private fun isServerIcon(icon: JsonValue.JsonObject): Boolean {
+    for (member in listOf("src", "mimeType")) {
+        val value = icon.entries[member]
+        if (value != null && value !is JsonValue.JsonString) return false
+    }
+    val sizes = icon.entries["sizes"]
+    if (sizes != null && (sizes !is JsonValue.JsonArray || sizes.items.any { it !is JsonValue.JsonString })) {
+        return false
+    }
+    val theme = icon.entries["theme"] ?: return true
+    return theme is JsonValue.JsonString && (theme.value == "light" || theme.value == "dark")
+}
+
+private val SERVER_CAPABILITY_MEMBERS =
+    setOf("experimental", "logging", "completions", "prompts", "resources", "tools")
+
+private val LIST_CHANGED_CAPABILITIES = setOf("prompts", "resources", "tools")
+
+private fun isServerCapabilities(capabilities: JsonValue.JsonObject): Boolean {
+    for ((name, value) in capabilities.entries) {
+        if (name !in SERVER_CAPABILITY_MEMBERS) continue
+        val capability = value as? JsonValue.JsonObject ?: return false
+        if (name in LIST_CHANGED_CAPABILITIES) {
+            val listChanged = capability.entries["listChanged"]
+            if (listChanged != null && listChanged !is JsonValue.JsonBoolean) return false
+        }
+        if (name == "resources") {
+            val subscribe = capability.entries["subscribe"]
+            if (subscribe != null && subscribe !is JsonValue.JsonBoolean) return false
+        }
+    }
+    return true
+}
+
+private val RESPONSE_MEMBERS = setOf("jsonrpc", "id", "result", "error")
+
+private val ERROR_MEMBERS = setOf("code", "message", "data")
+
+// A present isError must be a boolean: it previously
+// defaulted to false when it was anything else, so a tool
+// error flagged "true", 1, or null read its error text as a
+// transcript, description, translation, summary, or speech
+// instead of an error. A missing member stays tolerated
+// for servers that omit it on success. Shared by every
+// buffered tools/call result parser; the streaming speak
+// parser judges the same way.
+private fun toolResultIsError(obj: JsonValue.JsonObject): Boolean {
+    val raw = obj.entries["isError"] ?: return false
+    return (raw as? JsonValue.JsonBoolean)?.value
+        ?: throw McpProtocolException("Tool result isError is not a boolean")
+}
+
+private fun requireResponseMembers(obj: JsonValue.JsonObject) {
+    if (obj.entries.containsKey("method") || obj.entries.containsKey("params")) {
+        throw McpProtocolException("Server reply is request-shaped")
+    }
+    if (obj.entries.keys.any { it !in RESPONSE_MEMBERS }) {
+        throw McpProtocolException("Server reply has an unknown member")
+    }
+}
 
 /**
  * Stream a `tools/call` JSON-RPC request for `transcribe_audio` directly to [out],
  * Base64-encoding [audioInput] on the fly without buffering the full payload in memory.
- * Produces the exact same wire format as [McpJsonRpc.buildToolsCall] with
- * [McpJsonRpc.buildTranscribeArguments].
  */
 fun writeTranscribeToolsCall(
     out: OutputStream,
@@ -292,8 +464,6 @@ fun writeTranscribeToolsCall(
 /**
  * Stream a `tools/call` JSON-RPC request for `describe_image` directly to [out],
  * Base64-encoding [imageInput] on the fly without buffering the full payload in memory.
- * Produces the exact same wire format as [McpJsonRpc.buildToolsCall] with
- * [buildDescribeArguments].
  */
 fun writeDescribeToolsCall(
     out: OutputStream,
@@ -322,7 +492,8 @@ private const val STREAM_BUFFER_BYTES = 16 * 1024
 fun parseSpeakStreamResponse(
     input: InputStream,
     audioOut: OutputStream,
-): SpeakStreamResponse = parseSpeakStream(input, audioOut)
+    expectedId: Int? = null,
+): SpeakStreamResponse = parseSpeakStream(input, audioOut, expectedId)
 
 private fun writeBase64ToolsCall(
     out: OutputStream,
@@ -377,9 +548,9 @@ private class NonClosingOutputStream(
  */
 fun parseDescribeResult(result: JsonValue): VisionResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val isError = toolResultIsError(obj)
     val text = extractToolText(obj)
-    if (isError) return VisionResult(description = "", isError = true, errorText = text)
+    if (isError) return VisionResult(description = "", isError = true, errorText = boundedToolErrorText(text))
     return parseDescribeText(text)
 }
 
@@ -404,9 +575,9 @@ fun buildTranslateArguments(
  */
 fun parseTranslateResult(result: JsonValue): TranslationResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val isError = toolResultIsError(obj)
     val text = extractToolText(obj)
-    if (isError) return TranslationResult(translation = "", sourceLanguage = null, isError = true, errorText = text)
+    if (isError) return TranslationResult(translation = "", sourceLanguage = null, isError = true, errorText = boundedToolErrorText(text))
     return parseTranslateText(text)
 }
 
@@ -427,9 +598,9 @@ fun buildSummarizeArguments(text: String): String = """{"text":${jsonString(text
  */
 fun parseSummarizeResult(result: JsonValue): SummaryResult {
     val obj = result as? JsonValue.JsonObject ?: throw McpProtocolException("Tool result is not an object")
-    val isError = (obj.entries["isError"] as? JsonValue.JsonBoolean)?.value ?: false
+    val isError = toolResultIsError(obj)
     val text = extractToolText(obj)
-    if (isError) return SummaryResult(summary = "", isError = true, errorText = text)
+    if (isError) return SummaryResult(summary = "", isError = true, errorText = boundedToolErrorText(text))
     return parseSummarizeText(text)
 }
 
@@ -440,6 +611,29 @@ private fun isTextBlock(value: JsonValue): Boolean {
 
 /** A JSON string literal for [value], with escaping. File-private: only the builders above use it. */
 private fun jsonString(value: String): String = "\"${McpJsonRpc.jsonEscape(value)}\""
+
+// Error text is bound for a failure dialog, so it is capped
+// the way the streaming parser caps it (RPC message at its
+// small-string limit, tool error text at its error-text
+// limit): this parser returned the whole string, so a server
+// could put megabytes of error in front of the user. Only
+// error display text is capped; transcripts, descriptions,
+// translations, and summaries pass through whole. Truncation
+// never leaves a lone high surrogate behind.
+private const val MAX_RESPONSE_ID_CHARS = 128
+private const val MAX_RPC_ERROR_MESSAGE_CHARS = 1024
+private const val MAX_TOOL_ERROR_TEXT_CHARS = 4096
+
+private fun boundedToolErrorText(text: String): String = boundedErrorDisplay(text, MAX_TOOL_ERROR_TEXT_CHARS)
+
+private fun boundedErrorDisplay(
+    text: String,
+    maxChars: Int,
+): String {
+    if (text.length <= maxChars) return text
+    val capped = text.take(maxChars)
+    return if (capped.last().isHighSurrogate()) capped.dropLast(1) else capped
+}
 
 /** The `text` of the first `text` content block in a `tools/call` result. */
 private fun extractToolText(result: JsonValue.JsonObject): String {
@@ -453,19 +647,44 @@ private fun extractToolText(result: JsonValue.JsonObject): String {
         ?: throw McpProtocolException("Tool result text block has no text")
 }
 
+// Inner tool-text JSON, or null when the text is not JSON
+// (the bare-text leniency). One leading BOM is stripped,
+// as in parseResponse: ahead of the inner object it hid
+// the JSON, so transcript/translate/summarize/describe
+// showed the literal JSON as bare text and speak failed
+// as not JSON. A BOM anywhere else stays malformed, and
+// bare text itself is returned to callers untouched.
+private fun parseResponseJson(json: String): JsonValue =
+    try {
+        JsonParser.parse(json.trimStart().removePrefix("\uFEFF"))
+    } catch (e: JsonParseException) {
+        throw McpProtocolException(e.message ?: "Malformed JSON")
+    }
+
+private fun parseInnerToolText(text: String): JsonValue? = JsonParser.parseOrNull(text.trimStart { it in " \t\r\n" }.removePrefix("\uFEFF"))
+
+/**
+ * Parse the text of a `transcribe_audio` result into [SttResult].
+ * A JSON `{"transcript", "language"}` wins; otherwise the bare
+ * text *is* the transcript. An inner JSON object without a
+ * string `transcript` throws [McpProtocolException], like the
+ * translate/summarize/describe parsers: it previously fell back
+ * to the raw text, so `{"transcript":123}` was inserted into
+ * the message as literal JSON. An inner JSON array throws the
+ * same way in all four parsers; number/boolean/quoted-string
+ * text stays bare (plausible spoken words).
+ */
 private fun parseTranscriptText(text: String): SttResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
-    val transcript = (obj?.entries?.get("transcript") as? JsonValue.JsonString)?.value
-    if (transcript != null) {
-        val language = (obj.entries["language"] as? JsonValue.JsonString)?.value
+    if (obj != null) {
+        val transcript =
+            (obj.entries["transcript"] as? JsonValue.JsonString)?.value
+                ?: throw McpProtocolException("Transcript is empty")
+        val language = parseLanguageMetadata((obj.entries["language"] as? JsonValue.JsonString)?.value)
         return SttResult(transcript = transcript, language = language, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Transcript is empty")
     return SttResult(transcript = text, language = null, isError = false, errorText = null)
 }
 
@@ -477,22 +696,17 @@ private fun parseTranscriptText(text: String): SttResult {
  * present-but-blank `source_language` reads as null.
  */
 private fun parseTranslateText(text: String): TranslationResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val translation =
             (obj.entries["translation"] as? JsonValue.JsonString)?.value
                 ?: throw McpProtocolException("Translation is empty")
         if (translation.isBlank()) throw McpProtocolException("Translation is empty")
-        val sourceLanguage =
-            (obj.entries["source_language"] as? JsonValue.JsonString)?.value?.takeIf { it.isNotBlank() }
+        val sourceLanguage = parseLanguageMetadata((obj.entries["source_language"] as? JsonValue.JsonString)?.value)
         return TranslationResult(translation = translation, sourceLanguage = sourceLanguage, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Translation is empty")
     if (text.isBlank()) throw McpProtocolException("Translation is empty")
     return TranslationResult(translation = text, sourceLanguage = null, isError = false, errorText = null)
 }
@@ -504,12 +718,7 @@ private fun parseTranslateText(text: String): TranslationResult {
  * summary is not a summary.
  */
 private fun parseSummarizeText(text: String): SummaryResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val summary =
@@ -518,6 +727,7 @@ private fun parseSummarizeText(text: String): SummaryResult {
         if (summary.isBlank()) throw McpProtocolException("Summary is empty")
         return SummaryResult(summary = summary, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Summary is empty")
     if (text.isBlank()) throw McpProtocolException("Summary is empty")
     return SummaryResult(summary = text, isError = false, errorText = null)
 }
@@ -529,12 +739,7 @@ private fun parseSummarizeText(text: String): SummaryResult {
  * description — an empty description is not a description.
  */
 private fun parseDescribeText(text: String): VisionResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
+    val parsed = parseInnerToolText(text)
     val obj = parsed as? JsonValue.JsonObject
     if (obj != null) {
         val description =
@@ -543,216 +748,27 @@ private fun parseDescribeText(text: String): VisionResult {
         if (description.isBlank()) throw McpProtocolException("Image description is empty")
         return VisionResult(description = description, isError = false, errorText = null)
     }
+    if (parsed is JsonValue.JsonArray) throw McpProtocolException("Image description is empty")
     if (text.isBlank()) throw McpProtocolException("Image description is empty")
     return VisionResult(description = text, isError = false, errorText = null)
 }
 
 /**
- * Parse the JSON text of a `speak_text` result into [TtsResult].
- * Throws [McpProtocolException] on a missing `audio_base64` or audio
- * that is not valid base64 — a corrupt reply must never crash the caller.
+ * A speech duration the UI can show, or null. The field is optional
+ * metadata, so a value no clock can show — overflow to Infinity
+ * (`1e999` is a legal JSON number) or a negative length — reads as
+ * absent, like a non-number, instead of poisoning the result; the
+ * audio itself is unaffected.
  */
-private fun parseSpeakText(text: String): TtsResult {
-    val parsed =
-        try {
-            JsonParser(text).parse()
-        } catch (ignored: McpProtocolException) {
-            null
-        }
-    val obj = parsed as? JsonValue.JsonObject ?: throw McpProtocolException("Speech result is not JSON")
-    val audioBase64 =
-        (obj.entries["audio_base64"] as? JsonValue.JsonString)?.value
-            ?: throw McpProtocolException("Speech result has no audio")
-    val audioBytes =
-        try {
-            Base64.getDecoder().decode(audioBase64)
-        } catch (ignored: IllegalArgumentException) {
-            throw McpProtocolException("Speech result audio is not valid base64")
-        }
-    val mimeType = (obj.entries["mime_type"] as? JsonValue.JsonString)?.value
-    val durationSeconds = (obj.entries["duration_seconds"] as? JsonValue.JsonNumber)?.raw?.toDoubleOrNull()
-    return TtsResult(audioBytes = audioBytes, mimeType = mimeType, durationSeconds = durationSeconds, isError = false, errorText = null)
-}
+internal fun parseDurationSeconds(raw: String?): Double? = raw?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+private const val MAX_LANGUAGE_METADATA_CHARS = 1024
 
 /**
- * Recursive-descent JSON parser for the small responses this layer reads.
- * Throws [McpProtocolException] on malformed input; depth-capped so a
- * hostile reply cannot blow the stack.
+ * A language code for display, or null. Short metadata is capped
+ * so a server cannot hand the UI a megabyte-long "language"; a
+ * blank language also reads as absent. Past the cap, or blank, it
+ * reads as absent like a non-string; the transcript/translation
+ * itself is unaffected.
  */
-private const val MAX_JSON_DEPTH = 64
-
-private class JsonParser(
-    private val text: String,
-) {
-    private var pos = 0
-
-    fun parse(): JsonValue {
-        skipWhitespace()
-        val value = parseValue(depth = 0)
-        skipWhitespace()
-        if (pos != text.length) throw McpProtocolException("Unexpected data after JSON value")
-        return value
-    }
-
-    private fun parseValue(depth: Int): JsonValue {
-        if (depth > MAX_JSON_DEPTH) throw McpProtocolException("JSON is nested too deep")
-        if (pos >= text.length) throw McpProtocolException("Unexpected end of JSON")
-        return when (val ch = text[pos]) {
-            '{' -> parseObject(depth)
-            '[' -> parseArray(depth)
-            '"' -> JsonValue.JsonString(parseString())
-            't' -> parseLiteral("true", JsonValue.JsonBoolean(true))
-            'f' -> parseLiteral("false", JsonValue.JsonBoolean(false))
-            'n' -> parseLiteral("null", JsonValue.JsonNull)
-            else -> {
-                if (ch == '-' || ch.isDigit()) parseNumber() else throw McpProtocolException("Unexpected character in JSON")
-            }
-        }
-    }
-
-    private fun parseObject(depth: Int): JsonValue.JsonObject {
-        pos++
-        val entries = mutableMapOf<String, JsonValue>()
-        skipWhitespace()
-        if (consume('}')) return JsonValue.JsonObject(entries)
-        while (true) {
-            skipWhitespace()
-            if (pos >= text.length || text[pos] != '"') throw McpProtocolException("Expected a key in JSON object")
-            val key = parseString()
-            skipWhitespace()
-            if (!consume(':')) throw McpProtocolException("Expected ':' in JSON object")
-            skipWhitespace()
-            entries[key] = parseValue(depth + 1)
-            skipWhitespace()
-            if (consume('}')) return JsonValue.JsonObject(entries)
-            if (!consume(',')) throw McpProtocolException("Expected ',' or '}' in JSON object")
-        }
-    }
-
-    private fun parseArray(depth: Int): JsonValue.JsonArray {
-        pos++
-        val items = mutableListOf<JsonValue>()
-        skipWhitespace()
-        if (consume(']')) return JsonValue.JsonArray(items)
-        while (true) {
-            skipWhitespace()
-            items.add(parseValue(depth + 1))
-            skipWhitespace()
-            if (consume(']')) return JsonValue.JsonArray(items)
-            if (!consume(',')) throw McpProtocolException("Expected ',' or ']' in JSON array")
-        }
-    }
-
-    private fun parseString(): String {
-        pos++
-        val start = pos
-        while (pos < text.length) {
-            val ch = text[pos]
-            when {
-                ch == '"' -> {
-                    val value = text.substring(start, pos)
-                    pos++
-                    return value
-                }
-                ch == '\\' -> return parseEscapedString(start, pos)
-                ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
-                else -> pos++
-            }
-        }
-        throw McpProtocolException("Unterminated JSON string")
-    }
-
-    private fun parseEscapedString(
-        start: Int,
-        firstEscape: Int,
-    ): String {
-        val endQuote = findClosingQuote(firstEscape)
-        val out = StringBuilder(endQuote - start)
-        if (firstEscape > start) {
-            out.append(text, start, firstEscape)
-        }
-        pos = firstEscape
-        var runStart = pos
-        while (pos < endQuote) {
-            val ch = text[pos]
-            if (ch == '\\') {
-                if (pos > runStart) out.append(text, runStart, pos)
-                pos++
-                out.append(parseEscape())
-                runStart = pos
-            } else {
-                if (ch.code < 0x20) throw McpProtocolException("Unescaped control character in JSON string")
-                pos++
-            }
-        }
-        if (pos > runStart) out.append(text, runStart, pos)
-        pos = endQuote + 1
-        return out.toString()
-    }
-
-    private fun findClosingQuote(from: Int): Int {
-        var i = from
-        while (i < text.length) {
-            val ch = text[i]
-            when {
-                ch == '"' -> return i
-                ch == '\\' -> i += 2
-                ch.code < 0x20 -> throw McpProtocolException("Unescaped control character in JSON string")
-                else -> i++
-            }
-        }
-        throw McpProtocolException("Unterminated JSON string")
-    }
-
-    private fun parseEscape(): Char {
-        if (pos >= text.length) throw McpProtocolException("Unterminated JSON escape")
-        return when (val esc = text[pos++]) {
-            '"' -> '"'
-            '\\' -> '\\'
-            '/' -> '/'
-            'b' -> '\b'
-            'f' -> '\u000C'
-            'n' -> '\n'
-            'r' -> '\r'
-            't' -> '\t'
-            'u' -> {
-                if (pos + 4 > text.length) throw McpProtocolException("Bad unicode escape in JSON string")
-                val hex = text.substring(pos, pos + 4)
-                val code = hex.toIntOrNull(16) ?: throw McpProtocolException("Bad unicode escape in JSON string")
-                pos += 4
-                code.toChar()
-            }
-            else -> throw McpProtocolException("Bad escape in JSON string: \\$esc")
-        }
-    }
-
-    private fun parseNumber(): JsonValue.JsonNumber {
-        val start = pos
-        if (pos < text.length && text[pos] == '-') pos++
-        while (pos < text.length && (text[pos].isDigit() || text[pos] in ".eE+-")) pos++
-        val raw = text.substring(start, pos)
-        if (raw.isEmpty() || raw == "-") throw McpProtocolException("Bad number in JSON")
-        return JsonValue.JsonNumber(raw)
-    }
-
-    private fun parseLiteral(
-        literal: String,
-        value: JsonValue,
-    ): JsonValue {
-        if (!text.startsWith(literal, pos)) throw McpProtocolException("Bad literal in JSON")
-        pos += literal.length
-        return value
-    }
-
-    private fun skipWhitespace() {
-        while (pos < text.length && text[pos] in " \t\r\n") pos++
-    }
-
-    private fun consume(expected: Char): Boolean {
-        if (pos < text.length && text[pos] == expected) {
-            pos++
-            return true
-        }
-        return false
-    }
-}
+private fun parseLanguageMetadata(raw: String?): String? = raw?.takeIf { it.isNotBlank() && it.length <= MAX_LANGUAGE_METADATA_CHARS }

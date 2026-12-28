@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layout_audio_mini_player"
+    style="@style/Widget.TeleFlip.HeaderBar.Bar32"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_item_selector"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:visibility="gone"
+    android:clickable="true"
+    android:focusable="true"
+    android:contentDescription="@string/layout_view_audio_mini_player_audio_mini_player_bar">
+
+    <TextView
+        android:id="@+id/tv_audio_mini_icon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_audio_mini_player_symbol"
+        android:textColor="?attr/tfTextAccent"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:layout_marginEnd="6dp" />
+
+    <TextView
+        android:id="@+id/tv_audio_mini_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="@string/layout_view_audio_mini_player_voice_note"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:ellipsize="end" />
+
+    <TextView
+        android:id="@+id/tv_audio_mini_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:text="@string/layout_view_audio_mini_player_0_00"
+        android:textColor="?attr/tfTextAccent"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:maxLines="1" />
+
+</LinearLayout>

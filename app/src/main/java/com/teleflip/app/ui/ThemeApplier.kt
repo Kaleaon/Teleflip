@@ -135,6 +135,8 @@ object ThemeApplier {
         @AttrRes attrResId: Int,
     ): Int =
         when (attrResId) {
+            R.attr.tfSurface -> ThemePalettes.DEFAULT.card
+            R.attr.tfSoftkeyDivider -> ThemePalettes.DEFAULT.softkeyDivider
             R.attr.tfTextPrimary -> ThemePalettes.DEFAULT.textPrimary
             R.attr.tfTextSecondary -> ThemePalettes.DEFAULT.textSecondary
             R.attr.tfTextHint -> ThemePalettes.DEFAULT.textHint

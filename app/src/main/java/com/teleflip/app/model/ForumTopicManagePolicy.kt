@@ -7,7 +7,10 @@ package com.teleflip.app.model
  * determines which actions (rename, close/reopen, pin/unpin,
  * delete) are offered for a given topic based on cached user
  * rights and topic creator ownership, provides all menu/dialog/
- * toast copy, and holds pure cache-update helpers.
+ * toast copy, and holds pure cache-update helpers. Slice 567
+ * adds marking the topic's poll votes read: a personal unread
+ * clear, offered whenever the count is non-zero regardless of
+ * manage rights, and only ever on Joe's explicit menu pick.
  *
  * Unknown rights (null) never block so TDLib remains the final
  * judge, matching ForumTopicGatePolicy.closedSendRefusal.
@@ -25,6 +28,9 @@ object ForumTopicManagePolicy {
         RENAME,
         TOGGLE_CLOSED,
         TOGGLE_PIN,
+        MARK_MENTIONS_READ,
+        MARK_REACTIONS_READ,
+        MARK_POLL_VOTES_READ,
         DELETE,
     }
 
@@ -74,11 +80,25 @@ object ForumTopicManagePolicy {
             if (rights.canRename(topic)) add(TopicAction.RENAME)
             if (rights.canToggleClosed(topic)) add(TopicAction.TOGGLE_CLOSED)
             if (rights.canTogglePin()) add(TopicAction.TOGGLE_PIN)
+            // Slices 567-569: clearing own unread
+            // poll votes, mentions, or reactions
+            // needs no manage rights.
+            if (topic.unreadMentionCount > 0) add(TopicAction.MARK_MENTIONS_READ)
+            if (topic.unreadReactionCount > 0) add(TopicAction.MARK_REACTIONS_READ)
+            if (topic.unreadPollVoteCount > 0) add(TopicAction.MARK_POLL_VOTES_READ)
             if (rights.canDelete(topic)) add(TopicAction.DELETE)
         }
 
     /** Title of the Topic Actions dialog for [topic]. */
-    fun topicActionsTitle(topic: ForumTopicModel): String = "Topic Actions: ${topic.name}"
+    fun topicActionsTitle(topic: ForumTopicModel): UiText {
+        val parts = mutableListOf<UiText>()
+        val yours = if (topic.isOutgoing) " (your topic)" else ""
+        parts += UiText.of("Topic Actions: ${topic.name}$yours")
+        ForumTopicCreationLabel.label(topic.creationDateSeconds)?.let { parts += it }
+        ForumTopicLastMessageLabel.label(topic.lastMessageDateSeconds)?.let { parts += it }
+        ForumTopicOwnReadLabel.label(topic.isOwnLastMessageRead)?.let { parts += it }
+        return UiText.joined(parts, UiText.of(" "))
+    }
 
     /** Row label for one action inside the Topic Actions dialog. */
     fun actionLabel(
@@ -89,6 +109,12 @@ object ForumTopicManagePolicy {
             TopicAction.RENAME -> "Rename topic"
             TopicAction.TOGGLE_CLOSED -> if (topic.isClosed) "Reopen topic" else "Close topic"
             TopicAction.TOGGLE_PIN -> if (topic.isPinned) "Unpin topic" else "Pin topic"
+            TopicAction.MARK_MENTIONS_READ ->
+                "@ Mark mentions read (${topic.unreadMentionCount})"
+            TopicAction.MARK_REACTIONS_READ ->
+                "❤ Mark reactions read (${topic.unreadReactionCount})"
+            TopicAction.MARK_POLL_VOTES_READ ->
+                "🗳 Mark poll votes read (${topic.unreadPollVoteCount})"
             TopicAction.DELETE -> "Delete topic"
         }
 
@@ -107,6 +133,9 @@ object ForumTopicManagePolicy {
                 if (newState) "Closed topic: $topicName" else "Reopened topic: $topicName"
             TopicAction.TOGGLE_PIN ->
                 if (newState) "Pinned topic: $topicName" else "Unpinned topic: $topicName"
+            TopicAction.MARK_MENTIONS_READ -> "Marked mentions read: $topicName"
+            TopicAction.MARK_REACTIONS_READ -> "Marked reactions read: $topicName"
+            TopicAction.MARK_POLL_VOTES_READ -> "Marked poll votes read: $topicName"
             TopicAction.DELETE -> "Deleted topic: $topicName"
         }
 

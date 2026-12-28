@@ -389,7 +389,15 @@ class NotificationHelperTest {
         val shadowNm = shadowOf(nm)
         assertEquals(NotificationHelper.CHANNEL_MESSAGES, shadowNm.getNotification(4101L.hashCode())!!.channelId)
         assertEquals(NotificationHelper.CHANNEL_MESSAGES_SILENT, shadowNm.getNotification(4102L.hashCode())!!.channelId)
-        assertEquals("${NotificationHelper.CHANNEL_CHAT_PREFIX}4103", shadowNm.getNotification(4103L.hashCode())!!.channelId)
+        val expectedCustomChannelId =
+            versionedChatChannelId(
+                chatId = 4103L,
+                isSoundMuted = false,
+                soundUri = "content://settings/system/notification_sound",
+                vibrateEnabled = true,
+                showBadge = true,
+            )
+        assertEquals(expectedCustomChannelId, shadowNm.getNotification(4103L.hashCode())!!.channelId)
     }
 
     @Test

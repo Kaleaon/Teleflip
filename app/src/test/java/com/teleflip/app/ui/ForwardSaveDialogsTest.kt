@@ -10,7 +10,6 @@ import android.os.Environment
 import android.os.Looper
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
-import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.StorageManager
@@ -186,17 +185,21 @@ class ForwardSaveDialogsTest {
     }
 
     @Test
-    @Config(sdk = [29])
+    @Config(sdk = [27])
     fun saveMessageToDevice_sdCardStorage_offloadsCopyToIoDispatcher() {
-        val sdRoot = tempFolder.newFolder("fake_sdcard")
-        StorageManager.sdCardDetector = { sdRoot }
+        val sdRoot = tempFolder.newFolder("AB12-CD34")
+        val sdAppFiles = File(sdRoot, "Android/data/com.teleflip.app/files").apply { mkdirs() }
+        StorageManager.sdCardDetector = { sdAppFiles }
+        activity.getSharedPreferences("teleflip_prefs", android.content.Context.MODE_PRIVATE)
+            .edit().putString("pref_storage_location", "sd_card").commit()
         StorageManager.invalidateCache()
 
         val sourceFile = tempFolder.newFile("sd_photo.jpg")
         val payload = "sdcard-photo-bytes".toByteArray()
         sourceFile.writeBytes(payload)
 
-        val expectedDir = StorageManager.getDownloadDirectory(activity)
+        val expectedDir = File(sdRoot, "Download").apply { mkdirs() }
+        assertEquals(expectedDir.canonicalFile, StorageManager.getDownloadDirectory(activity).canonicalFile)
         val expectedDest = File(expectedDir, "TeleFlip_404.jpg")
         if (expectedDest.exists()) expectedDest.delete()
 
@@ -220,6 +223,30 @@ class ForwardSaveDialogsTest {
         assertEquals(1, notifications.size)
         assertFalse(notifications[0].second)
         assertTrue(notifications[0].first.contains("TeleFlip_404.jpg"))
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun unavailableExplicitSdSelectionFailsVisiblyWithoutInternalCopy() {
+        activity.getSharedPreferences("teleflip_prefs", android.content.Context.MODE_PRIVATE)
+            .edit().putString("pref_storage_location", "sd_card").commit()
+        StorageManager.sdCardDetector = { null }
+        StorageManager.invalidateCache()
+        val sourceFile = tempFolder.newFile("missing_sd.jpg").apply { writeText("existing") }
+        val ioDispatcher = StandardTestDispatcher()
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val dialogs = createDialogs(ioDispatcher, notifications)
+        dialogs.saveMessageToDevice(photoMessage(id = 405L, chatId = 12L, path = sourceFile.absolutePath))
+        shadowOf(Looper.getMainLooper()).idle()
+        ioDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("existing", sourceFile.readText())
+        assertEquals(0, fakeMediaProvider.insertCount)
+        assertEquals(1, notifications.size)
+        assertTrue(notifications.first().second)
+        assertTrue(notifications.first().first.contains("SD Downloads"))
+        val privateDownloads = activity.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+        assertFalse(File(privateDownloads, "TeleFlip_Downloads/TeleFlip_405.jpg").exists())
     }
 
     @Test
@@ -310,13 +337,7 @@ class ForwardSaveDialogsTest {
                 notify = { text, isError -> notifications.add(text to isError) },
                 host =
                     object : ForwardSaveHost {
-                        override fun showChatPickerDialog(
-                            title: String,
-                            chats: List<ChatModel>,
-                            onChatChosen: (ChatModel) -> Unit,
-                            onCancel: (() -> Unit)?,
-                            rowLabel: (ChatModel) -> String,
-                        ) = Unit
+                        override fun showChatPickerDialog(config: ChatPickerConfig) = Unit
 
                         override fun withDownloadedMedia(
                             msg: MessageModel,
@@ -425,13 +446,7 @@ class ForwardSaveDialogsTest {
             notify = { text, isError -> notifications.add(text to isError) },
             host =
                 object : ForwardSaveHost {
-                    override fun showChatPickerDialog(
-                        title: String,
-                        chats: List<ChatModel>,
-                        onChatChosen: (ChatModel) -> Unit,
-                        onCancel: (() -> Unit)?,
-                        rowLabel: (ChatModel) -> String,
-                    ) = Unit
+                    override fun showChatPickerDialog(config: ChatPickerConfig) = Unit
 
                     override fun withDownloadedMedia(
                         msg: MessageModel,

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import java.io.File
+
 /*
  * Multi-account slots (parity B12, Dec 10 2026 survey). Official
  * clients hold up to three accounts; TeleFlip assumed exactly one
@@ -184,6 +186,68 @@ object AccountSlotPolicy {
         } else {
             "chatcache-acct${normalizeSlot(slot)}"
         }
+
+    private val DATABASE_DIR_NAME = Regex("tdlib_([0-9]+)(?:_acct([0-9]+))?")
+
+    /**
+     * Stay-signed-in (Joe, Dec 24 2026): the database dir name embeds
+     * the configured apiId, so an apiId change/reset used to create a
+     * brand-new empty dir and Joe appeared logged out while his real
+     * session sat in the old dir. Given the non-empty sibling dir
+     * names under filesDir, return the one orphaned database dir for
+     * this slot under a different apiId — only when exactly one
+     * candidate exists, so two real sessions are never guessed
+     * between. Quarantined key-lost dirs (`.keylost-` suffix) and the
+     * legacy `tdlib` dir never match.
+     */
+    fun orphanedDatabaseDirName(
+        targetName: String,
+        slot: Int,
+        existingNames: Collection<String>,
+    ): String? {
+        val normalized = normalizeSlot(slot)
+        val candidates =
+            existingNames.filter { name ->
+                if (name == targetName) return@filter false
+                val match = DATABASE_DIR_NAME.matchEntire(name) ?: return@filter false
+                val dirSlot = match.groupValues[2].toIntOrNull() ?: PRIMARY_SLOT
+                dirSlot == normalized
+            }
+        return candidates.singleOrNull()
+    }
+
+    /**
+     * Rename the single orphaned database dir (see
+     * [orphanedDatabaseDirName]) onto [targetName] so TDLib opens the
+     * existing session instead of a fresh logged-out database. Only
+     * runs when the target is missing or an empty directory (an empty
+     * target holds no session to lose); a non-empty target, multiple
+     * candidates, or a failed rename leaves every dir untouched.
+     * Returns the adopted dir name, or null when nothing was adopted.
+     * Must run before the database encryption key is resolved, so the
+     * adopted dir counts as the existing database it is.
+     */
+    fun adoptOrphanedDatabaseDir(
+        filesDir: File,
+        targetName: String,
+        slot: Int,
+    ): String? {
+        val target = File(filesDir, targetName)
+        if (target.exists() && (!target.isDirectory || !target.list().isNullOrEmpty())) {
+            return null
+        }
+        val siblings =
+            filesDir
+                .listFiles()
+                ?.filter { it.isDirectory && !it.list().isNullOrEmpty() }
+                ?.map { it.name }
+                ?: return null
+        val orphanName = orphanedDatabaseDirName(targetName, slot, siblings) ?: return null
+        if (target.exists() && !target.delete()) {
+            return null
+        }
+        return if (File(filesDir, orphanName).renameTo(target)) orphanName else null
+    }
 
     /**
      * Dedicated per-account SharedPreferences file name for notification mute

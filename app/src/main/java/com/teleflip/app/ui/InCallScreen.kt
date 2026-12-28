@@ -108,6 +108,7 @@ class InCallScreen(
         hosts.nav.markInCallScreen()
 
         activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
 
         val view = LayoutInflater.from(activity).inflate(R.layout.view_in_call, hosts.nav.mainContainer(), true)
 
@@ -155,6 +156,7 @@ class InCallScreen(
                 "🔒 ${call.verificationEmojis.joinToString(" ")}\nCompare these emoji with your contact"
             }
         activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility = View.GONE
+        activity.findViewById<View>(R.id.layout_audio_mini_player)?.visibility = View.GONE
         val tvStatus = activity.findViewById<TextView>(R.id.tv_call_status) ?: return
         val tvMuteInd = activity.findViewById<TextView>(R.id.tv_call_mute_indicator)
         val tvSpeakerInd = activity.findViewById<TextView>(R.id.tv_call_speaker_indicator)
@@ -193,25 +195,25 @@ class InCallScreen(
                 stopCallTimer()
             }
             CallState.EXCHANGING_KEYS -> {
-                tvStatus.text = "Exchanging encryption keys..."
+                tvStatus.setText(R.string.ui_incallscreen_exchanging_encryption_keys)
             }
             CallState.CONNECTING -> {
-                tvStatus.text = "Connecting audio..."
+                tvStatus.setText(R.string.ui_incallscreen_connecting_audio)
             }
             CallState.READY -> {
                 tvStatus.text =
                     CallLabels.inCallStatus(call.isVideo, formatCallDuration(call.durationSec))
             }
             CallState.HANGING_UP -> {
-                tvStatus.text = "Hanging up..."
+                tvStatus.setText(R.string.ui_incallscreen_hanging_up)
                 stopCallTimer()
             }
             CallState.DISCARDED -> {
-                tvStatus.text = "Call Ended (${formatCallDuration(hosts.state.callDurationSec())})"
+                tvStatus.text = tvStatus.context.getString(R.string.ui_incallscreen_call_ended, formatCallDuration(hosts.state.callDurationSec()))
                 stopCallTimer()
             }
             CallState.ERROR -> {
-                tvStatus.text = "Call Failed"
+                tvStatus.setText(R.string.ui_incallscreen_call_failed)
                 stopCallTimer()
             }
         }

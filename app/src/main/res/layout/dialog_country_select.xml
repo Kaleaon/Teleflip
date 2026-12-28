@@ -21,7 +21,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Select Country"
+            android:text="@string/layout_dialog_country_select_select_country"
             android:textColor="?attr/tfAccent"
             android:textSize="17sp"
             android:textStyle="bold" />
@@ -36,8 +36,8 @@
         android:layout_height="wrap_content"
         android:padding="8dp"
         android:background="?attr/tfSurface"
-        app:inputLabel="Search Country or Code:"
-        app:inputHint="Type country name or +code..."
+        app:inputLabel="@string/layout_dialog_country_select_search_country_or_code"
+        app:inputHint="@string/layout_dialog_country_select_type_country_name_or_code"
         app:inputSingleLine="true"
         app:inputMaxLines="1" />
 
@@ -67,7 +67,7 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:padding="24dp"
-            android:text="No matching countries"
+            android:text="@string/layout_dialog_country_select_no_matching_countries"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="14sp"
             android:visibility="gone" />

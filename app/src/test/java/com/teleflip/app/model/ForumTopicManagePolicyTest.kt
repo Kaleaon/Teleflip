@@ -111,8 +111,103 @@ class ForumTopicManagePolicyTest {
     }
 
     @Test
+    fun pollVoteClearOfferedOnlyWithUnreadVotesAndNeedsNoRights() {
+        // Slice 567: personal unread clear, so a
+        // non-admin non-creator still gets it, and
+        // only while votes are actually unread.
+        val noRights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        val withVotes = regularTopic.copy(unreadPollVoteCount = 3)
+        assertEquals(
+            listOf(TopicAction.MARK_POLL_VOTES_READ),
+            ForumTopicManagePolicy.eligibleActions(withVotes, noRights),
+        )
+        assertEquals(
+            emptyList<TopicAction>(),
+            ForumTopicManagePolicy.eligibleActions(regularTopic, noRights),
+        )
+        val admin = ChatRights(canManageTopics = true, canDeleteMessages = true)
+        assertEquals(
+            listOf(
+                TopicAction.RENAME,
+                TopicAction.TOGGLE_CLOSED,
+                TopicAction.TOGGLE_PIN,
+                TopicAction.MARK_POLL_VOTES_READ,
+                TopicAction.DELETE,
+            ),
+            ForumTopicManagePolicy.eligibleActions(withVotes, admin),
+        )
+        assertEquals(
+            "🗳 Mark poll votes read (3)",
+            ForumTopicManagePolicy.actionLabel(TopicAction.MARK_POLL_VOTES_READ, withVotes),
+        )
+        assertEquals(
+            "Marked poll votes read: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.MARK_POLL_VOTES_READ, "Bug Reports"),
+        )
+    }
+
+    @Test
+    fun mentionClearOfferedOnlyWithUnreadMentionsAndNeedsNoRights() {
+        // Slice 568: mentions sibling of slice
+        // 567's poll-vote clear.
+        val noRights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        val withMentions = regularTopic.copy(unreadMentionCount = 2)
+        assertEquals(
+            listOf(TopicAction.MARK_MENTIONS_READ),
+            ForumTopicManagePolicy.eligibleActions(withMentions, noRights),
+        )
+        assertEquals(
+            "@ Mark mentions read (2)",
+            ForumTopicManagePolicy.actionLabel(TopicAction.MARK_MENTIONS_READ, withMentions),
+        )
+        assertEquals(
+            "Marked mentions read: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.MARK_MENTIONS_READ, "Bug Reports"),
+        )
+    }
+
+    @Test
+    fun reactionClearOfferedOnlyWithUnreadReactionsAndNeedsNoRights() {
+        // Slice 569: reactions sibling of slices
+        // 567/568's poll-vote/mention clears.
+        val noRights = ChatRights(canManageTopics = false, canDeleteMessages = false)
+        val withReactions = regularTopic.copy(unreadReactionCount = 4)
+        assertEquals(
+            listOf(TopicAction.MARK_REACTIONS_READ),
+            ForumTopicManagePolicy.eligibleActions(withReactions, noRights),
+        )
+        assertEquals(
+            "❤ Mark reactions read (4)",
+            ForumTopicManagePolicy.actionLabel(TopicAction.MARK_REACTIONS_READ, withReactions),
+        )
+        assertEquals(
+            "Marked reactions read: Bug Reports",
+            ForumTopicManagePolicy.actionToast(TopicAction.MARK_REACTIONS_READ, "Bug Reports"),
+        )
+    }
+
+    @Test
     fun labelsAndConfirmationCopyMatchSpec() {
-        assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic))
+        assertEquals("Topic Actions: Bug Reports", ForumTopicManagePolicy.topicActionsTitle(regularTopic).resolveForTest())
+        // Slice 524: only Joe's own topic says so;
+        // someone else's (or unknown) stays silent.
+        assertEquals("Topic Actions: My Thread (your topic)", ForumTopicManagePolicy.topicActionsTitle(ownTopic).resolveForTest())
+        // Slice 528: last-activity date in title;
+        // unknown (0) stays silent above.
+        assertEquals(
+            "Topic Actions: Bug Reports ${ForumTopicLastMessageLabel.label(1797940800).resolveForTest()}",
+            ForumTopicManagePolicy.topicActionsTitle(
+                regularTopic.copy(lastMessageDateSeconds = 1797940800),
+            ).resolveForTest(),
+        )
+        // Slice 530: own-last-message-read in
+        // title; false stays silent above.
+        assertEquals(
+            "Topic Actions: Bug Reports (your last message was read)",
+            ForumTopicManagePolicy.topicActionsTitle(
+                regularTopic.copy(isOwnLastMessageRead = true),
+            ).resolveForTest(),
+        )
         assertEquals("Rename topic", ForumTopicManagePolicy.actionLabel(TopicAction.RENAME, regularTopic))
         assertEquals("Close topic", ForumTopicManagePolicy.actionLabel(TopicAction.TOGGLE_CLOSED, regularTopic))
         assertEquals(

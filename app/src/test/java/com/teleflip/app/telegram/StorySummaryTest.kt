@@ -224,7 +224,37 @@ class StorySummaryTest {
         assertNull(defaults.chosenReactionKey)
         assertEquals(0, defaults.viewCount)
         assertEquals(0, defaults.reactionCount)
-
+        assertFalse(defaults.isVisibleOnlyForSelf)
+        assertNull(StoryActionsHelper.selfOnlySuffix(false))
+        assertEquals("\n\n🔒 Visible only to you", StoryActionsHelper.selfOnlySuffix(true))
+        assertFalse(defaults.hasExpiredViewers)
+        assertEquals("", StoryActionsHelper.expiredViewersSuffix(false))
+        assertEquals(" · some viewers expired", StoryActionsHelper.expiredViewersSuffix(true))
+        assertFalse(defaults.isPostedToChatPage)
+        assertNull(StoryActionsHelper.postedToChatPageSuffix(false))
+        assertEquals("\n\n📌 Posted to chat page", StoryActionsHelper.postedToChatPageSuffix(true))
+        assertFalse(defaults.isBeingPosted)
+        assertFalse(defaults.isBeingEdited)
+        assertNull(StoryActionsHelper.postingStateSuffix(false, false))
+        assertEquals("\n\n⏳ Posting…", StoryActionsHelper.postingStateSuffix(true, false))
+        assertEquals("\n\n✏️ Editing…", StoryActionsHelper.postingStateSuffix(false, true))
+        assertEquals("\n\n⏳ Posting…\n\n✏️ Editing…", StoryActionsHelper.postingStateSuffix(true, true))
+        assertFalse(defaults.isRepost)
+        assertNull(defaults.repostOriginName)
+        assertFalse(defaults.repostContentModified)
+        assertNull(StoryActionsHelper.repostSuffix(false, "Alice", true))
+        assertEquals("\n\n🔁 Reposted", StoryActionsHelper.repostSuffix(true, null, false))
+        assertEquals("\n\n🔁 Reposted from Alice", StoryActionsHelper.repostSuffix(true, " Alice ", false))
+        assertEquals("\n\n🔁 Reposted from Alice · content modified", StoryActionsHelper.repostSuffix(true, "Alice", true))
+        assertFalse(defaults.isEdited)
+        assertNull(defaults.musicLabel)
+        assertEquals(0, defaults.albumCount)
+        assertNull(defaults.privacyLabel)
+        assertNull(defaults.areasLabel)
+        assertTrue(!defaults.canBeForwarded && !defaults.canToggleIsPostedToChatPage)
+        assertTrue(!defaults.canSetPrivacySettings && defaults.privacy == null && defaults.privacyExceptUserIds.isEmpty())
+        assertEquals("", StoryActionsHelper.detailCaption(null, defaults))
+        assertEquals("Sunset", StoryActionsHelper.detailCaption("Sunset", defaults))
         val rich =
             StorySummary.StoryDetail(
                 kind = StorySummary.StoryKind.PHOTO,
@@ -237,14 +267,46 @@ class StorySummaryTest {
                 chosenReactionKey = "❤️",
                 viewCount = 12,
                 reactionCount = 3,
+                isVisibleOnlyForSelf = true,
+                hasExpiredViewers = true,
+                isPostedToChatPage = true,
+                isBeingPosted = true,
+                isRepost = true,
+                repostOriginName = "Alice",
+                repostContentModified = true,
+                isEdited = true,
+                musicLabel = "Blue Sky — The Band",
+                albumCount = 2,
+                privacyLabel = "👥 Contacts only",
+                areasLabel = "🧩 Stickers: link",
+                canGetStatistics = true,
+                canBeForwarded = true,
+                canToggleIsPostedToChatPage = true,
             )
-        assertTrue(rich.canBeDeleted)
-        assertTrue(rich.canBeReplied)
-        assertTrue(rich.canBeEdited)
-        assertTrue(rich.canGetInteractions)
+        assertTrue(rich.canBeDeleted && rich.canBeReplied && rich.canBeEdited && rich.canGetInteractions)
         assertEquals("❤️", rich.chosenReactionKey)
         assertEquals(12, rich.viewCount)
         assertEquals(3, rich.reactionCount)
+        assertTrue(rich.isVisibleOnlyForSelf && rich.hasExpiredViewers && rich.isPostedToChatPage && rich.isBeingPosted)
+        assertFalse(rich.isBeingEdited)
+        assertTrue(rich.isRepost)
+        assertEquals("Alice", rich.repostOriginName)
+        assertTrue(rich.repostContentModified)
+        assertTrue(rich.isEdited)
+        assertEquals("Blue Sky — The Band", rich.musicLabel)
+        assertEquals(2, rich.albumCount)
+        assertEquals("👥 Contacts only", rich.privacyLabel)
+        assertEquals("🧩 Stickers: link", rich.areasLabel)
+        assertTrue(rich.canGetStatistics)
+        assertTrue(rich.canBeForwarded && rich.canToggleIsPostedToChatPage)
+        assertEquals(
+            "Sunset\n\n⏳ Posting…\n\n🔒 Visible only to you\n\n📌 Posted to chat page" +
+                "\n\n🔁 Reposted from Alice · content modified\n\n✏️ Edited" +
+                "\n\n🎵 Blue Sky — The Band\n\n📚 In 2 albums\n\n👥 Contacts only" +
+                "\n\n🧩 Stickers: link\n\n📊 Statistics available\n\n➡️ Can be forwarded",
+            StoryActionsHelper.detailCaption("Sunset", rich),
+        )
+        assertEquals("\n\n📚 In album", StoryActionsHelper.detailCaption(null, defaults.copy(albumCount = 1)))
     }
 
     @Test
@@ -299,5 +361,39 @@ class StorySummaryTest {
             StoryActionsHelper.expiredStoryMessage("Story not found"),
         )
         assertEquals("Network error", StoryActionsHelper.expiredStoryMessage("Network error"))
+        assertTrue(StorySummary.PostOptions().activePeriodSeconds == StorySummary.STORY_TTL_SECONDS)
+    }
+
+    @Test
+    fun postOptionsCyclesPeriodsAndNormalizesUnknownValues() {
+        val defaultOpt = StorySummary.PostOptions()
+        assertEquals("24 hours", defaultOpt.periodLabel())
+        val p48 = defaultOpt.nextPeriod()
+        assertEquals(48 * 3600, p48.activePeriodSeconds)
+        assertEquals("48 hours", p48.periodLabel())
+        val p6 = p48.nextPeriod()
+        assertEquals(6 * 3600, p6.activePeriodSeconds)
+        assertEquals("6 hours", p6.periodLabel())
+        val p12 = p6.nextPeriod()
+        assertEquals(12 * 3600, p12.activePeriodSeconds)
+        assertEquals("12 hours", p12.periodLabel())
+        assertEquals(24 * 3600, p12.nextPeriod().activePeriodSeconds)
+        assertEquals(StorySummary.STORY_TTL_SECONDS, StorySummary.PostOptions(activePeriodSeconds = 999).normalizedPeriodSeconds())
+    }
+
+    @Test
+    fun postPrivacyViewerLabelsIncludeSelectedUsers() {
+        val labels = StorySummary.PostPrivacy.values().map { it.viewerLabel(if (it == StorySummary.PostPrivacy.EVERYONE) 2 else 1) }
+        assertEquals(
+            listOf(
+                "🌍 Everyone except 2 people",
+                "👥 Contacts only · except 1 person",
+                "💚 Close friends only",
+                "👤 Selected users",
+            ),
+            labels,
+        )
+        assertEquals("👤 Selected users (3)", StorySummary.PostPrivacy.SELECTED_USERS.viewerLabel(0, 3))
+        assertNull(StorySummary.PostPrivacy.EVERYONE.viewerLabel(0))
     }
 }

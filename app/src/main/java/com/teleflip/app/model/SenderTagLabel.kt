@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a sender's tag in the chat. TDLib carries it
  * in `Message.senderTag` (the member tag/title a supergroup
@@ -14,21 +16,21 @@ object SenderTagLabel {
     fun senderSuffix(
         senderTag: String,
         senderName: String,
-    ): String? {
+    ): UiText? {
         val tag = senderTag.trim()
         if (tag.isEmpty()) return null
         if (tag.equals(senderName.trim(), ignoreCase = true)) return null
-        return " · $tag"
+        return UiText.resource(R.string.label_meta_suffix, tag)
     }
 
     /** Spoken form for accessibility, or null if blank/duplicate. */
     fun contentDescription(
         senderTag: String,
         senderName: String,
-    ): String? {
+    ): UiText? {
         val tag = senderTag.trim()
         if (tag.isEmpty()) return null
         if (tag.equals(senderName.trim(), ignoreCase = true)) return null
-        return "sender tagged $tag"
+        return UiText.resource(R.string.label_sender_tag_sender_tagged, tag)
     }
 }

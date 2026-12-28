@@ -49,9 +49,7 @@ class StorageSwitchFlow(
             return
         }
 
-        val currentType = com.teleflip.app.storage.StorageManager.getSelectedStorageType(context)
-        val oldDir = com.teleflip.app.storage.StorageManager.getFilesDirectoryForType(context, currentType)
-        val newDir = com.teleflip.app.storage.StorageManager.getFilesDirectoryForType(context, newType)
+        val currentType = com.teleflip.app.storage.StorageManager.getRequestedStorageType(context)
 
         if (currentType != newType) {
             val success = com.teleflip.app.storage.StorageManager.setSelectedStorageType(context, newType)
@@ -86,22 +84,13 @@ class StorageSwitchFlow(
             }
         }
 
-        // Enqueue background migration via WorkManager
-        if (oldDir.absolutePath != newDir.absolutePath) {
-            com.teleflip.app.storage.MediaMigrationWorker.enqueue(
-                context = context,
-                sourceDir = oldDir,
-                targetDir = newDir,
-                targetType = newType,
-            )
-        }
-
+        // Leave old media in place; the fallback reader can still read it without copying.
         val label =
             if (newType == com.teleflip.app.storage.StorageLocationType.SD_CARD) {
                 "MicroSD Card"
             } else {
                 "Internal Storage"
             }
-        onComplete(true, "Storage switched to $label. Background migration started.")
+        onComplete(true, "Storage switched to $label. Existing files left in place; Downloads access can be configured in Storage settings.")
     }
 }

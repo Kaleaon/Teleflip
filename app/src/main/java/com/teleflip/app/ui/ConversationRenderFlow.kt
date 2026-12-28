@@ -17,6 +17,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.model.ChatDraft
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.QuoteChunk
@@ -115,6 +116,8 @@ class ConversationRenderActions(
     val translationResolver: (MessageModel) -> Pair<String, String>? = { null },
     val updateTranslationBanner: (ChatModel) -> Unit = {},
     val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
+    val syncActivePlaybackToAdapter: (Long, MessageAdapter) -> Unit = { _, _ -> },
+    val showEmojiPicker: (ChatModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -145,6 +148,7 @@ class ConversationRenderSiblingsB(
     val unreadJumpBarFlow: () -> UnreadJumpBarFlow,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
+    val inChatSearchController: () -> InChatSearchSessionController? = { null },
 )
 
 /**
@@ -180,6 +184,8 @@ class ConversationRenderFlow(
             )
         siblingsB.swapScreenBinding(binding)
         siblingsB.bannerCoordinator()?.reset()
+        siblingsB.inChatSearchController()?.clearIfDifferentChat(chat.id)
+        siblingsB.inChatSearchController()?.bindBannerViews()
         binding.tvTopBannerCounter?.setOnClickListener {
             siblingsB.bannerCoordinator()?.cycleTopBanner(1)
         }
@@ -300,6 +306,7 @@ class ConversationRenderFlow(
         adapter.translationResolver = actions.translationResolver
         viewsC.setMessageAdapter(adapter)
         viewsA.rvMessages()?.adapter = adapter
+        actions.syncActivePlaybackToAdapter(chat.id, adapter)
 
         val shouldAnchorUnread =
             UnreadDividerPolicy.shouldAnchorToUnread(
@@ -345,6 +352,7 @@ class ConversationRenderFlow(
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
                         updateJumpToBottomButton(state.activeChat() ?: chat)
+                        siblingsB.overlaySoftkeySync().updateAudioMiniPlayerOverlay()
                     }
                 }
 
@@ -405,7 +413,13 @@ class ConversationRenderFlow(
                 editText = binding.etComposeInput!!,
                 modeIndicator = tvMode,
                 timeoutMs = state.telegramManager().keypadTimeoutMs,
-                onSymbolRequested = { siblingsB.smallDialogsFlow().showSymbolsDialog { symbol -> binding.composeInputEngine?.insertSymbol(symbol) } },
+                onSymbolRequested = {
+                    siblingsB.smallDialogsFlow().showSymbolsDialog(
+                        onOpenEmojiPicker = { actions.showEmojiPicker(chat) },
+                    ) { symbol ->
+                        binding.composeInputEngine?.insertSymbol(symbol)
+                    }
+                },
                 onCharCommitted = { actions.onComposeCharCommitted(chat) },
             )
         binding.composeInputEngine = engine
@@ -622,10 +636,17 @@ class ConversationRenderFlow(
             return
         }
         val topicId =
-            ForumTopicNavPolicy.historyTopicId(
-                isForum = chat.isForum,
-                activeTopicId = chat.activeTopicId,
-            )
+            if (chat.isAdministeredDirectMessagesGroup) {
+                DirectMessagesPolicy.historyTopicId(
+                    isAdministeredDirectMessagesGroup = true,
+                    activeTopicId = chat.activeTopicId,
+                )
+            } else {
+                ForumTopicNavPolicy.historyTopicId(
+                    isForum = chat.isForum,
+                    activeTopicId = chat.activeTopicId,
+                )
+            }
         val isLoading =
             !isSavedMessagesScoped(chat) &&
                 state.telegramManager().messageLoadStateFor(chat.id, topicId) == LoadState.LOADING

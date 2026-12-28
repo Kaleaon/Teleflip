@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -100,8 +101,7 @@ class MainActivityTranslationBarTest {
                 chatType = ChatType.GROUP,
                 avatarLetters = "EQ",
                 pinnedMessageIds = pinnedIds,
-                isTranslatable = isTranslatable,
-                hasAutomaticTranslation = hasAutomaticTranslation,
+                secondaryMetadata = ChatSecondaryMetadata(isTranslatable = isTranslatable, hasAutomaticTranslation = hasAutomaticTranslation),
             )
 
         val messagesField = TelegramManager::class.java.getDeclaredField("_messages")

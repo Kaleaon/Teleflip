@@ -325,13 +325,15 @@ class TelegramManagerTest {
     fun testExtractStickerInfoPremiumSticker() {
         val manager = TelegramManager(mockContext)
 
-        class StickerFullTypePremium : TdApi.StickerFullType() {
-            override fun getConstructor(): Int = 0
-        }
-
+        // Slice 684: TDLib has no StickerFullTypePremium; a
+        // premium sticker is StickerFullTypeRegular carrying a
+        // premiumAnimation file.
         val sticker = TdApi.Sticker()
         sticker.emoji = "🔥"
-        sticker.fullType = StickerFullTypePremium()
+        sticker.fullType =
+            TdApi.StickerFullTypeRegular().apply {
+                premiumAnimation = TdApi.File()
+            }
 
         val content = TdApi.MessageSticker()
         content.sticker = sticker

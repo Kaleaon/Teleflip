@@ -40,7 +40,7 @@ import org.robolectric.Shadows
 import java.time.Duration
 
 @RunWith(AndroidJUnit4::class)
-@Suppress("LargeClass")
+@Suppress("LargeClass", "TooManyFunctions")
 class SearchDialogTest {
     private fun <T> anyKotlin(): T {
         org.mockito.Mockito.any<T>()
@@ -1107,4 +1107,316 @@ class SearchDialogTest {
         dialog2.dismiss()
         store.clear()
     }
+
+    @Test
+    fun testParallelChatSearchRendersOwnChatsProgressivelyAndMergesPublicChats() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
+
+        var ownCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
+        var publicCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            ownCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            null
+        }.`when`(tm).searchChats(eqKotlin("flip"), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            publicCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            null
+        }.`when`(tm).searchPublicChats(eqKotlin("flip"), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val progressBar = dialog.findViewById<ProgressBar>(R.id.progress_search)
+        val rvResults = layoutSearchRecyclerView(dialog)
+
+        input.setText("flip")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+
+        assertNotNull("searchChats should be dispatched immediately", ownCallback)
+        assertNotNull("searchPublicChats should be dispatched in parallel", publicCallback)
+        assertEquals(View.VISIBLE, progressBar.visibility)
+
+        val ownChat = ChatModel(1L, "Own Flip Chat", "Hi", "12:00", 0, ChatType.GROUP, "OF")
+        val dupPublic = ChatModel(1L, "Own Flip Chat", "Hi", "12:00", 0, ChatType.GROUP, "OF")
+        val publicGroup = ChatModel(2L, "Public Flip Group", "Welcome", "12:01", 0, ChatType.GROUP, "PF")
+
+        // Own chats arrive first: rendered immediately while spinner stays visible
+        ownCallback?.invoke(SearchOutcome.Success(listOf(ownChat)))
+        val adapter = rvResults.adapter as com.teleflip.app.ui.ChatListAdapter
+        awaitAdapterCount(adapter, 1)
+        assertEquals(1, adapter.itemCount)
+        assertEquals(1L, adapter.getItemAt(0)?.id)
+        assertEquals(View.VISIBLE, progressBar.visibility)
+
+        // Public chats arrive second: deduplicated and appended after own chats; spinner hides
+        publicCallback?.invoke(SearchOutcome.Success(listOf(dupPublic, publicGroup)))
+        awaitAdapterCount(adapter, 2)
+        assertEquals(2, adapter.itemCount)
+        assertEquals(listOf(1L, 2L), listOf(adapter.getItemAt(0)?.id, adapter.getItemAt(1)?.id))
+        assertEquals(View.GONE, progressBar.visibility)
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testParallelChatSearchWallClockMatchesLongestBranchNotSum() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
+
+        val handler = android.os.Handler(Looper.getMainLooper())
+        val ownChat = ChatModel(11L, "Own Chat", "Hi", "12:00", 0, ChatType.DIRECT, "OC")
+        val publicChat = ChatModel(12L, "Public Chat", "Hello", "12:01", 0, ChatType.GROUP, "PC")
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            handler.postDelayed({ cb(SearchOutcome.Success(listOf(ownChat))) }, 500L)
+            null
+        }.`when`(tm).searchChats(eqKotlin("timing"), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            val cb = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            handler.postDelayed({ cb(SearchOutcome.Success(listOf(publicChat))) }, 500L)
+            null
+        }.`when`(tm).searchPublicChats(eqKotlin("timing"), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val progressBar = dialog.findViewById<ProgressBar>(R.id.progress_search)
+        val rvResults = layoutSearchRecyclerView(dialog)
+
+        input.setText("timing")
+        // Advance past 300ms debounce so both branches start concurrently
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        assertEquals(View.VISIBLE, progressBar.visibility)
+
+        // Advance 500ms: in parallel both 500ms branches complete together (serial would take 1000ms)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        val adapter = rvResults.adapter as com.teleflip.app.ui.ChatListAdapter
+        awaitAdapterCount(adapter, 2)
+        assertEquals(View.GONE, progressBar.visibility)
+        assertEquals(listOf(11L, 12L), listOf(adapter.getItemAt(0)?.id, adapter.getItemAt(1)?.id))
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSelectingUncreatedContactCallsOpenDirectChatBeforeOnChatSelected() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
+
+        val previewContact = ChatModel(501L, "New Contact", "", "", 0, ChatType.DIRECT, "NC")
+        val createdChat = ChatModel(501L, "New Contact", "", "", 0, ChatType.DIRECT, "NC")
+        val existingContact = ChatModel(502L, "Existing Contact", "Hey", "12:00", 0, ChatType.DIRECT, "EC")
+        val openDirectCalls = mutableListOf<Long>()
+        var pendingOpenCallback: ((ChatModel?, String?) -> Unit)? = null
+
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(
+                SearchOutcome.Success(listOf(previewContact, existingContact)),
+            )
+            null
+        }.`when`(tm).searchContacts(anyString(), anyKotlin())
+        `when`(tm.hasCachedChat(501L)).thenReturn(false)
+        `when`(tm.hasCachedChat(502L)).thenReturn(true)
+        doAnswer { invocation ->
+            openDirectCalls.add(invocation.getArgument(0) as Long)
+            @Suppress("UNCHECKED_CAST")
+            pendingOpenCallback = invocation.getArgument(1) as (ChatModel?, String?) -> Unit
+            null
+        }.`when`(tm).openDirectChat(org.mockito.ArgumentMatchers.anyLong(), anyKotlin())
+
+        val selectedChats = mutableListOf<ChatModel>()
+        val dialog = SearchDialog(context, tm, { selectedChats.add(it) }, { _, _ -> })
+        dialog.show()
+        dialog.selectTab(SearchDialog.SearchTab.CONTACTS)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        input.setText("contact")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+
+        // Selecting uncreated contact defers onChatSelected until openDirectChat completes
+        assertTrue(dialog.openResultAt(0))
+        assertEquals(listOf(501L), openDirectCalls)
+        assertTrue("onChatSelected must wait for openDirectChat", selectedChats.isEmpty())
+        assertTrue("Dialog should remain open while creating private chat", dialog.isShowing)
+
+        pendingOpenCallback?.invoke(createdChat, null)
+        assertEquals(listOf(501L), selectedChats.map { it.id })
+        assertFalse("Dialog should dismiss once private chat is created", dialog.isShowing)
+
+        // Selecting an existing cached contact opens immediately without openDirectChat
+        val dialog2 = SearchDialog(context, tm, { selectedChats.add(it) }, { _, _ -> })
+        dialog2.show()
+        dialog2.selectTab(SearchDialog.SearchTab.CONTACTS)
+        val input2 = dialog2.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        input2.setText("contact")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+
+        assertTrue(dialog2.openResultAt(1))
+        assertEquals("openDirectChat must not be called for cached contact", listOf(501L), openDirectCalls)
+        assertEquals(listOf(501L, 502L), selectedChats.map { it.id })
+        assertFalse(dialog2.isShowing)
+    }
+
+    @Test
+    fun testRecentChipActivationMovesAndKeepsFocusOnSearchInput() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+        store.recordQuery("alice")
+        store.recordQuery("dinner")
+
+        val matchedChat = ChatModel(42L, "Alice Smith", "Dinner at 7 PM", "12:35", 0, ChatType.DIRECT, "AS")
+        var pendingChatsCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
+        var pendingPublicCallback: ((SearchOutcome<ChatModel>) -> Unit)? = null
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
+            null
+        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            pendingChatsCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            null
+        }.`when`(tm).searchChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            pendingPublicCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
+            null
+        }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val chipsRow = dialog.findViewById<LinearLayout>(R.id.layout_search_recent_query_chips)
+        val recentQueriesLayout = dialog.findViewById<View>(R.id.layout_search_recent_queries)
+
+        // Move focus down from input to first recent query chip
+        triggerDpadDown(dialog, 1)
+        assertTrue("First recent chip should hold focus", chipsRow.getChildAt(0).hasFocus())
+
+        // Activate chip with Center OK -> recents hide immediately and focus must move to input
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+
+        assertEquals("dinner", input.text.toString())
+        assertEquals(View.GONE, recentQueriesLayout.visibility)
+        assertTrue("Search input should hold focus while loading after chip activation", input.hasFocus())
+
+        // Deliver async search results -> focus stays on search input
+        pendingChatsCallback?.invoke(SearchOutcome.Success(listOf(matchedChat)))
+        pendingPublicCallback?.invoke(SearchOutcome.Success(emptyList()))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("Search input should retain focus after chip search completes", input.hasFocus())
+
+        dialog.dismiss()
+        store.clear()
+    }
+
+    @Test
+    fun testHorizontalDpadFromFocusedResultRowSwitchesTabAndFocusesActiveTab() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        RecentSearchQueryStore(context).clear()
+
+        val chats = listOf(ChatModel(1L, "Alpha Chat", "Hello", "12:00", 0, ChatType.DIRECT, "AC"))
+        val contacts = listOf(ChatModel(2L, "Beta Contact", "Hi", "12:01", 0, ChatType.DIRECT, "BC"))
+        val messages = sampleMessageResults(1, startId = 10L)
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(chats))
+            null
+        }.`when`(tm).searchChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(emptyList()))
+            null
+        }.`when`(tm).searchPublicChats(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(contacts))
+            null
+        }.`when`(tm).searchContacts(anyString(), anyKotlin())
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(6) as (SearchOutcome<MessageSearchResult>) -> Unit)(
+                SearchOutcome.Success(messages, totalCount = 1, nextOffset = ""),
+            )
+            null
+        }.`when`(tm).searchMessages(anyString(), anyString(), anyInt(), anyKotlin(), anyInt(), anyInt(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val tabContacts = dialog.findViewById<View>(R.id.tab_search_contacts)
+        val tabMessages = dialog.findViewById<View>(R.id.tab_search_messages)
+        input.setText("alpha")
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(350))
+        val rvResults = layoutSearchRecyclerView(dialog)
+
+        // Move focus into a Chats result row
+        triggerDpadDown(dialog, 1)
+        assertNotNull("Focus should be inside Chats results", rvResults.findContainingItemView(dialog.currentFocus!!))
+
+        // Press D-pad Right -> switches to Contacts tab and focuses Contacts tab
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(SearchDialog.SearchTab.CONTACTS, dialog.currentTab)
+        assertTrue("Contacts tab should be focused after horizontal switch from result row", tabContacts.hasFocus())
+
+        // Move focus into Contacts result row and press D-pad Right -> Messages tab focused
+        layoutSearchRecyclerView(dialog)
+        triggerDpadDown(dialog, 1)
+        assertNotNull("Focus should be inside Contacts results", rvResults.findContainingItemView(dialog.currentFocus!!))
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(SearchDialog.SearchTab.MESSAGES, dialog.currentTab)
+        assertTrue("Messages tab should be focused after horizontal switch from result row", tabMessages.hasFocus())
+
+        // Move focus down through filter bar into Messages result row and press D-pad Left -> Contacts tab focused
+        layoutSearchRecyclerView(dialog)
+        triggerDpadDown(dialog, 2)
+        assertNotNull("Focus should be inside Messages results", rvResults.findContainingItemView(dialog.currentFocus!!))
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0))
+        dialog.dispatchKeyEvent(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT, 0))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(SearchDialog.SearchTab.CONTACTS, dialog.currentTab)
+        assertTrue("Contacts tab should be focused after D-pad Left from Messages result row", tabContacts.hasFocus())
+
+        dialog.dismiss()
+    }
+}
+
+private fun awaitAdapterCount(
+    adapter: com.teleflip.app.ui.ChatListAdapter,
+    expected: Int,
+) {
+    val deadline = System.currentTimeMillis() + 1000L
+    while (adapter.itemCount != expected && System.currentTimeMillis() < deadline) {
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        if (adapter.itemCount != expected) {
+            Thread.sleep(10)
+        }
+    }
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
 }

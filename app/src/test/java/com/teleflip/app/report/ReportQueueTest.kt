@@ -86,15 +86,6 @@ class ReportQueueTest {
     }
 
     @Test
-    fun testClearEmptiesQueue() {
-        val (queue, _) = newQueue()
-        queue.enqueue(sample("r1"))
-        assertTrue(queue.clear())
-        assertTrue(queue.pending().isEmpty())
-        assertTrue(queue.clear())
-    }
-
-    @Test
     fun testPendingSkipsCorruptLines() {
         val (queue, dir) = newQueue()
         queue.enqueue(sample("r1"))
@@ -146,19 +137,6 @@ class ReportQueueTest {
     }
 
     @Test
-    fun testPendingMailtoUris() {
-        val (queue, _) = newQueue()
-        assertTrue(queue.pendingMailtoUris().isEmpty())
-        queue.enqueue(sample("r1"))
-        queue.enqueue(sample("r2").copy(component = "Login"))
-        val uris = queue.pendingMailtoUris()
-        assertEquals(2, uris.size)
-        assertTrue(uris[0].startsWith("mailto:tinker-ai@muse.ai?subject="))
-        assertTrue(uris[1].startsWith("mailto:tinker-ai@muse.ai?subject="))
-        assertTrue(uris[0] != uris[1])
-    }
-
-    @Test
     fun testDuplicateFingerprintBumpsCountInPlace() {
         val (queue, _) = newQueue()
         val first = sample("r1").copy(fingerprint = "aa11bb22", epochMs = 1764834000000L)
@@ -169,11 +147,13 @@ class ReportQueueTest {
         assertTrue(queue.enqueue(third))
         val pending = queue.pending()
         assertEquals(1, pending.size)
-        // The first occurrence's line survives, with the count and
-        // the newest occurrence's time bumped in place.
+        // The first occurrence's line survives with only the count
+        // bumped: id + epochMs are the endpoint's dedup key, so a
+        // resend after a lost ack/drop files once (Dec 24, 2026
+        // duplicate: same capture at occurrenceCount 1 then 2).
         assertEquals("r1", pending[0].id)
         assertEquals(3, pending[0].occurrenceCount)
-        assertEquals(1764834002000L, pending[0].epochMs)
+        assertEquals(1764834000000L, pending[0].epochMs)
         assertEquals("aa11bb22", pending[0].fingerprint)
     }
 
@@ -238,7 +218,7 @@ class ReportQueueTest {
         val bumped = pending.last()
         assertEquals("r$totalSeeded", bumped.id)
         assertEquals(2, bumped.occurrenceCount)
-        assertEquals(1_764_834_999_000L, bumped.epochMs)
+        assertEquals(1_764_834_000_000L + totalSeeded, bumped.epochMs)
         assertFalse(File(dir, "${ReportQueue.QUEUE_FILE_NAME}.tmp").exists())
     }
 }

@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Document
@@ -277,6 +278,151 @@ class FocusSelectorDriftTest {
                 strokeHex,
             )
         }
+    }
+
+    private fun assertDistinctThemeAttrs(
+        firstAttr: String,
+        secondAttr: String,
+    ) {
+        val themesDoc = parseXml(repoFile("app/src/main/res/values/themes.xml"))
+        val styles = directChildElements(themesDoc.documentElement, "style")
+        val paletteStyles =
+            styles.filter { it.getAttribute("name").startsWith("Theme.TeleFlip.") }
+        assertEquals("Expected all six TeleFlip palette themes", 6, paletteStyles.size)
+
+        for (style in paletteStyles) {
+            val themeName = style.getAttribute("name")
+            val themeItems =
+                directChildElements(style, "item").associate { item ->
+                    item.getAttribute("name") to item.textContent.trim()
+                }
+            val firstHex = themeItems[firstAttr]
+            val secondHex = themeItems[secondAttr]
+            assertNotNull("$themeName must define $firstAttr", firstHex)
+            assertNotNull("$themeName must define $secondAttr", secondHex)
+            assertNotEquals(
+                "$themeName must have distinct $firstAttr ($firstHex) and $secondAttr ($secondHex)",
+                firstHex,
+                secondHex,
+            )
+        }
+    }
+
+    @Test
+    fun tabIndicatorUnfocusedSelectedHasNonColorIndicatorBarAcrossAllSixThemes() {
+        val tabIndicator = parseXml(repoFile("app/src/main/res/drawable/bg_tab_indicator.xml"))
+        val items = directChildElements(tabIndicator.documentElement, "item")
+
+        val selectedUnfocused =
+            items.firstOrNull { item ->
+                item.getAttributeNS(androidNs, "state_selected") == "true" &&
+                    item.getAttributeNS(androidNs, "state_focused") != "true"
+            }
+        assertNotNull("bg_tab_indicator.xml must declare an unfocused state_selected item", selectedUnfocused)
+
+        val layerList = directChildElements(selectedUnfocused!!, "layer-list").firstOrNull()
+        assertNotNull("Unfocused selected tab item must use a <layer-list> for its indicator bar", layerList)
+
+        val layers = directChildElements(layerList!!, "item")
+        assertTrue("Unfocused selected tab <layer-list> must have base fill and bottom bar layers", layers.size >= 2)
+
+        val baseShape = directChildElements(layers[0], "shape").firstOrNull()
+        assertNotNull("Base layer in bg_tab_indicator.xml must contain a <shape>", baseShape)
+        val baseSolid = directChildElements(baseShape!!, "solid").firstOrNull()
+        assertEquals("Base layer fill must use ?attr/tfAccent", "?attr/tfAccent", baseSolid?.getAttributeNS(androidNs, "color"))
+
+        val barLayer = layers.drop(1).firstOrNull { it.getAttributeNS(androidNs, "gravity") == "bottom" }
+        assertNotNull("Unfocused selected tab must include a bottom-aligned indicator bar layer", barLayer)
+        assertEquals("Indicator bar height must be 2dp", "2dp", barLayer!!.getAttributeNS(androidNs, "height"))
+        val barShape = directChildElements(barLayer, "shape").firstOrNull()
+        val barSolid = barShape?.let { directChildElements(it, "solid").firstOrNull() }
+        assertEquals(
+            "Indicator bar fill must use ?attr/tfTextPrimary",
+            "?attr/tfTextPrimary",
+            barSolid?.getAttributeNS(androidNs, "color"),
+        )
+
+        val defaultItem =
+            items.firstOrNull { item ->
+                item.getAttributeNS(androidNs, "state_selected").isEmpty() &&
+                    item.getAttributeNS(androidNs, "state_focused").isEmpty()
+            }
+        assertNotNull("bg_tab_indicator.xml must declare a default unselected item", defaultItem)
+        assertNull("Default unselected tab must not use a <layer-list>", directChildElements(defaultItem!!, "layer-list").firstOrNull())
+        val defaultShape = directChildElements(defaultItem, "shape").firstOrNull()
+        assertNotNull("Default unselected tab must contain a <shape>", defaultShape)
+        assertNull("Default unselected tab must remain borderless", directChildElements(defaultShape!!, "stroke").firstOrNull())
+
+        assertDistinctThemeAttrs("tfAccent", "tfTextPrimary")
+    }
+
+    @Test
+    fun optionSelectorUnfocusedSelectedHasNonColorStrokeAcrossAllSixThemes() {
+        val optionSelector = parseXml(repoFile("app/src/main/res/drawable/bg_option_selector.xml"))
+        val items = directChildElements(optionSelector.documentElement, "item")
+        assertTrue("bg_option_selector.xml must contain items", items.isNotEmpty())
+
+        val focusedSelected =
+            items.firstOrNull { item ->
+                item.getAttributeNS(androidNs, "state_selected") == "true" &&
+                    item.getAttributeNS(androidNs, "state_focused") == "true"
+            }
+        assertNotNull("bg_option_selector.xml must declare combined state_selected+state_focused", focusedSelected)
+        val focusedSelectedStroke =
+            directChildElements(focusedSelected!!, "shape").firstOrNull()?.let {
+                directChildElements(it, "stroke").firstOrNull()
+            }
+        assertEquals("Combined focused+selected stroke must be 3dp", "3dp", focusedSelectedStroke?.getAttributeNS(androidNs, "width"))
+        assertEquals(
+            "Combined focused+selected stroke must use ?attr/tfFocusGold",
+            "?attr/tfFocusGold",
+            focusedSelectedStroke?.getAttributeNS(androidNs, "color"),
+        )
+
+        val unfocusedSelected =
+            items.firstOrNull { item ->
+                item.getAttributeNS(androidNs, "state_selected") == "true" &&
+                    item.getAttributeNS(androidNs, "state_focused") != "true" &&
+                    item.getAttributeNS(androidNs, "state_pressed") != "true"
+            }
+        assertNotNull("bg_option_selector.xml must declare an unfocused state_selected item", unfocusedSelected)
+        val selectedShape = directChildElements(unfocusedSelected!!, "shape").firstOrNull()
+        assertNotNull("Unfocused selected option must contain a <shape>", selectedShape)
+        val selectedSolid = directChildElements(selectedShape!!, "solid").firstOrNull()
+        val selectedStroke = directChildElements(selectedShape, "stroke").firstOrNull()
+        assertEquals("Unfocused selected option fill must use ?attr/tfAccent", "?attr/tfAccent", selectedSolid?.getAttributeNS(androidNs, "color"))
+        assertNotNull("Unfocused selected option must declare a non-color <stroke>", selectedStroke)
+        assertEquals("Unfocused selected option stroke must be 2dp", "2dp", selectedStroke!!.getAttributeNS(androidNs, "width"))
+        assertEquals(
+            "Unfocused selected option stroke must use ?attr/tfTextPrimary",
+            "?attr/tfTextPrimary",
+            selectedStroke.getAttributeNS(androidNs, "color"),
+        )
+
+        val focusedUnselected =
+            items.firstOrNull { item ->
+                item.getAttributeNS(androidNs, "state_focused") == "true" &&
+                    item.getAttributeNS(androidNs, "state_selected") != "true"
+            }
+        assertNotNull("bg_option_selector.xml must declare a focused unselected item", focusedUnselected)
+        val focusedStroke =
+            directChildElements(focusedUnselected!!, "shape").firstOrNull()?.let {
+                directChildElements(it, "stroke").firstOrNull()
+            }
+        assertEquals("Focused unselected option stroke must use ?attr/tfFocus", "?attr/tfFocus", focusedStroke?.getAttributeNS(androidNs, "color"))
+
+        val defaultItem =
+            items.firstOrNull { item ->
+                item.getAttributeNS(androidNs, "state_selected").isEmpty() &&
+                    item.getAttributeNS(androidNs, "state_focused").isEmpty() &&
+                    item.getAttributeNS(androidNs, "state_pressed").isEmpty()
+            }
+        assertNotNull("bg_option_selector.xml must declare a default unselected item", defaultItem)
+        val defaultShape = directChildElements(defaultItem!!, "shape").firstOrNull()
+        assertNotNull("Default unselected option must contain a <shape>", defaultShape)
+        assertNull("Default unselected option must remain borderless", directChildElements(defaultShape!!, "stroke").firstOrNull())
+
+        assertDistinctThemeAttrs("tfAccent", "tfTextPrimary")
     }
 
     @Test

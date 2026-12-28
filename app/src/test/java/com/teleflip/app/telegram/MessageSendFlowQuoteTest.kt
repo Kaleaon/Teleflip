@@ -99,17 +99,16 @@ class MessageSendFlowQuoteTest {
     }
 
     @Test
-    fun sendMessage_fallsBackToWholeMessageReplyWhenQuoteReflectionFails() {
+    fun sendMessage_negativeQuotePositionClampsToZero() {
         val captured = mutableListOf<TdApi.Function<*>>()
         val flow = createFlow(captured)
-        flow.quoteClassNameForTesting = "org.drinkless.tdlib.TdApi\$NonExistentInputTextQuote"
 
         flow.sendMessage(
             chatId = 100L,
-            text = "Reply with reflection fallback",
+            text = "Reply with a bad offset",
             replyToMessageId = 999L,
             quoteText = "Quoted text",
-            quotePosition = 4,
+            quotePosition = -4,
         )
 
         assertEquals(1, captured.size)
@@ -117,6 +116,7 @@ class MessageSendFlowQuoteTest {
         assertTrue(sendReq.replyTo is TdApi.InputMessageReplyToMessage)
         val replyTo = sendReq.replyTo as TdApi.InputMessageReplyToMessage
         assertEquals(999L, replyTo.messageId)
-        assertNull(replyTo.quote)
+        assertEquals("Quoted text", replyTo.quote.text.text)
+        assertEquals(0, replyTo.quote.position)
     }
 }

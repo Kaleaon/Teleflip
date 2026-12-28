@@ -1,10 +1,20 @@
 package com.teleflip.app.telegram
 
 import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.MediaSaveDestination
+import com.teleflip.app.storage.MediaSaveTarget
+import com.teleflip.app.storage.MediaStoreSaver
+import com.teleflip.app.storage.SdPublicDownloads
+import com.teleflip.app.storage.StorageLocationType
+import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +61,14 @@ class FileUpdateFlow(
     private val localFilePath: (TdApi.File) -> String?,
     private val clearPendingDownload: (Int) -> Unit,
     private val updateWallpaperFilePath: (Int, String?) -> Unit = { _, _ -> },
+    private val trimTdMediaCache: () -> Unit = {},
 ) {
+    // Auto-save bookkeeping (Joe, Dec 24 2026): each file id is
+    // attempted once per process, and failure notices coalesce
+    // so a full card cannot toast on every completed file.
+    private val autoSaveAttemptedFileIds: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    private val autoSaveFailureGate = AutoSaveDownloadsPolicy.FailureNoticeGate()
+
     fun removeDownloadProgress(fileId: Int) {
         lastProgressEmittedAtMs.remove(fileId)
         lastProgressEmittedPercent.remove(fileId)
@@ -108,14 +125,88 @@ class FileUpdateFlow(
         updateWallpaperFilePath(file.id, path)
         updateIndexedChatAvatars(file.id, path)
         updateIndexedMessages(file.id, path)
-        if (path != null && com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(context)) {
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val source = File(path)
-                    val destination = File(com.teleflip.app.storage.StorageManager.getDownloadDirectory(context), source.name)
-                    if (!destination.exists()) source.copyTo(destination)
-                } catch (e: Exception) {
-                    Log.w(tag, "Could not save downloaded media: ${e.message}")
+        if (path != null && !maybeAutoSaveToDownloads(file.id, path)) trimTdMediaCache()
+    }
+
+    /**
+     * "Save to Downloads" auto-copy (Joe, Dec 24 2026): only
+     * media attached to a loaded message qualifies — the old
+     * copy-everything behaviour flooded Downloads with avatars
+     * and thumbnails (19,000+ items) — and a failure is never
+     * silent: a coalesced toast names it, instead of a log line
+     * Joe never sees while storage is full.
+     */
+    private fun maybeAutoSaveToDownloads(
+        fileId: Int,
+        path: String,
+    ): Boolean {
+        val shouldSave =
+            AutoSaveDownloadsPolicy.shouldAutoSave(
+                enabled = StorageManager.isSaveToDownloadsEnabled(context),
+                isMessageMedia = fileReferenceIndex.chatIdsForMessageFile(fileId).isNotEmpty(),
+                isAvatar = fileReferenceIndex.chatIdsForAvatar(fileId).isNotEmpty(),
+            )
+        if (!shouldSave) return false
+        if (!autoSaveAttemptedFileIds.add(fileId)) return true
+        scope.launch(Dispatchers.IO) {
+            try {
+                autoSaveToDownloads(path)
+            } finally {
+                trimTdMediaCache()
+            }
+        }
+        return true
+    }
+
+    private fun autoSaveToDownloads(path: String) {
+        try {
+            val source = File(path)
+            if (!source.isFile) return
+            val mime = MediaSaveTarget.mimeTypeFor(source.extension, "application/octet-stream")
+            when {
+                StorageManager.getRequestedStorageType(context) == StorageLocationType.SD_CARD ->
+                    SdPublicDownloads.saveFile(context, source, source.name, mime)
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    val target = MediaSaveDestination(MediaSaveTarget.COLLECTION_DOWNLOADS, "Download", mime)
+                    if (MediaStoreSaver.saveFile(context, source, source.name, target) == null) {
+                        throw java.io.IOException("Public Downloads write failed")
+                    }
+                }
+                else -> {
+                    val directory = StorageManager.getDownloadDirectory(context)
+                    if (!AutoSaveDownloadsPolicy.hasRoomFor(directory.usableSpace, source.length())) {
+                        notifyAutoSaveFailure(storageFull = true)
+                        return
+                    }
+                    SdPublicDownloads.saveRaw(directory, source.name, source.length()) { source.inputStream() }
+                }
+            }
+            autoSaveFailureGate.reset()
+        } catch (e: Exception) {
+            Log.w(tag, "Could not save downloaded media: ${e.message}")
+            notifyAutoSaveFailure(storageFull = isNoSpaceFailure(e))
+        }
+    }
+
+    private fun isNoSpaceFailure(error: Exception): Boolean {
+        val message = error.message.orEmpty()
+        return message.contains("No space", ignoreCase = true) ||
+            message.contains("ENOSPC", ignoreCase = true)
+    }
+
+    private fun notifyAutoSaveFailure(storageFull: Boolean) {
+        if (!autoSaveFailureGate.tryAcquire(System.currentTimeMillis())) return
+        val message =
+            if (StorageManager.getRequestedStorageType(context) == StorageLocationType.SD_CARD && !storageFull) {
+                SdPublicDownloads.GRANT_HELP
+            } else {
+                AutoSaveDownloadsPolicy.failureMessage(storageFull)
+            }
+        Log.w(tag, message)
+        runCatching {
+            Handler(Looper.getMainLooper()).post {
+                runCatching {
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
             }
         }

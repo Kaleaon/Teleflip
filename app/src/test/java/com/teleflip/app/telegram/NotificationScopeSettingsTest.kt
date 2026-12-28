@@ -513,4 +513,83 @@ class NotificationScopeSettingsTest {
         assertEquals("content://media/internal/audio/media/beep", manager.getChatSoundUri(50L))
         assertTrue(manager.chats.value.first().isMuted)
     }
+
+    @Test
+    fun testSetScopeNotificationSettings_updatesMentionsPinnedAndSoundMutedAndPersistsAcrossRestart() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+        `when`(mockClient.send(any(), any())).thenAnswer { invocation ->
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+            handler?.onResult(TdApi.Ok())
+            Unit
+        }
+
+        val groupScope = TdApi.NotificationSettingsScopeGroupChats()
+        manager.setScopeNotificationSettings(
+            scope = groupScope,
+            muteFor = 0,
+            showPreview = true,
+            disablePinnedMessageNotifications = true,
+            disableMentionNotifications = true,
+            isSoundMuted = true,
+        )
+        manager.setScopeSoundUri(groupScope, "content://media/external/audio/media/77")
+        manager.setScopeVibrateEnabled(groupScope, false)
+        manager.setBadgeCounterPrefs(BadgeCounterPrefs(showBadge = true, includeMutedChats = false, countUnreadMessages = false))
+        manager.setInAppNotificationPrefs(InAppNotificationPrefs(soundsEnabled = false, vibrateEnabled = false, previewEnabled = true))
+        manager.flushNotificationMuteWritesForTesting()
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+        val req = captor.allValues.filterIsInstance<TdApi.SetScopeNotificationSettings>().last()
+        assertTrue(req.notificationSettings.disablePinnedMessageNotifications)
+        assertTrue(req.notificationSettings.disableMentionNotifications)
+        assertEquals(0L, req.notificationSettings.soundId)
+
+        // Simulate app restart with same prefs storage
+        val restarted = TelegramManager(mockContext)
+        assertTrue(restarted.isScopeDisablePinnedMessages(groupScope))
+        assertTrue(restarted.isScopeDisableMentions(groupScope))
+        assertTrue(restarted.isScopeSoundMuted(groupScope))
+        assertEquals("content://media/external/audio/media/77", restarted.getScopeSoundUri(groupScope))
+        assertFalse(restarted.isScopeVibrateEnabled(groupScope))
+        assertEquals(
+            BadgeCounterPrefs(showBadge = true, includeMutedChats = false, countUnreadMessages = false),
+            restarted.getBadgeCounterPrefs(),
+        )
+        assertEquals(
+            InAppNotificationPrefs(soundsEnabled = false, vibrateEnabled = false, previewEnabled = true),
+            restarted.getInAppNotificationPrefs(),
+        )
+    }
+
+    @Test
+    fun testEffectiveSoundAndVibrationPrecedence_chatOverridesScopeOverridesDefault() {
+        val manager = TelegramManager(mockContext)
+        manager.setChatsForTesting(
+            listOf(
+                ChatModel(100L, "Group A", "", "", 0, ChatType.GROUP, "GA"),
+                ChatModel(101L, "Group B", "", "", 0, ChatType.GROUP, "GB"),
+                ChatModel(200L, "Direct C", "", "", 0, ChatType.DIRECT, "DC"),
+            ),
+        )
+        val groupScope = TdApi.NotificationSettingsScopeGroupChats()
+        manager.setScopeSoundUri(groupScope, "content://media/external/audio/media/scope_group")
+        manager.setScopeVibrateEnabled(groupScope, false)
+
+        // Per-chat override on Group A wins over Group scope
+        manager.persistChatSoundUri(100L, "content://media/external/audio/media/chat_100")
+        manager.setChatVibrateEnabled(100L, true)
+
+        assertEquals("content://media/external/audio/media/chat_100", manager.resolveEffectiveSoundUri(100L))
+        assertTrue(manager.resolveEffectiveVibrateEnabled(100L))
+
+        // Group B inherits Group scope
+        assertEquals("content://media/external/audio/media/scope_group", manager.resolveEffectiveSoundUri(101L))
+        assertFalse(manager.resolveEffectiveVibrateEnabled(101L))
+
+        // Direct C falls back to app default (null URI, vibrate true)
+        assertNull(manager.resolveEffectiveSoundUri(200L))
+        assertTrue(manager.resolveEffectiveVibrateEnabled(200L))
+    }
 }

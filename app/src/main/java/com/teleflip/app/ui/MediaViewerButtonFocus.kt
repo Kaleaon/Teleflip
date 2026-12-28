@@ -12,6 +12,8 @@ import com.teleflip.app.R
  */
 private val STATIC_BUTTON_LABELS =
     mapOf(
+        R.id.btn_caption to "Caption",
+        R.id.btn_viewer_caption to "Caption",
         R.id.btn_viewer_prev to "Prev",
         R.id.btn_viewer_next to "Next",
         R.id.btn_zoom_in to "Zoom +",
@@ -35,12 +37,19 @@ private val ARROW_KEYS =
         KeyEvent.KEYCODE_DPAD_DOWN,
     )
 
-/** Playlist step for the `7`/`9` keys; 0 for any other key. */
-internal fun playlistStepDelta(keyCode: Int): Int =
-    when (keyCode) {
-        KeyEvent.KEYCODE_7 -> -1
-        KeyEvent.KEYCODE_9 -> 1
-        else -> 0
+/** Playlist step for the `7`/`9` keys; 0 for any other key or when shortcuts are disabled. */
+internal fun playlistStepDelta(
+    keyCode: Int,
+    shortcutsEnabled: Boolean = true,
+): Int =
+    if (!shortcutsEnabled) {
+        0
+    } else {
+        when (keyCode) {
+            KeyEvent.KEYCODE_7 -> -1
+            KeyEvent.KEYCODE_9 -> 1
+            else -> 0
+        }
     }
 
 internal fun runOneShot(
@@ -109,32 +118,38 @@ internal fun handleMediaViewerVideoKey(
     keyCode: Int,
     isInitialDown: Boolean,
     actions: MediaViewerVideoKeyActions,
+    shortcutsEnabled: Boolean = true,
 ): Boolean =
-    handleMediaViewerVideoOneShotKey(keyCode, isInitialDown, actions) ||
-        handleMediaViewerVideoContinuousKey(keyCode, actions)
+    handleMediaViewerVideoOneShotKey(keyCode, isInitialDown, actions, shortcutsEnabled) ||
+        handleMediaViewerVideoContinuousKey(keyCode, actions, shortcutsEnabled)
 
 private fun handleMediaViewerVideoOneShotKey(
     keyCode: Int,
     isInitialDown: Boolean,
     actions: MediaViewerVideoKeyActions,
+    shortcutsEnabled: Boolean,
 ): Boolean =
     when {
         SoftkeyUtils.isCenterKey(keyCode) -> runOneShot(isInitialDown, actions.togglePlayback)
-        keyCode == KeyEvent.KEYCODE_3 -> runOneShot(isInitialDown, actions.cycleSpeed)
-        keyCode == KeyEvent.KEYCODE_5 -> runOneShot(isInitialDown, actions.toggleMute)
-        SoftkeyUtils.isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_0 -> runOneShot(isInitialDown, actions.restart)
+        shortcutsEnabled && keyCode == KeyEvent.KEYCODE_3 -> runOneShot(isInitialDown, actions.cycleSpeed)
+        shortcutsEnabled && keyCode == KeyEvent.KEYCODE_5 -> runOneShot(isInitialDown, actions.toggleMute)
+        SoftkeyUtils.isSoftLeftKey(keyCode) || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_0) ->
+            runOneShot(isInitialDown, actions.restart)
         else -> false
     }
 
 private fun handleMediaViewerVideoContinuousKey(
     keyCode: Int,
     actions: MediaViewerVideoKeyActions,
+    shortcutsEnabled: Boolean,
 ): Boolean {
-    when (keyCode) {
-        KeyEvent.KEYCODE_DPAD_UP -> actions.adjustVolume(1)
-        KeyEvent.KEYCODE_DPAD_DOWN -> actions.adjustVolume(-1)
-        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_4 -> actions.seekBy(-5000)
-        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_6 -> actions.seekBy(5000)
+    when {
+        keyCode == KeyEvent.KEYCODE_DPAD_UP -> actions.adjustVolume(1)
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> actions.adjustVolume(-1)
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_4) ->
+            actions.seekBy(-5000)
+        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_6) ->
+            actions.seekBy(5000)
         else -> return false
     }
     return true
@@ -144,20 +159,24 @@ internal fun handleMediaViewerPhotoKey(
     keyCode: Int,
     isInitialDown: Boolean,
     actions: MediaViewerPhotoKeyActions,
+    shortcutsEnabled: Boolean = true,
 ): Boolean =
-    handleMediaViewerPhotoOneShotKey(keyCode, isInitialDown, actions) ||
+    handleMediaViewerPhotoOneShotKey(keyCode, isInitialDown, actions, shortcutsEnabled) ||
         handleMediaViewerPhotoPanKey(keyCode, actions)
 
 private fun handleMediaViewerPhotoOneShotKey(
     keyCode: Int,
     isInitialDown: Boolean,
     actions: MediaViewerPhotoKeyActions,
+    shortcutsEnabled: Boolean,
 ): Boolean =
     when {
-        SoftkeyUtils.isSoftLeftKey(keyCode) || SoftkeyUtils.isCenterKey(keyCode) || keyCode == KeyEvent.KEYCODE_2 ->
+        SoftkeyUtils.isSoftLeftKey(keyCode) ||
+            SoftkeyUtils.isCenterKey(keyCode) ||
+            (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_2) ->
             runOneShot(isInitialDown, actions.zoomIn)
-        keyCode == KeyEvent.KEYCODE_8 -> runOneShot(isInitialDown, actions.zoomOut)
-        keyCode == KeyEvent.KEYCODE_5 -> runOneShot(isInitialDown, actions.reset)
+        shortcutsEnabled && keyCode == KeyEvent.KEYCODE_8 -> runOneShot(isInitialDown, actions.zoomOut)
+        shortcutsEnabled && keyCode == KeyEvent.KEYCODE_5 -> runOneShot(isInitialDown, actions.reset)
         else -> false
     }
 
@@ -181,7 +200,7 @@ internal fun mediaViewerButtonLabel(
     speedLabel: String,
 ): String =
     when (button.id) {
-        R.id.btn_viewer_play_pause -> if (isVideoPlaying) "Pause" else "Play"
+        R.id.btn_viewer_play_pause, R.id.btn_anim_play_pause -> if (isVideoPlaying) "Pause" else "Play"
         R.id.btn_viewer_speed -> speedLabel
         else -> STATIC_BUTTON_LABELS[button.id] ?: button.text?.toString().orEmpty()
     }
@@ -275,13 +294,13 @@ class MediaViewerButtonFocus(
 
     private fun visibleRows(): List<List<Button>> =
         rows
-            .map { row -> row.filter { it.visibility == View.VISIBLE } }
+            .map { row -> row.filter { it.visibility == View.VISIBLE && it.isEnabled } }
             .filter { it.isNotEmpty() }
 
     fun focusedButton(): Button? {
         val focused = currentFocus() as? Button ?: return null
         val known = rows.any { row -> focused in row }
-        return if (known && focused.visibility == View.VISIBLE) focused else null
+        return if (known && focused.visibility == View.VISIBLE && focused.isEnabled) focused else null
     }
 
     /** Presses the highlighted button; false when none is highlighted. */
@@ -343,10 +362,12 @@ class MediaViewerButtonFocus(
     fun handleButtonModeKey(
         keyCode: Int,
         event: KeyEvent,
+        shortcutsEnabled: Boolean = true,
     ): Boolean {
         val action = event.action
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return false
         if (keyCode == KeyEvent.KEYCODE_STAR) {
+            if (!shortcutsEnabled) return false
             if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) toggle()
             return true
         }

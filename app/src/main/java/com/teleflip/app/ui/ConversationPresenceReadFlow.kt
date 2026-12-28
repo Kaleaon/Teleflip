@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.text.format.DateFormat
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -11,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesPolicy
@@ -72,8 +72,9 @@ class ConversationPresenceReadFlow(
      */
     fun conversationStatusText(chat: ChatModel): String {
         if (chat.chatType != ChatType.DIRECT) return ""
-        val userId = telegramManager().getDirectChatUserId(chat.id) ?: return ""
-        return telegramManager().getUserStatus(userId)?.let { userStatusText(it, is24Hour = DateFormat.is24HourFormat(activity)) } ?: ""
+        val manager = telegramManager()
+        val userId = manager.getDirectChatUserId(chat.id) ?: return ""
+        return manager.getUserStatus(userId)?.let { userStatusText(it, is24Hour = manager.is24HourClock()) } ?: ""
     }
 
     /**
@@ -88,6 +89,8 @@ class ConversationPresenceReadFlow(
             chat.isSavedMessages || telegramManager().isSavedMessagesChat(chat.id) -> {
                 SavedMessagesPolicy.conversationSubtitle(telegramManager().activeSavedMessagesFilter.value)
             }
+            chat.isAdministeredDirectMessagesGroup && chat.activeTopicName.isNotBlank() ->
+                "💬 Direct Message: ${chat.activeTopicName}"
             chat.isForum && chat.activeTopicName.isNotBlank() -> "🧵 Topic: ${chat.activeTopicName}"
             chat.chatType == ChatType.CHANNEL -> "Channel"
             chat.chatType == ChatType.GROUP -> "Group"
@@ -111,6 +114,14 @@ class ConversationPresenceReadFlow(
         return activeAction.ifBlank { baseConversationSubtitle(chat) }
     }
 
+    private fun updateSubtitleIfChanged(chat: ChatModel) {
+        val subtitleView = tvConvSubtitle() ?: return
+        val newSubtitle = conversationHeaderSubtitle(chat)
+        if (subtitleView.text?.toString() != newSubtitle) {
+            subtitleView.text = newSubtitle
+        }
+    }
+
     /**
      * Keep the conversation header's connection state, presence, and live
      * chat-action line up to date while the chat is open: collects
@@ -132,16 +143,20 @@ class ConversationPresenceReadFlow(
                     launch {
                         telegramManager().connectionState.collect {
                             if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
-                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                                updateSubtitleIfChanged(chat)
                             }
                         }
                     }
                     launch {
-                        telegramManager().chatActions.collect {
-                            if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
-                                tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                        telegramManager()
+                            .chatActions
+                            .map { actions -> actions[chat.id].orEmpty() }
+                            .distinctUntilChanged()
+                            .collect {
+                                if (currentScreen() == Screen.CONVERSATION && activeChat()?.id == chat.id) {
+                                    updateSubtitleIfChanged(chat)
+                                }
                             }
-                        }
                     }
                     if (directUserId != null) {
                         launch {
@@ -154,7 +169,7 @@ class ConversationPresenceReadFlow(
                                         currentScreen() == Screen.CONVERSATION &&
                                         activeChat()?.id == chat.id
                                     ) {
-                                        tvConvSubtitle()?.text = conversationHeaderSubtitle(chat)
+                                        updateSubtitleIfChanged(chat)
                                     }
                                 }
                         }
@@ -176,6 +191,8 @@ class ConversationPresenceReadFlow(
                 telegramManager().activeSavedMessagesFilter.value.isActive
         return when {
             isSavedScoped -> telegramManager().savedMessagesScopedMessages.value
+            chat.isAdministeredDirectMessagesGroup && chat.activeTopicId != 0L ->
+                rawList.filter { DirectMessagesPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
             chat.isForum && chat.activeTopicId != 0L ->
                 rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
             else -> rawList

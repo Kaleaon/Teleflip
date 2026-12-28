@@ -26,6 +26,15 @@ object StorySummary {
     /** Regular stories live 24 hours; live stories are exempt. */
     const val STORY_TTL_SECONDS = 24 * 60 * 60
 
+    /** Selectable story expiration periods in seconds (6h, 12h, 24h, 48h). */
+    val STORY_PERIOD_OPTIONS_SECONDS: List<Int> =
+        listOf(
+            6 * 60 * 60,
+            12 * 60 * 60,
+            24 * 60 * 60,
+            48 * 60 * 60,
+        )
+
     enum class StoryKind { UNKNOWN, PHOTO, VIDEO, LIVE, UNSUPPORTED }
 
     /** One story as TDLib's StoryInfo reports it. */
@@ -172,7 +181,156 @@ object StorySummary {
         val chosenReactionKey: String? = null,
         val viewCount: Int = 0,
         val reactionCount: Int = 0,
+        // Slice 540: TdApi.Story.isVisibleOnlyForSelf.
+        // Positive-only: false = visible to its audience
+        // (or unknown) and stays silent; true means only
+        // Joe can see this story, which looked identical
+        // to a public one in the viewer.
+        val isVisibleOnlyForSelf: Boolean = false,
+        // Slice 541: TdApi.Story.hasExpiredViewers.
+        // Positive-only: false = the viewers list is
+        // complete (or unknown) and stays silent; true
+        // means some viewers have expired, so the list
+        // Joe opens is shorter than the view count.
+        val hasExpiredViewers: Boolean = false,
+        // Slice 542: TdApi.Story.isPostedToChatPage.
+        // Positive-only: false = story lives only in
+        // the stories list (or unknown) and stays
+        // silent; true means it is also posted to the
+        // chat page, which looked identical before.
+        val isPostedToChatPage: Boolean = false,
+        // Slice 543: TdApi.Story.isBeingPosted /
+        // isBeingEdited. Positive-only: false = the
+        // story is settled (or unknown) and stays
+        // silent; true means TDLib is still posting
+        // or editing it, which looked identical to a
+        // finished story in the viewer.
+        val isBeingPosted: Boolean = false,
+        val isBeingEdited: Boolean = false,
+        // Slice 544: TdApi.Story.repostInfo.
+        // Positive-only: null repostInfo = an original
+        // story (or unknown) and stays silent; present
+        // means this story was reposted from another
+        // poster, which looked identical to an original
+        // in the viewer. Origin name is the hidden-user
+        // poster name, or the public origin chat title
+        // when it resolves; content-modified names that
+        // the repost changed the original content.
+        val isRepost: Boolean = false,
+        val repostOriginName: String? = null,
+        val repostContentModified: Boolean = false,
+        // Slice 545: TdApi.Story.isEdited.
+        // Positive-only: false = never edited (or
+        // unknown) and stays silent; true means the
+        // poster edited the story after posting,
+        // which looked identical to an original.
+        val isEdited: Boolean = false,
+        // Slice 546: TdApi.Story.music (Audio).
+        // Positive-only: null = no soundtrack (or
+        // unknown) and stays silent; present means
+        // the story carries music, which looked
+        // silent in the viewer. Pre-formatted
+        // "Title — Performer" (either part may be
+        // missing); the audio file itself is never
+        // downloaded or played from this label.
+        val musicLabel: String? = null,
+        // Slice 547: TdApi.Story.albumIds.
+        // Positive-only: 0 = in no album (or
+        // unknown) and stays silent; positive
+        // means the story is filed in that many
+        // story albums, which looked identical
+        // to an unfiled story in the viewer.
+        // Count only; album ids never shown.
+        val albumCount: Int = 0,
+        // Slice 548: TdApi.Story.privacySettings.
+        // Positive-only: null = everyone (or
+        // unknown) and stays silent; a restricted
+        // audience (contacts, close friends,
+        // selected users, or everyone with
+        // exclusions) looked identical to a public
+        // story in the viewer. Pre-formatted label;
+        // user ids are counted, never shown.
+        val privacyLabel: String? = null,
+        // Slice 549: TdApi.Story.areas.
+        // Positive-only: null = no interactive
+        // stickers (or unknown) and stays silent;
+        // present means the story carries tappable
+        // areas (link, location, reaction, ...)
+        // a keypad viewer cannot tap, which looked
+        // like a plain story. Pre-formatted label
+        // naming the sticker kinds only; urls,
+        // coordinates and counts never shown.
+        val areasLabel: String? = null,
+        // Slice 550: TdApi.Story.canGetStatistics.
+        // Positive-only: false = no story statistics
+        // access (or unknown) and stays silent; true
+        // means statistics exist for this story, which
+        // looked identical to a story without them.
+        // Display only; statistics are never fetched.
+        val canGetStatistics: Boolean = false,
+        // Slice 551: TdApi.Story.canBeForwarded.
+        // Positive-only: false = forwarding not
+        // allowed (or unknown) and stays silent;
+        // true means the poster allows this story
+        // to be forwarded, which looked identical
+        // to a forward-blocked story in the viewer.
+        // Display only; never forwards anything.
+        val canBeForwarded: Boolean = false,
+        // Slice 552: TdApi.Story.canToggleIsPostedToChatPage.
+        // Gates the Story Actions toggle that posts this
+        // story to (or removes it from) the chat page;
+        // false = toggle not allowed (or unknown) and the
+        // menu item stays hidden.
+        val canToggleIsPostedToChatPage: Boolean = false,
+        // Slice 553: TdApi.Story.canSetPrivacySettings.
+        // Gates the Story Actions privacy menu; false =
+        // audience not changeable (or unknown) and the
+        // menu item stays hidden. [privacy] is the
+        // current coarse audience (null = selected
+        // users / unknown, not offered in the menu);
+        // [privacyExceptUserIds] is carried only so a
+        // change preserves existing exclusions — the
+        // ids are never shown.
+        val canSetPrivacySettings: Boolean = false,
+        val privacy: PostPrivacy? = null,
+        val privacyExceptUserIds: List<Long> = emptyList(),
+        val privacySelectedUserIds: List<Long> = emptyList(),
+        // Slice 554: TdApi.Story.canBeAddedToAlbum.
+        // Gates the Story Actions album picker;
+        // [albumIds] (never shown raw) check-marks
+        // albums this story is already filed in.
+        val canBeAddedToAlbum: Boolean = false,
+        val albumIds: List<Int> = emptyList(),
     )
+
+    /** Slice 554: one story album in the album picker. */
+    data class StoryAlbumChoice(val id: Int, val name: String)
+
+    /** Slice 559: one story filed in an album, for the album browser. */
+    data class AlbumStoryChoice(
+        val storyId: Int,
+        val dateSeconds: Int,
+        val kind: StoryKind,
+        val caption: String? = null,
+    ) {
+        /** Slice 559: one D-pad row in the album story list. */
+        fun label(
+            position: Int,
+            total: Int,
+            nowSeconds: Int,
+        ): String {
+            val kindLabel =
+                when (kind) {
+                    StoryKind.PHOTO -> "photo"
+                    StoryKind.VIDEO -> "video"
+                    StoryKind.LIVE -> "live"
+                    else -> "story"
+                }
+            val clean = caption?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() }
+            val suffix = if (clean != null) " — ${clean.take(40)}" else ""
+            return "Story ${position + 1}/$total — $kindLabel, ${ageLabel(dateSeconds, nowSeconds)} ago$suffix"
+        }
+    }
 
     data class StoryInteractionItem(
         val actorName: String,
@@ -295,13 +453,62 @@ object StorySummary {
     /**
      * Who may see a story TeleFlip posts (A2 step 6). Maps onto
      * TDLib's StoryPrivacySettingsEveryone / Contacts /
-     * CloseFriends in TelegramManager; SelectedUsers needs a
-     * multi-select user picker and is not offered yet.
+     * CloseFriends / SelectedUsers in StoriesFlow.
      */
     enum class PostPrivacy(val label: String) {
         EVERYONE("🌍 Everyone"),
         CONTACTS("👥 My contacts"),
         CLOSE_FRIENDS("💚 Close friends"),
+        SELECTED_USERS("👤 Selected users"),
+        ;
+
+        /**
+         * Viewer label for this audience (slices
+         * 548/553): null for everyone with no
+         * exclusions so public stories stay silent;
+         * exclusions and selected users are counted, never named.
+         * Shared by the detail fetch and the privacy
+         * menu's detail update so they cannot drift.
+         */
+        fun viewerLabel(
+            exceptCount: Int,
+            selectedCount: Int = 0,
+        ): String? {
+            val except =
+                exceptCount.takeIf { it > 0 }
+                    ?.let { "except $it ${if (it == 1) "person" else "people"}" }
+            return when (this) {
+                EVERYONE -> except?.let { "🌍 Everyone $it" }
+                CONTACTS -> "👥 Contacts only" + (except?.let { " · $it" } ?: "")
+                CLOSE_FRIENDS -> "💚 Close friends only"
+                SELECTED_USERS -> "👤 Selected users" + (selectedCount.takeIf { it > 0 }?.let { " ($it)" } ?: "")
+            }
+        }
+    }
+
+    /** Pre-publish options for [TdApi.PostStory]. */
+    data class PostOptions(
+        val activePeriodSeconds: Int = STORY_TTL_SECONDS,
+        val privacy: PostPrivacy = PostPrivacy.EVERYONE,
+        val selectedUserIds: List<Long> = emptyList(),
+        val isPostedToChatPage: Boolean = false,
+        val protectContent: Boolean = false,
+    ) {
+        fun normalizedPeriodSeconds(): Int =
+            if (activePeriodSeconds in STORY_PERIOD_OPTIONS_SECONDS) {
+                activePeriodSeconds
+            } else {
+                STORY_TTL_SECONDS
+            }
+
+        fun nextPeriod(): PostOptions {
+            val current = normalizedPeriodSeconds()
+            val idx = STORY_PERIOD_OPTIONS_SECONDS.indexOf(current)
+            val next = STORY_PERIOD_OPTIONS_SECONDS[(idx + 1) % STORY_PERIOD_OPTIONS_SECONDS.size]
+            return copy(activePeriodSeconds = next)
+        }
+
+        fun periodLabel(): String = "${normalizedPeriodSeconds() / 3600} hours"
     }
 
     /**
@@ -363,6 +570,107 @@ object StoryActionsHelper {
         return "$name$suffix"
     }
 
+    /**
+     * Viewer suffix for a self-only story (slice 540):
+     * a line naming that only Joe can see it, or null
+     * when the story is visible to its audience.
+     * Display only; never changes privacy settings.
+     */
+    fun selfOnlySuffix(isVisibleOnlyForSelf: Boolean): String? = if (isVisibleOnlyForSelf) "\n\n🔒 Visible only to you" else null
+
+    /**
+     * Viewers-row suffix for expired viewers (slice
+     * 541): names that some viewers have expired so a
+     * short list next to a higher view count does not
+     * read as missing people, or empty when complete.
+     * Display only; never fetches interactions.
+     */
+    fun expiredViewersSuffix(hasExpiredViewers: Boolean): String = if (hasExpiredViewers) " · some viewers expired" else ""
+
+    /**
+     * Viewer suffix for a story also posted to the
+     * chat page (slice 542): a line naming that it
+     * lives on the chat page too, or null when it
+     * only sits in the stories list. Display only;
+     * never posts or unposts anything.
+     */
+    fun postedToChatPageSuffix(isPostedToChatPage: Boolean): String? = if (isPostedToChatPage) "\n\n📌 Posted to chat page" else null
+
+    /**
+     * Viewer suffix for a story TDLib is still
+     * posting or editing (slice 543): a line naming
+     * the in-flight state, both lines when both
+     * hold, or null when the story is settled.
+     * Display only; never posts or edits anything.
+     */
+    fun postingStateSuffix(
+        isBeingPosted: Boolean,
+        isBeingEdited: Boolean,
+    ): String? {
+        val lines =
+            listOfNotNull(
+                if (isBeingPosted) "\n\n⏳ Posting…" else null,
+                if (isBeingEdited) "\n\n✏️ Editing…" else null,
+            )
+        return lines.joinToString("").ifEmpty { null }
+    }
+
+    /**
+     * Viewer suffix for a reposted story (slice
+     * 544): a line naming the repost, its origin
+     * when known, and whether the content was
+     * modified, or null for an original story.
+     * Display only; never reposts anything.
+     */
+    fun repostSuffix(
+        isRepost: Boolean,
+        originName: String?,
+        contentModified: Boolean,
+    ): String? {
+        if (!isRepost) return null
+        val origin = originName?.trim()?.takeIf { it.isNotEmpty() }
+        val from = if (origin != null) " from $origin" else ""
+        val modified = if (contentModified) " · content modified" else ""
+        return "\n\n🔁 Reposted$from$modified"
+    }
+
+    /**
+     * Caption (or body) text with the display-only
+     * story suffixes appended: posting state (slice
+     * 543), self-only (slice 540),
+     * posted-to-chat-page (slice 542), repost
+     * attribution (slice 544), edited
+     * (slice 545), soundtrack (slice 546),
+     * album filing (slice 547, inlined
+     * like edited — a new suffix function
+     * would breach detekt TooManyFunctions),
+     * restricted audience (slice 548), then
+     * interactive stickers (slice 549), then
+     * statistics access (slice 550, inlined), then
+     * forwarding allowed (slice 551, inlined).
+     * Takes the detail so
+     * callers stay one short line and the Elvis
+     * chain stays out of the dialogs, keeping their
+     * complexity and size in budget.
+     */
+    fun detailCaption(
+        caption: String?,
+        detail: StorySummary.StoryDetail,
+    ): String =
+        (caption ?: "") + (postingStateSuffix(detail.isBeingPosted, detail.isBeingEdited) ?: "") +
+            (selfOnlySuffix(detail.isVisibleOnlyForSelf) ?: "") + (postedToChatPageSuffix(detail.isPostedToChatPage) ?: "") +
+            (repostSuffix(detail.isRepost, detail.repostOriginName, detail.repostContentModified) ?: "") +
+            (if (detail.isEdited) "\n\n✏️ Edited" else "") +
+            labelLine(detail.musicLabel, "🎵 ") +
+            when {
+                detail.albumCount == 1 -> "\n\n📚 In album"
+                detail.albumCount > 1 -> "\n\n📚 In ${detail.albumCount} albums"
+                else -> ""
+            } +
+            labelLine(detail.privacyLabel) + labelLine(detail.areasLabel) +
+            (if (detail.canGetStatistics) "\n\n📊 Statistics available" else "") +
+            (if (detail.canBeForwarded) "\n\n➡️ Can be forwarded" else "")
+
     /** Chat preview label for a shared [org.drinkless.tdlib.TdApi.MessageStory]. */
     fun sharedStoryLabel(viaMention: Boolean): String = if (viaMention) "📖 [Mentioned in story]" else "📖 [Story]"
 
@@ -376,3 +684,9 @@ object StoryActionsHelper {
         }
     }
 }
+
+/** One pre-formatted label as its own viewer line, or empty. */
+private fun labelLine(
+    label: String?,
+    prefix: String = "",
+): String = label?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\n$prefix$it" } ?: ""

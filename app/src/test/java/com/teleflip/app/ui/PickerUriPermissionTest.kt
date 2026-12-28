@@ -49,6 +49,23 @@ class PickerUriPermissionTest {
     }
 
     @Test
+    fun pickerIntentWithMimeTypesSetsExtraMimeTypes() {
+        val intent =
+            activity.pickerIntent(
+                type = "*/*",
+                allowMultiple = true,
+                mimeTypes = arrayOf("image/*", "video/*"),
+            )
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, intent.action)
+        assertEquals("*/*", intent.type)
+        assertTrue(intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+        assertEquals(
+            listOf("image/*", "video/*"),
+            intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList(),
+        )
+    }
+
+    @Test
     fun takePickerUriPermissionRecordsTheGrant() {
         // Joe's screenshot: content://media/external/images/media/285454
         // with no grant attached. Taking the persistable grant must not

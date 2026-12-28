@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a fact-check note attached to a message.
  * TDLib carries it in `Message.factCheck` (note text plus the
@@ -15,13 +17,13 @@ object FactCheckLabel {
     fun bodyBlock(
         factCheckText: String,
         countryCode: String,
-    ): String? {
+    ): UiText? {
         val note = flatten(factCheckText) ?: return null
         val country = countryCode.trim().uppercase()
         return if (country.isEmpty()) {
-            "🔎 Fact check: $note"
+            UiText.resource(R.string.label_fact_check_fact_check, note)
         } else {
-            "🔎 Fact check ($country): $note"
+            UiText.resource(R.string.label_fact_check_fact_check_2, country, note)
         }
     }
 
@@ -29,13 +31,13 @@ object FactCheckLabel {
     fun contentDescription(
         factCheckText: String,
         countryCode: String,
-    ): String? {
+    ): UiText? {
         val note = flatten(factCheckText) ?: return null
         val country = countryCode.trim().uppercase()
         return if (country.isEmpty()) {
-            "fact check: $note"
+            UiText.resource(R.string.label_fact_check_fact_check_3, note)
         } else {
-            "fact check for $country: $note"
+            UiText.resource(R.string.label_fact_check_fact_check_for, country, note)
         }
     }
 
