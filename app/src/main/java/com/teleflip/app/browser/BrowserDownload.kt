@@ -125,8 +125,12 @@ object BrowserDownload {
      * marks), and the vertical bar forms (the light,
      * medium and heavy vertical bars, divides and
      * parallel to, and the box-drawing light, heavy
-     * and double verticals) — by the plain character
-     * each reads as. Structural punctuation only: a
+     * and double verticals), and the remaining
+     * vertical delimiters (the integral extension,
+     * the triple vertical bar delimiter and binary
+     * relation, the white vertical bar, and does not
+     * divide and not parallel to) — by the plain
+     * character each reads as. Structural punctuation only: a
      * fullwidth letter, a small comma, script
      * punctuation, a broken bar, a double vertical
      * line, a dental click letter, a curly double
@@ -165,6 +169,8 @@ object BrowserDownload {
             0x2758 to 0x7C, 0x2759 to 0x7C, 0x275A to 0x7C,
             0x2223 to 0x7C, 0x2225 to 0x7C,
             0x2502 to 0x7C, 0x2503 to 0x7C, 0x2551 to 0x7C,
+            0x23AE to 0x7C, 0x2980 to 0x7C, 0x2AF4 to 0x7C,
+            0x2AFE to 0x7C, 0x2224 to 0x7C, 0x2226 to 0x7C,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1047,6 +1053,12 @@ internal object DownloadNameCharacters {
             0x2502,
             0x2503,
             0x2551,
+            0x23AE,
+            0x2980,
+            0x2AF4,
+            0x2AFE,
+            0x2224,
+            0x2226,
         )
 
     /**

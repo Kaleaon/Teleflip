@@ -3075,4 +3075,66 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testVerticalDelimiterLookalikesSaveAsPlainInDownloadName() {
+        // The integral extension, the triple vertical
+        // bar delimiter and binary relation, the white
+        // vertical bar, and does not divide and not
+        // parallel to all read as the vertical line,
+        // yet all six rode into the saved name whole,
+        // so a name could read as carrying a character
+        // no filename here accepts while being one
+        // file. They save as the plain character they
+        // read as, however they arrive, and a name of
+        // only them names nothing and shadows no real
+        // name beside it. Lateral and alveolar click
+        // letters and a CJK vertical stroke are
+        // spelling, not structure, and stay as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u23AEb\u2980c" +
+                    "\u2AF4d\u2AFEe\u2224f\u2226g.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%8E%AEb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A6%80" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u23AE\u2980" +
+                    "\u2AF4\u2AFE\u2224\u2226\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u01C1b\u01C2c\u4E28d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u01C1b\u01C2c" +
+                    "\u4E28d.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }
