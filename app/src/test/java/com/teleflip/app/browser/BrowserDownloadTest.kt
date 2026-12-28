@@ -2126,4 +2126,40 @@ class BrowserDownloadTest {
             )
         }
     }
+
+    @Test
+    fun testNumberedNameSplitsOnlyARealExtension() {
+        // A numbered dedup name split at the last dot
+        // whatever followed it, so a suffix the extension
+        // check had already judged not an extension — a
+        // long unknown word, a hyphenated tail — was
+        // preserved whole as if it were one: the number
+        // landed in the middle of the name, and a suffix
+        // near the cap pushed the numbered name past it
+        // with the stem lost to the fallback. The number
+        // now goes after the whole name unless the suffix
+        // is a real extension, short or long, and the
+        // numbered name stays inside the cap.
+        fun numbered(filename: String): String {
+            val dir = File(tempDir, "case" + filename.hashCode())
+            val name =
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$filename\"",
+                    null,
+                )
+            BrowserDownload.resolveTarget(dir, name, "https://a.example/x", 1L)
+            File(dir, name).writeBytes(ByteArray(1))
+            return BrowserDownload.resolveTarget(dir, name, "https://b.example/x", 2L).name
+        }
+        assertEquals("a." + "b".repeat(94) + " (1)", numbered("a." + "b".repeat(97)))
+        assertEquals("report.tar-gz (1)", numbered("report.tar-gz"))
+        assertEquals("report.1234567 (1)", numbered("report.1234567"))
+        // A real extension still splits, short, long, and
+        // the last of several.
+        assertEquals("report (1).pdf", numbered("report.pdf"))
+        assertEquals("notes (1).markdown", numbered("notes.markdown"))
+        assertEquals("archive.tar (1).gz", numbered("archive.tar.gz"))
+        assertEquals("report (1).123456", numbered("report.123456"))
+    }
 }

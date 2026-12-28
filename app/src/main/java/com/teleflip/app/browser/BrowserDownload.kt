@@ -266,7 +266,10 @@ object BrowserDownload {
      * The file this download writes to: `filename` in `directory`
      * when it is free, the same file when its sidecar names this
      * exact download (resume), or the first free `<name> (n).ext`
-     * when the name is taken by another download. The chosen target's
+     * when the name is taken by another download — the number
+     * splitting only a real extension, so a name whose suffix
+     * is no extension numbers after the whole name, inside
+     * the filename cap either way. The chosen target's
      * sidecar is written, so a later tap can resume it.
      */
     fun resolveTarget(
@@ -640,18 +643,7 @@ object BrowserDownload {
         base: String,
         mimeType: String?,
     ): String {
-        val dot = base.lastIndexOf('.')
-        val suffix = if (dot > 0) base.substring(dot + 1) else ""
-        // A short alphanumeric suffix is an extension, and
-        // so is a long real one (notes.markdown has its
-        // extension and gains no second); an unknown long
-        // suffix — a word, a date — is not, and the name
-        // still gains the type's.
-        val hasExtension =
-            suffix.isNotEmpty() &&
-                suffix.all { it.isLetterOrDigit() } &&
-                (suffix.length <= 6 || suffix.lowercase() in LONG_FILENAME_EXTENSIONS)
-        if (hasExtension) return base
+        if (DownloadFilenameCap.realExtension(base, LONG_FILENAME_EXTENSIONS) != null) return base
         val extension = mimeExtension(mimeType)
         return if (extension.isEmpty()) base else "$base.$extension"
     }
@@ -660,9 +652,15 @@ object BrowserDownload {
         filename: String,
         attempt: Int,
     ): String {
-        val dot = filename.lastIndexOf('.')
-        val stem = if (dot > 0) filename.substring(0, dot) else filename
-        val extension = if (dot > 0) filename.substring(dot) else ""
+        // The number splits only a real extension: a suffix
+        // the extension check judged not one — a long
+        // unknown word, a hyphenated tail — is stem, so the
+        // number goes after the whole name instead of
+        // landing in its middle while the suffix is
+        // preserved past the cap and the stem gives way to
+        // the fallback.
+        val extension = DownloadFilenameCap.realExtension(filename, LONG_FILENAME_EXTENSIONS) ?: ""
+        val stem = filename.removeSuffix(extension)
         val suffix = " ($attempt)"
         // The number counts inside the cap: a name already at
         // the limit gives up stem characters, never its number
@@ -843,6 +841,29 @@ internal object DownloadNameCharacters {
  * TooManyFunctions threshold for objects.
  */
 internal object DownloadFilenameCap {
+    /**
+     * The extension [name] already carries, dot included, or
+     * null when its last dot starts no extension. A short
+     * alphanumeric suffix is an extension, and so is a long
+     * real one (notes.markdown has its extension and gains
+     * no second); an unknown long suffix — a word, a date —
+     * or a hyphenated tail is not, and the name still gains
+     * the type's. One judgement for both readers: the
+     * extension check and the numbered dedup name split.
+     */
+    fun realExtension(
+        name: String,
+        longExtensions: Set<String>,
+    ): String? {
+        val dot = name.lastIndexOf('.')
+        val suffix = if (dot > 0) name.substring(dot + 1) else ""
+        val real =
+            suffix.isNotEmpty() &&
+                suffix.all { it.isLetterOrDigit() } &&
+                (suffix.length <= 6 || suffix.lowercase() in longExtensions)
+        return if (real) name.substring(dot) else null
+    }
+
     /**
      * [name] inside the filename cap, extension preserved. The
      * cap is judged on the finished name, so an extension the
