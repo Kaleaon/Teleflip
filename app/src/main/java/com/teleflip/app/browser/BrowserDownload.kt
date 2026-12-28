@@ -111,13 +111,43 @@ object BrowserDownload {
      * Lookalikes of the forbidden characters and the dot —
      * fullwidth, small-form, ideographic and halfwidth forms,
      * the slash operators and remaining diagonals (big,
-     * dotted and very heavy forms included), the vertical
+     * dotted and very heavy forms, the set minus, and the
+     * double and triple solidus included), the vertical
      * colon and question presentation forms, the vertical
-     * ideographic full stop, and the one-dot leader — by
-     * the plain character each reads as. Structural
-     * punctuation only: a fullwidth letter, a small comma,
-     * script punctuation, a broken bar or an ornament is
-     * spelling and stays as spelled.
+     * ideographic full stop, the one-dot leader, and the
+     * operator and typographic forms (the asterisk operator
+     * and low asterisk, the vertical line extension, the
+     * Z notation type colon, tricolon and triple colon
+     * operator, and the double question mark), and the
+     * double prime quotation forms (the double and
+     * quadruple primes, the modifier double prime, and
+     * the reversed, plain and low double prime quotation
+     * marks), and the vertical bar forms (the light,
+     * medium and heavy vertical bars, divides and
+     * parallel to, and the box-drawing light, heavy
+     * and double verticals), and the remaining
+     * vertical delimiters (the integral extension,
+     * the triple vertical bar delimiter and binary
+     * relation, the white vertical bar, and does not
+     * divide and not parallel to), and the angle
+     * brackets (the mathematical and CJK single and
+     * mathematical double forms, the curved forms,
+     * the vertical presentation forms, and the
+     * deprecated pointing forms), and the remaining
+     * prime forms (the triple prime, the reversed
+     * double and triple primes, and the modifier
+     * double apostrophe), and the modifier letter
+     * forms (the arrowheads, the vertical and low
+     * vertical lines, and the triangular, half
+     * triangular, raised and plain colons) — by
+     * the plain character each reads as.
+     * Structural punctuation only: a
+     * fullwidth letter, a small comma, script
+     * punctuation, a broken bar, a double vertical
+     * line, a dental click letter, a curly double
+     * quote, a modifier prime, a turned comma or
+     * an ornament is spelling and stays as
+     * spelled.
      */
     private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
         mapOf(
@@ -136,8 +166,36 @@ object BrowserDownload {
             0xFE13 to 0x3A, 0xFE30 to 0x3A,
             0x2024 to 0x2E,
             0x29F9 to 0x5C, 0x2E4A to 0x2F,
+            0x2216 to 0x5C, 0x2AFD to 0x2F, 0x2AFB to 0x2F,
             0x1F67C to 0x2F, 0x1F67D to 0x5C,
             0xFE16 to 0x3F, 0xFE12 to 0x2E,
+            0x2217 to 0x2A,
+            0x204E to 0x2A,
+            0x23D0 to 0x7C,
+            0x2982 to 0x3A,
+            0x205D to 0x3A,
+            0x2AF6 to 0x3A,
+            0x2047 to 0x3F,
+            0x2033 to 0x22, 0x2057 to 0x22, 0x02BA to 0x22,
+            0x301D to 0x22, 0x301E to 0x22, 0x301F to 0x22,
+            0x2758 to 0x7C, 0x2759 to 0x7C, 0x275A to 0x7C,
+            0x2223 to 0x7C, 0x2225 to 0x7C,
+            0x2502 to 0x7C, 0x2503 to 0x7C, 0x2551 to 0x7C,
+            0x23AE to 0x7C, 0x2980 to 0x7C, 0x2AF4 to 0x7C,
+            0x2AFE to 0x7C, 0x2224 to 0x7C, 0x2226 to 0x7C,
+            0x27E8 to 0x3C, 0x27E9 to 0x3E,
+            0x3008 to 0x3C, 0x3009 to 0x3E,
+            0x27EA to 0x3C, 0x27EB to 0x3E,
+            0x29FC to 0x3C, 0x29FD to 0x3E,
+            0xFE3F to 0x3C, 0xFE40 to 0x3E,
+            0xFE3D to 0x3C, 0xFE3E to 0x3E,
+            0x2329 to 0x3C, 0x232A to 0x3E,
+            0x2034 to 0x22, 0x2036 to 0x22,
+            0x2037 to 0x22, 0x02EE to 0x22,
+            0x02C2 to 0x3C, 0x02C3 to 0x3E,
+            0x02C8 to 0x7C, 0x02CC to 0x7C,
+            0x02D0 to 0x3A, 0x02D1 to 0x3A,
+            0x02F8 to 0x3A, 0xA789 to 0x3A,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -164,13 +222,19 @@ object BrowserDownload {
      * only invisibles, or only characters no filename
      * here accepts — falls back to the plain one
      * beside it, and a plain name that names nothing
-     * falls through to the URL), a name split across RFC 2231
+     * falls through to the URL; a repeated filename
+     * parameter whose first value names nothing likewise
+     * shadows no real name in the second, either form,
+     * while a first real name wins), a name split across RFC 2231
      * continuation segments (`filename*0`, `filename*1`, …)
      * assembles in index order — an encoded first segment
      * names the charset and a character split across the
      * boundary decodes whole, while a gap in the segments
      * is not a name and the plain fallback beside it
-     * counts — a backslash before punctuation is
+     * counts, and a repeated segment whose first value
+     * names nothing shadows no real fragment in the
+     * second, while a first real fragment wins — a
+     * backslash before punctuation is
      * an escape for that punctuation — an escaped semicolon or
      * space in a quoted or bare name is name content, while a
      * backslash before a letter is a lone backslash (a
@@ -183,18 +247,35 @@ object BrowserDownload {
      * `%` that is not an escape is a literal percent and does not
      * block the escapes around it from decoding. A URL with no
      * path segment (a download
-     * served from the site root) is named by the MIME fallback,
+     * served from the site root, in any of the spellings
+     * whose scheme slashes the loader repairs — missing,
+     * single, or extra) is named by the MIME fallback,
      * never after its host, a tail segment that names
      * nothing (a trailing slash's empty segment, only path
      * parameters, nothing the sanitiser saves as
      * itself) does not shadow the
      * last segment that does name the file, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
-     * filename text — an encoded semicolon is, and stays — and
-     * a backslash in the address is the path separator the
+     * filename text — an encoded semicolon is, and stays — a
+     * backslash in the address is the path separator the
      * loader reads it as, so only the segment after it names
      * the file (an encoded backslash is content, and flattens
-     * in the sanitiser).
+     * in the sanitiser), and dot segments resolve as the
+     * loader resolves them before loading — `/files/..` is
+     * the site root and names nothing, the encoded dot
+     * spellings, a tab the loader removes, and a dot
+     * segment carrying path parameters
+     * (`/report.pdf/..;jsessionid=…`, whose parameters are
+     * not segment text) included, while a single dot
+     * leaves its directory standing and
+     * an empty segment is what a following double dot
+     * leaves, and leading or trailing C0 controls and
+     * spaces strip from the address as the loader strips
+     * them before parsing, so a root download spelled
+     * with them is still named by the MIME fallback and
+     * one after a filename is not filename content,
+     * while a no-break space is not stripped and a
+     * control inside the filename stays content.
      * Illegal characters are replaced —
      * controls (DEL and the C1 range included) and the invisible
      * direction marks, embeddings, overrides, and isolates with
@@ -216,13 +297,17 @@ object BrowserDownload {
      * lookalikes of the forbidden characters and the dot
      * (fullwidth, small-form, ideographic and halfwidth
      * forms, the slash operators and remaining diagonals,
-     * big, dotted and very heavy forms included, the
+     * big, dotted and very heavy forms, the set minus,
+     * and the double and triple solidus included, the
      * vertical colon and question presentation forms, the
-     * vertical ideographic full stop, the one-dot leader)
+     * vertical ideographic full stop, the one-dot leader,
+     * and the operator, typographic and double prime
+     * quotation forms)
      * save as the plain characters they read as, so a name
      * cannot look like a path or gain a second extension
      * past a lookalike dot, while a fullwidth letter,
-     * script punctuation, a broken bar and ornaments stay
+     * script punctuation, a broken bar, curly double
+     * quotes and ornaments stay
      * as spelled — a
      * decomposed spelling
      * (e plus a combining accent) saves in the composed form
@@ -447,17 +532,45 @@ object BrowserDownload {
         // the same file as the slash spelling), so the namer
         // reads it the same way instead of flattening the whole
         // tail into the filename. Done before decoding, so an
-        // encoded backslash (%5C) stays filename content.
-        val withoutQuery = url.replace('\\', '/').substringBefore('?').substringBefore('#')
+        // encoded backslash (%5C) stays filename content. A tab
+        // or newline anywhere in the address is removed before
+        // parsing, as the loader removes it, so one inside a
+        // dot segment or a name is not filename content either,
+        // and leading or trailing C0 controls and spaces strip
+        // from the address as the loader strips them, so a root
+        // download spelled with them still has no path segment
+        // to name it after its host. Only those strip: a
+        // no-break space at the edge is not the loader's to
+        // remove, and a control inside a filename is content.
+        val withoutQuery =
+            url
+                .replace(Regex("[\t\r\n]"), "")
+                .trim { it <= ' ' }
+                .replace('\\', '/')
+                .substringBefore('?')
+                .substringBefore('#')
         // Only a path segment names the file. A download served
         // from the site root (https://example.com?download=1) has
         // no path, and its authority — host, credentials, port —
         // is not a filename; the MIME fallback names that one.
+        // A special scheme's slashes repair however they are
+        // spelled — missing, single, or extra all introduce
+        // the same authority (https:example.com,
+        // https:/example.com and https:///example.com load
+        // https://example.com/) — and so do a scheme-relative
+        // address's extra slashes, so the authority starts
+        // after every slash the spelling carries there, and
+        // a root download in any of those spellings has no
+        // path segment to name it after the host. A doubled
+        // slash later, inside the path, stays path.
+        val specialScheme = Regex("""(?i)^(https?|ftp|wss?):/*""").find(withoutQuery)
         val schemeEnd = withoutQuery.indexOf("://")
         val authorityStart =
             when {
+                specialScheme != null -> specialScheme.range.last + 1
                 schemeEnd >= 0 -> schemeEnd + 3
-                withoutQuery.startsWith("//") -> 2
+                withoutQuery.startsWith("//") ->
+                    withoutQuery.takeWhile { it == '/' }.length
                 else -> -1
             }
         val path =
@@ -481,8 +594,34 @@ object BrowserDownload {
         // the same download spelled with and without the
         // trailing slash is the same name. An extension-only
         // tail (.zip) names something and is not skipped.
-        return path
-            .split('/')
+        // Dot segments resolve first, as the loader resolves
+        // them before loading: /files/.. is the site root, so
+        // that download names nothing here and the MIME
+        // fallback names it, instead of the directory the
+        // address leaves. The encoded spellings are dot
+        // segments too (.%2e, %2e., %2e%2e, %2e alone), a
+        // single dot leaves its directory standing, and an
+        // empty segment is a segment a following double dot
+        // leaves (/a//.. is /a/), so empty segments stay on
+        // the stack for the resolution even though the tail
+        // judgement below skips them as naming nothing.
+        // Path parameters are not segment text either, so a
+        // dot segment carrying them — the session-rewritten
+        // parent link, /report.pdf/..;jsessionid=… — is
+        // still a dot segment and resolves the same way,
+        // while an encoded semicolon is segment content and
+        // the segment it sits in is no dot segment.
+        val resolved =
+            path.split('/').fold(mutableListOf<String>()) { stack, part ->
+                when (part.substringBefore(';').lowercase()) {
+                    "..", ".%2e", "%2e.", "%2e%2e" ->
+                        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+                    ".", "%2e" -> Unit
+                    else -> stack.add(part)
+                }
+                stack
+            }
+        return resolved
             .asReversed()
             .firstNotNullOfOrNull { part ->
                 val raw = part.substringBefore(';').trim()
@@ -902,6 +1041,9 @@ internal object DownloadNameCharacters {
             0xFE68,
             0x2044,
             0x2215,
+            0x2216,
+            0x2AFD,
+            0x2AFB,
             0x29F5,
             0x29F8,
             0x29F6,
@@ -915,6 +1057,59 @@ internal object DownloadNameCharacters {
             0x1F67C,
             0x1F67D,
             0xFE16,
+            0x2217,
+            0x204E,
+            0x23D0,
+            0x2982,
+            0x205D,
+            0x2AF6,
+            0x2047,
+            0x2033,
+            0x2057,
+            0x02BA,
+            0x301D,
+            0x301E,
+            0x301F,
+            0x2758,
+            0x2759,
+            0x275A,
+            0x2223,
+            0x2225,
+            0x2502,
+            0x2503,
+            0x2551,
+            0x23AE,
+            0x2980,
+            0x2AF4,
+            0x2AFE,
+            0x2224,
+            0x2226,
+            0x27E8,
+            0x27E9,
+            0x3008,
+            0x3009,
+            0x27EA,
+            0x27EB,
+            0x29FC,
+            0x29FD,
+            0xFE3F,
+            0xFE40,
+            0xFE3D,
+            0xFE3E,
+            0x2329,
+            0x232A,
+            0x2034,
+            0x2036,
+            0x2037,
+            0x02EE,
+            0x02C2,
+            0x02C3,
+            0x02C8,
+            0x02CC,
+            0x02D0,
+            0x02D1,
+            0x02F8,
+            0xA789,
         )
 
     /**
@@ -1138,19 +1333,31 @@ internal object ContentDispositionFilename {
             val segmentMatch = continuationName.matchEntire(name)
             when {
                 name == "filename*" -> {
-                    if (extended.isNullOrBlank()) {
+                    // A repeated parameter whose first value
+                    // names nothing shadows nothing: the real
+                    // name in the second one counts, while a
+                    // first real name still wins.
+                    if (!namesSomething(extendedFilename(extended) to false)) {
                         extended = parameterValue(value, bareWhole = true)
                     }
                 }
                 name == "filename" -> {
-                    if (plain.isNullOrBlank()) {
+                    if (!namesSomething(plain to false)) {
                         plain = parameterValue(value, bareWhole = false)
                     }
                 }
                 segmentMatch != null -> {
                     val index = segmentMatch.groupValues[1].toIntOrNull()
                     val encoded = segmentMatch.groupValues[2] == "*"
-                    if (index != null && index !in continuation) {
+                    val existing = index?.let { continuation[it] }
+                    // A repeated segment whose first value
+                    // names nothing shadows nothing: the
+                    // real fragment in the second one
+                    // counts, while a first real fragment
+                    // still wins.
+                    if (index != null &&
+                        !namesSomething(existing)
+                    ) {
                         continuation[index] =
                             parameterValue(value, bareWhole = encoded) to encoded
                     }
@@ -1166,13 +1373,25 @@ internal object ContentDispositionFilename {
         // so the real name beside it (or in the URL)
         // counts instead of the download landing as
         // "download" or an underscore.
-        return extendedFilename(extended)?.takeIf { namesSomething(it) }
-            ?: continuationFilename(continuation)?.takeIf { namesSomething(it) }
-            ?: plain?.takeIf { namesSomething(it) }
+        return extendedFilename(extended)?.takeIf { namesSomething(it to false) }
+            ?: continuationFilename(continuation)?.takeIf { namesSomething(it to false) }
+            ?: plain?.takeIf { namesSomething(it to false) }
     }
 
-    /** A header name that survives the sanitiser as a name. */
-    private fun namesSomething(name: String): Boolean = name.isNotBlank() && !DownloadNameCharacters.namesNothing(name)
+    /** A header name that survives the sanitiser as a name;
+     * no name at all names nothing. An encoded continuation
+     * segment is judged decoded, charset prefix and all. */
+    private fun namesSomething(segment: Pair<String?, Boolean>?): Boolean {
+        val judged =
+            if (segment?.second == true) {
+                extendedFilename(segment.first)
+            } else {
+                segment?.first
+            }
+        return judged != null &&
+            judged.isNotBlank() &&
+            !DownloadNameCharacters.namesNothing(judged)
+    }
 
     /**
      * The RFC 5987 name decoded: `filename*=UTF-8'en'%encoded`

@@ -4832,7 +4832,7 @@ class TelegramManager(
     private val messageModelFlow: MessageModelFlow by lazy {
         MessageModelFlow(
             messages = _messages,
-            chats = _chats,
+            findChatById = { chatId -> synchronized(chatMap) { chatMap[chatId] } },
             availableMessageEffectIds = _availableMessageEffectIds,
             messageExtractFlow = messageExtractFlow,
             extractMediaFileInfo = { content -> extractMediaFileInfo(content) },
@@ -4857,7 +4857,7 @@ class TelegramManager(
     private val messageListFlow: MessageListFlow by lazy {
         MessageListFlow(
             messages = _messages,
-            chats = chats,
+            findChatById = { chatId -> synchronized(chatMap) { chatMap[chatId] } },
             mutateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },
@@ -5525,7 +5525,7 @@ class TelegramManager(
         SecretChatFlow(
             scope = scope,
             tdClient = { tdClient },
-            chats = chats,
+            findChatById = { chatId -> synchronized(chatMap) { chatMap[chatId] } },
             mutateChat = { chatId, transform ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false, transform = transform)
             },

@@ -7,7 +7,6 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PinnedBannerPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.TdApi
 
@@ -27,7 +26,7 @@ import org.drinkless.tdlib.TdApi
 @Suppress("LongParameterList")
 class MessageListFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: StateFlow<List<ChatModel>>,
+    private val findChatById: (Long) -> ChatModel?,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
@@ -57,7 +56,7 @@ class MessageListFlow(
         val chatId = msgs.first().chatId
         val existing = messages.value[chatId].orEmpty()
         val existingMap = existing.associateBy { it.id }
-        val chat = chats.value.find { it.id == chatId }
+        val chat = findChatById(chatId)
         val pinnedIds = chat?.getEffectivePinnedMessageIds() ?: emptyList()
 
         val list =
