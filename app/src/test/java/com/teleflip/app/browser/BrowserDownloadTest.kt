@@ -4183,4 +4183,80 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (1).pdf"), otherHost)
     }
+
+    @Test
+    fun testResumeIdentityReadsPercentSpelledHostAsLoaderDoes() {
+        // A percent-spelled host and the same host spelled
+        // plain are one host to the loader: it decodes the
+        // percent spellings before connecting — an encoded
+        // letter, an encoded dot between labels, and an
+        // encoded script spelling it then converts to
+        // punycode included. The identity sidecar kept the
+        // spelling raw, so a re-tap spelled the other way
+        // missed its own partial and started a numbered copy
+        // from scratch. The identity now judges and stores
+        // the decoded spelling, both ways round, while a
+        // spelling that decodes to a character no host may
+        // carry, a percent naming no byte, and a double
+        // encoding stay as spelled, and a different host
+        // still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://%65xample.com/report.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/report.pdf",
+            "https://example%2ecom/report.pdf",
+            "https://EXAMPLE%2ECOM/report.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "https://xn--mnchen-3ya.de/report.pdf",
+            DownloadIdentity.canonicalUrl("https://m%C3%BCnchen.de/report.pdf"),
+        )
+        assertEquals(
+            "https://faß.de/report.pdf",
+            DownloadIdentity.canonicalUrl("https://fa%C3%9F.de/report.pdf"),
+        )
+        assertEquals(
+            "https://127.0.0.1/report.pdf",
+            DownloadIdentity.canonicalUrl("https://127%2e0%2e0%2e1/report.pdf"),
+        )
+        assertEquals(
+            "https://exam%2Fple.com/report.pdf",
+            DownloadIdentity.canonicalUrl("https://exam%2fple.com/report.pdf"),
+        )
+        assertEquals(
+            "https://exam%20ple.com/report.pdf",
+            DownloadIdentity.canonicalUrl("https://exam%20ple.com/report.pdf"),
+        )
+        assertEquals(
+            "https://example%252ecom/report.pdf",
+            DownloadIdentity.canonicalUrl("https://example%252ecom/report.pdf"),
+        )
+        assertEquals(
+            "https://%zz.com/report.pdf",
+            DownloadIdentity.canonicalUrl("https://%zz.com/report.pdf"),
+        )
+        val otherHost =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://other.example/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), otherHost)
+    }
 }

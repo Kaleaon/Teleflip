@@ -1733,10 +1733,11 @@ internal object DownloadIdentity {
      * while a real password under an empty username and
      * an encoded at-sign are content. A host written in
      * its own script is converted to punycode before
-     * connecting, so that spelling and the punycode
+     * connecting, and a percent-spelled host is decoded
+     * before that, so those spellings and the plain
      * spelling are one download too, while a host the
      * platform converter reads differently from the
-     * loader stays as spelled.
+     * loader stays in its decoded spelling.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1858,32 +1859,51 @@ internal object DownloadIdentity {
     }
 
     /**
-     * A host as the loader reads it: without case, and a
-     * host written in its own script in the punycode
-     * spelling the loader converts it to before
-     * connecting, the ideographic full stop counting as
-     * a label separator. The platform converter reads a
-     * few characters differently from the loader — the
-     * sharp s it folds to a double s the loader keeps
-     * distinct, the final sigma, and the zero-width
-     * joiners — so a host carrying one stays as spelled
-     * rather than merging two hosts, as does a bracketed
-     * address, a percent-spelled host, and a host the
-     * converter refuses.
+     * A host as the loader reads it: without case, a
+     * percent spelling decoded — an encoded letter, an
+     * encoded dot between labels, an encoded script
+     * spelling alike — and a host written in its own
+     * script in the punycode spelling the loader converts
+     * it to before connecting, the ideographic full stop
+     * counting as a label separator. The platform
+     * converter reads a few characters differently from
+     * the loader — the sharp s it folds to a double s the
+     * loader keeps distinct, the final sigma, and the
+     * zero-width joiners — so a host carrying one stays
+     * in its decoded spelling rather than merging two
+     * hosts, as does a bracketed address, a spelling
+     * that decodes to a character no host may carry or
+     * names no byte, and a host the converter refuses.
      */
     private fun canonicalHost(host: String): String {
         val lowered = host.lowercase()
-        val spelledPlain = host.startsWith("[") || '%' in host
-        val unconvertible =
-            host.all { it <= '\u007F' } || host.any { it in "ßς\u200C\u200D" }
-        return when {
-            spelledPlain || unconvertible -> lowered
-            else ->
+        if (host.startsWith("[")) return lowered
+        val decoded =
+            if ('%' in host) {
                 try {
-                    IDN.toASCII(host).lowercase()
+                    // A plus in a host is a plus, not the
+                    // space a form encoding reads it as.
+                    URLDecoder.decode(host.replace("+", "%2B"), "UTF-8")
                 } catch (_: IllegalArgumentException) {
-                    lowered
+                    return lowered
                 }
+            } else {
+                host
+            }
+        val forbidden =
+            decoded.isEmpty() ||
+                decoded.any { it <= ' ' || it == '\u007F' || it in "#%/:<>?@[\\]^|\uFFFD" }
+        if (forbidden) return lowered
+        val unconvertible =
+            decoded.all { it <= '\u007F' } || decoded.any { it in "ßς\u200C\u200D" }
+        return if (unconvertible) {
+            decoded.lowercase()
+        } else {
+            try {
+                IDN.toASCII(decoded).lowercase()
+            } catch (_: IllegalArgumentException) {
+                lowered
+            }
         }
     }
 
