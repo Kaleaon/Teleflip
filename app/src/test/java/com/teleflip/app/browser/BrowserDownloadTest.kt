@@ -1823,4 +1823,61 @@ class BrowserDownloadTest {
         assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, capped.length)
         assertTrue(capped, capped.endsWith(".properties"))
     }
+
+    @Test
+    fun testReservedDeviceNameIsNotSavedAsIs() {
+        // Downloads land in the public Downloads folder or on
+        // the SD card, where a reserved device name — CON,
+        // PRN, AUX, NUL, COM1, LPT9, in any case, with or
+        // without an extension after it — is not a file a
+        // PC can open, copy or delete; the name saved as-is
+        // and only failed there. It now saves with a leading
+        // underscore, the rest of the name untouched, while
+        // a name merely starting with those letters
+        // (console, auxiliary, com10) is ordinary spelling
+        // and stays.
+        val named =
+            listOf(
+                Triple("CON", "application/pdf", "_CON.pdf"),
+                Triple("con.txt", "text/plain", "_con.txt"),
+                Triple("Prn", "text/plain", "_Prn.txt"),
+                Triple("AUX.mp3", "audio/mpeg", "_AUX.mp3"),
+                Triple("nul", "application/zip", "_nul.zip"),
+                Triple("COM1", "text/plain", "_COM1.txt"),
+                Triple("lpt9.log", "text/plain", "_lpt9.log"),
+                Triple("com0", "text/plain", "_com0.txt"),
+                Triple("CONIN$", "text/plain", "_CONIN$.txt"),
+                Triple("conout$.txt", "text/plain", "_conout$.txt"),
+                Triple("COM\u00B9.txt", "text/plain", "_COM\u00B9.txt"),
+                Triple("console.txt", "text/plain", "console.txt"),
+                Triple("auxiliary.txt", "text/plain", "auxiliary.txt"),
+                Triple("com10.txt", "text/plain", "com10.txt"),
+                Triple("mycon.txt", "text/plain", "mycon.txt"),
+            )
+        for ((name, mime, expected) in named) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor("https://example.com/$name", null, mime),
+            )
+        }
+        // However the name arrives — a header name, and one
+        // whose reserved stem carries a compound extension.
+        assertEquals(
+            "_con.tar.gz",
+            BrowserDownload.filenameFor(
+                "https://example.com/get",
+                "attachment; filename=\"con.tar.gz\"",
+                "application/gzip",
+            ),
+        )
+        assertEquals(
+            "_aux",
+            BrowserDownload.filenameFor(
+                "https://example.com/get",
+                "attachment; filename=\"aux.\"",
+                null,
+            ),
+        )
+    }
 }

@@ -72,6 +72,31 @@ object BrowserDownload {
         )
 
     /**
+     * Reserved device names: downloads land in the public
+     * Downloads folder or on the SD card, where CON, PRN,
+     * AUX, NUL and the COM/LPT ports — in any case, with
+     * or without an extension after them — are not files
+     * a PC can open, copy or delete. They save with a
+     * leading underscore instead; a name merely starting
+     * with those letters is ordinary spelling.
+     */
+    private val RESERVED_DEVICE_NAMES =
+        setOf(
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "CONIN$",
+            "CONOUT$",
+            "COM\u00B9",
+            "COM\u00B2",
+            "COM\u00B3",
+            "LPT\u00B9",
+            "LPT\u00B2",
+            "LPT\u00B3",
+        ) + (0..9).flatMap { listOf("COM$it", "LPT$it") }
+
+    /**
      * Lookalikes of the forbidden characters and the dot —
      * fullwidth, small-form, ideographic and halfwidth forms,
      * the slash operators and remaining diagonals (big,
@@ -192,7 +217,13 @@ object BrowserDownload {
      * trimming to leave standing, so the fallback stem names
      * it with its own extension kept, while a leading dot
      * before a real stem keeps that stem), while interior
-     * dots and spaces stay — and the finished name
+     * dots and spaces stay — a reserved device stem (CON,
+     * PRN, AUX, NUL, a COM/LPT port, in any case, with or
+     * without an extension after it) is not a file on the
+     * public/SD storage downloads land on, so it saves
+     * with a leading underscore while a longer stem that
+     * merely starts with those letters stays — and the
+     * finished name
      * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
      * surrogate pair — so a hostile header can never smuggle
@@ -531,7 +562,21 @@ object BrowserDownload {
         // in turn left ". report.pdf" leading with a space
         // and "report.pdf ." trailing with one, and a name
         // of only dots and spaces was not blank at all.
-        return mapped.trim { it == '.' || it.isWhitespace() }
+        val trimmed = mapped.trim { it == '.' || it.isWhitespace() }
+        return unreserveDeviceName(trimmed)
+    }
+
+    /**
+     * A reserved device stem (CON, aux, COM1, lpt9.log) is
+     * not a file on the public/SD storage downloads land
+     * on, whatever extension follows it, so it saves with
+     * a leading underscore; the rest of the name is
+     * untouched, and a longer stem that merely starts
+     * with those letters (console, com10) stays.
+     */
+    private fun unreserveDeviceName(name: String): String {
+        val stem = name.substringBefore('.').trimEnd(' ').uppercase()
+        return if (stem in RESERVED_DEVICE_NAMES) "_$name" else name
     }
 
     /**
