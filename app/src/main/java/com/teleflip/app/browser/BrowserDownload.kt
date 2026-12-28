@@ -1702,8 +1702,8 @@ internal object DownloadIdentity {
      * missing, single, or extra all introduce the same
      * authority — and a scheme-relative address's extra
      * slashes likewise, so those spellings are one
-     * download too. A backslash in the query or fragment
-     * is content, an encoded backslash is content, and a
+     * download too. A backslash in the query is content,
+     * an encoded backslash is content, and a
      * backslash in a non-special scheme is content. The
      * scheme and host are read without case and the
      * scheme's default port drops however it is spelled
@@ -1716,7 +1716,12 @@ internal object DownloadIdentity {
      * address with no path loads the root path, so those
      * spellings are one download too, while a dot segment
      * carrying path parameters and an empty segment are
-     * content the loader keeps.
+     * content the loader keeps. The fragment is never
+     * sent to the server — it names a place inside the
+     * file — so an address carrying one and the bare
+     * address are one download too, while the query is
+     * sent and stays, an empty query and an encoded hash
+     * included.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1731,9 +1736,11 @@ internal object DownloadIdentity {
                     "//" to stripped
                 else -> return stripped
             }
-        val tailStart = rest.indexOfFirst { it == '?' || it == '#' }
-        val head = if (tailStart < 0) rest else rest.substring(0, tailStart)
-        val tail = if (tailStart < 0) "" else rest.substring(tailStart)
+        val unfragmented = rest.substringBefore('#')
+        val tailStart = unfragmented.indexOf('?')
+        val head =
+            if (tailStart < 0) unfragmented else unfragmented.substring(0, tailStart)
+        val tail = if (tailStart < 0) "" else unfragmented.substring(tailStart)
         val authorityAndPath = head.replace('\\', '/').trimStart('/')
         if (authorityAndPath.isEmpty()) return stripped
         val pathStart = authorityAndPath.indexOf('/')

@@ -3896,4 +3896,78 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (3).pdf"), other)
     }
+
+    @Test
+    fun testResumeIdentityIgnoresFragmentAsLoaderDoes() {
+        // The fragment is never sent to the server: it
+        // names a place inside the file, so a link to
+        // report.pdf#page=2 fetches the same bytes as the
+        // bare address. The identity sidecar kept the
+        // fragment raw, so a re-tap without it (or at
+        // another page) missed its own partial and started
+        // a numbered copy from scratch. The identity now
+        // judges and stores the address without its
+        // fragment, both ways round. The query is sent, so
+        // a different query — an empty one included — is
+        // content, an encoded hash is content, and another
+        // address still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/report.pdf#page=2",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/report.pdf",
+            "https://example.com/report.pdf#page=9",
+            "https://example.com/report.pdf#",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "https://example.com/report.pdf?x=1",
+            DownloadIdentity.canonicalUrl(
+                "https://example.com/report.pdf?x=1#page=2",
+            ),
+        )
+        assertEquals(
+            "//example.com/report.pdf",
+            DownloadIdentity.canonicalUrl("//example.com/report.pdf#page=2"),
+        )
+        val emptyQuery =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/report.pdf?",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), emptyQuery)
+        emptyQuery.writeBytes(ByteArray(10))
+        val encodedHash =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/report%23x.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (2).pdf"), encodedHash)
+        encodedHash.writeBytes(ByteArray(10))
+        val otherQuery =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/report.pdf?x=1#page=2",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (3).pdf"), otherQuery)
+    }
 }
