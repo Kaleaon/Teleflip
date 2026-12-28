@@ -1712,7 +1712,11 @@ internal object DownloadIdentity {
      * path, query, and userinfo keep their case, a
      * non-default port is content, and a scheme-relative
      * address keeps its port, its scheme not being known
-     * here.
+     * here. Dot segments resolve before loading and an
+     * address with no path loads the root path, so those
+     * spellings are one download too, while a dot segment
+     * carrying path parameters and an empty segment are
+     * content the loader keeps.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1736,7 +1740,35 @@ internal object DownloadIdentity {
         val authority =
             if (pathStart < 0) authorityAndPath else authorityAndPath.substring(0, pathStart)
         val path = if (pathStart < 0) "" else authorityAndPath.substring(pathStart)
-        return prefix + canonicalAuthority(authority, scheme) + path + tail
+        return prefix + canonicalAuthority(authority, scheme) + canonicalPath(path) + tail
+    }
+
+    /**
+     * A path as the loader reads it: an empty path is
+     * the root path, a single-dot segment (however its
+     * dot is encoded) leaves its directory standing, and
+     * a double-dot segment leaves the segment before it,
+     * never climbing past the root. A dot segment at the
+     * end leaves a trailing slash. Empty segments stay,
+     * so a doubled slash inside the path is content, and
+     * a dot segment carrying path parameters is content
+     * too — only the exact segment resolves.
+     */
+    private fun canonicalPath(path: String): String {
+        if (path.isEmpty()) return "/"
+        val segments = path.substring(1).split('/')
+        val stack = mutableListOf<String>()
+        for ((index, segment) in segments.withIndex()) {
+            when (segment.lowercase()) {
+                ".", "%2e" -> if (index == segments.lastIndex) stack.add("")
+                "..", ".%2e", "%2e.", "%2e%2e" -> {
+                    if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+                    if (index == segments.lastIndex) stack.add("")
+                }
+                else -> stack.add(segment)
+            }
+        }
+        return "/" + stack.joinToString("/")
     }
 
     /**

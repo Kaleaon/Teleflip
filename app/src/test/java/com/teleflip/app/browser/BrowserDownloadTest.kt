@@ -3801,4 +3801,99 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (3).pdf"), other)
     }
+
+    @Test
+    fun testResumeIdentityResolvesDotSegmentsAsLoader() {
+        // The loader resolves dot segments before loading
+        // and gives an address with no path the root path,
+        // so those spellings are one download. The identity
+        // sidecar kept them raw, so a re-tap in the clean
+        // spelling missed its own partial and started a
+        // numbered copy from scratch. The identity now
+        // judges and stores the address as the loader reads
+        // it, both ways round. A dot segment carrying path
+        // parameters is content to the loader, an empty
+        // segment is a segment, and another address still
+        // dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/files/../report.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/report.pdf",
+            "https://example.com/./report.pdf",
+            "https://example.com/files/%2e%2e/report.pdf",
+            "https://example.com/a/b/../../report.pdf",
+            "https://example.com/%2E/report.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "https://example.com/",
+            DownloadIdentity.canonicalUrl("https://example.com"),
+        )
+        assertEquals(
+            "https://example.com/?x=1",
+            DownloadIdentity.canonicalUrl("https://example.com?x=1"),
+        )
+        assertEquals(
+            "//example.com/",
+            DownloadIdentity.canonicalUrl("//example.com"),
+        )
+        assertEquals(
+            "https://example.com/files/",
+            DownloadIdentity.canonicalUrl("https://example.com/files/."),
+        )
+        assertEquals(
+            "https://example.com/files/",
+            DownloadIdentity.canonicalUrl(
+                "https://example.com/files/report.pdf/..",
+            ),
+        )
+        assertEquals(
+            "https://example.com/a/",
+            DownloadIdentity.canonicalUrl("https://example.com/a//.."),
+        )
+        assertEquals(
+            "https://example.com/a//",
+            DownloadIdentity.canonicalUrl("https://example.com/a//."),
+        )
+        val parameterDot =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/files/..;jsessionid=x/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), parameterDot)
+        parameterDot.writeBytes(ByteArray(10))
+        val emptySegment =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com//report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (2).pdf"), emptySegment)
+        emptySegment.writeBytes(ByteArray(10))
+        val other =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://other.example/files/../report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (3).pdf"), other)
+    }
 }
