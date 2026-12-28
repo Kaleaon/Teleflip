@@ -3535,4 +3535,56 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testResumeIdentityReadsUrlAsLoaderReadsIt() {
+        // The loader removes tabs and newlines anywhere in
+        // the address and strips C0 controls and spaces at
+        // its edges before loading, so a download spelled
+        // with them is the same download as the clean
+        // spelling. The sidecar kept the raw spelling, so
+        // the clean re-tap missed its own partial and
+        // started a numbered copy from scratch — and a
+        // newline in the spelling broke the sidecar's two
+        // lines outright, so that partial could never
+        // resume at all. The identity now reads the
+        // address as the loader reads it, both ways round,
+        // while another address still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                " https://example.com/rep\tort.pdf\n",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        val resumed =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/report.pdf",
+                1024L,
+            )
+        assertEquals(spelled, resumed)
+        val respelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "\u0001https://example.com/report.pdf ",
+                1024L,
+            )
+        assertEquals(spelled, respelled)
+        val other =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                " https://other.example/report.pdf\n",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), other)
+    }
 }

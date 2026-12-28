@@ -432,9 +432,21 @@ object BrowserDownload {
             // starting from scratch. Two stated sizes that
             // differ are a changed file and still dedup,
             // and another URL never matches, stated or not.
+            // The address is judged as the loader reads it:
+            // tabs and newlines anywhere in it are removed
+            // and C0 controls and spaces at its edges strip
+            // before loading, so a download spelled with
+            // them is the same download as the clean
+            // spelling, whichever way round the two taps
+            // arrive. Kept raw, the spelling missed its own
+            // partial and started a numbered copy from
+            // scratch — and a newline in it broke the
+            // sidecar's two lines outright, so that partial
+            // could never resume at all.
             val sameDownload =
                 identity != null &&
-                    identity.first == url &&
+                    DownloadIdentity.canonicalUrl(identity.first) ==
+                    DownloadIdentity.canonicalUrl(url) &&
                     (identity.second == contentLength || identity.second < 0 || contentLength < 0)
             if (sameDownload) {
                 // The sidecar learns a size stated now; a
@@ -1672,6 +1684,17 @@ internal object DownloadIdentity {
     /** Sidecar suffix recording which download a partial file belongs to. */
     const val IDENTITY_SUFFIX = ".download"
 
+    /**
+     * The address as the loader reads it: tabs and newlines
+     * anywhere in it are removed and C0 controls and spaces
+     * at its edges strip before loading, so the spelling
+     * carrying them and the clean spelling are one
+     * download. Only those strip: a no-break space at the
+     * edge is not the loader's to remove, and a control
+     * inside the address is content.
+     */
+    fun canonicalUrl(url: String): String = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
+
     /** The sidecar that records which download a file belongs to. */
     fun identityFileFor(targetFile: File): File = File(targetFile.parentFile, targetFile.name + IDENTITY_SUFFIX)
 
@@ -1701,7 +1724,12 @@ internal object DownloadIdentity {
     ) {
         try {
             targetFile.parentFile?.mkdirs()
-            identityFileFor(targetFile).writeText("$url\n$contentLength")
+            // Stored as the loader reads it, so the sidecar
+            // holds the one spelling both taps judge by —
+            // and a newline in the raw spelling cannot
+            // break its two lines.
+            identityFileFor(targetFile)
+                .writeText("${canonicalUrl(url)}\n$contentLength")
         } catch (_: IOException) {
             // Best-effort: without the sidecar the download still
             // runs, it just cannot resume on the next tap.
