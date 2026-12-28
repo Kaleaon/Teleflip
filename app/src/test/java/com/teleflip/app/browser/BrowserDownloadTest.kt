@@ -2775,4 +2775,62 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testDotSegmentWithPathParametersStillResolves() {
+        // Path parameters are not segment text, so a dot
+        // segment carrying them — the session-rewritten
+        // parent link a servlet container sends — is
+        // still a dot segment: /report.pdf/..;jsessionid
+        // is the site root and names nothing, not the
+        // file the address leaves, and the encoded dot
+        // spellings resolve the same way. A single dot
+        // with parameters leaves its directory standing,
+        // a real file after the resolution still names
+        // the download, and an encoded semicolon is
+        // filename content, not a parameter.
+        for (url in listOf(
+            "https://example.com/report.pdf/..;jsessionid=ABC123",
+            "https://example.com/files/%2e%2e;jsessionid=ABC123",
+            "https://example.com/files/.%2E;jsessionid=ABC123",
+        )) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "a.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/b/..;jsessionid=ABC123/",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "files.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/.;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a/b/..;jsessionid=ABC123/report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            ";jsessionid=ABC123.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/..%3Bjsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
 }

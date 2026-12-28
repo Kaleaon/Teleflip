@@ -205,8 +205,11 @@ object BrowserDownload {
      * in the sanitiser), and dot segments resolve as the
      * loader resolves them before loading — `/files/..` is
      * the site root and names nothing, the encoded dot
-     * spellings and a tab the loader removes included,
-     * while a single dot leaves its directory standing and
+     * spellings, a tab the loader removes, and a dot
+     * segment carrying path parameters
+     * (`/report.pdf/..;jsessionid=…`, whose parameters are
+     * not segment text) included, while a single dot
+     * leaves its directory standing and
      * an empty segment is what a following double dot
      * leaves, and leading or trailing C0 controls and
      * spaces strip from the address as the loader strips
@@ -540,9 +543,15 @@ object BrowserDownload {
         // leaves (/a//.. is /a/), so empty segments stay on
         // the stack for the resolution even though the tail
         // judgement below skips them as naming nothing.
+        // Path parameters are not segment text either, so a
+        // dot segment carrying them — the session-rewritten
+        // parent link, /report.pdf/..;jsessionid=… — is
+        // still a dot segment and resolves the same way,
+        // while an encoded semicolon is segment content and
+        // the segment it sits in is no dot segment.
         val resolved =
             path.split('/').fold(mutableListOf<String>()) { stack, part ->
-                when (part.lowercase()) {
+                when (part.substringBefore(';').lowercase()) {
                     "..", ".%2e", "%2e.", "%2e%2e" ->
                         if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
                     ".", "%2e" -> Unit
