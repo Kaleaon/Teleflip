@@ -414,6 +414,88 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testSingleQuotedContentDispositionFilename() {
+        // Sloppy servers single-quote the filename instead of
+        // double-quoting it (the platform's own guesser reads
+        // that spelling too). The quotes are quoting, not name
+        // text: left in, the saved file carried them and gained
+        // a second extension, because the quoted tail is not an
+        // extension. A space or semicolon inside the quotes is
+        // name content, as in the double-quoted form.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='report.pdf'",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='my report.pdf'",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='a;b.pdf'; size=12",
+                "application/pdf",
+            ),
+        )
+        // Filename-looking text inside another single-quoted
+        // value is that value's content, not a parameter.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note='see; filename=decoy.pdf'; filename=real.pdf",
+                "application/pdf",
+            ),
+        )
+        // An apostrophe that is not quoting stays: unquoted and
+        // double-quoted names keep theirs, and the RFC 5987
+        // form's own single quotes still parse as before.
+        assertEquals(
+            "O'Brien.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=O'Brien.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "O'Brien.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"O'Brien.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''report.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        // An empty single-quoted name names nothing, so the URL
+        // segment names the download.
+        assertEquals(
+            "from-url.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/from-url.pdf",
+                "attachment; filename=''",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testControlAndBidiCharactersDoNotSurviveInFilename() {
         // A right-to-left override can make the saved name read
         // as a different extension than the file really has, so

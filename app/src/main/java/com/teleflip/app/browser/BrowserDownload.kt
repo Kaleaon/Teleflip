@@ -56,10 +56,14 @@ object BrowserDownload {
      * form's language tag is skipped and its bytes decoded in the
      * charset it names (a blank extended name falls back to the
      * plain one beside it), an escaped quote in a quoted name is
-     * content, and a `+` — in the header or the URL path — is a
-     * plus, never a space; a stray `%` that is not an escape is
-     * a literal percent and does not block the escapes around
-     * it from decoding. A URL with no path segment (a download
+     * content, a single-quoted name (the sloppy spelling some
+     * servers send) is read as quoted too — its spaces and
+     * semicolons are name content, while an apostrophe inside an
+     * unquoted or double-quoted name stays — and a `+` — in the
+     * header or the URL path — is a plus, never a space; a stray
+     * `%` that is not an escape is a literal percent and does not
+     * block the escapes around it from decoding. A URL with no
+     * path segment (a download
      * served from the site root) is named by the MIME fallback,
      * never after its host, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
@@ -357,12 +361,12 @@ internal object ContentDispositionFilename {
         val segments = mutableListOf<String>()
         val current = StringBuilder()
         var inQuotes = false
+        var inSingleQuotes = false
         var index = 0
         while (index < header.length) {
             val ch = header[index]
             val next = header.getOrNull(index + 1)
-            val isEscape = ch == '\\' && (next == '"' || next == '\\')
-            if (inQuotes && isEscape) {
+            if (isQuotedEscape(ch, next, inQuotes, inSingleQuotes)) {
                 // An escaped quote or backslash is content and
                 // does not close the quoted value.
                 current.append(ch).append(next)
@@ -370,11 +374,15 @@ internal object ContentDispositionFilename {
                 continue
             }
             when {
-                ch == '"' -> {
+                ch == '"' && !inSingleQuotes -> {
                     inQuotes = !inQuotes
                     current.append(ch)
                 }
-                ch == ';' && !inQuotes -> {
+                isSingleQuoteToggle(ch, inQuotes, inSingleQuotes, current) -> {
+                    inSingleQuotes = !inSingleQuotes
+                    current.append(ch)
+                }
+                ch == ';' && !inQuotes && !inSingleQuotes -> {
                     segments.add(current.toString())
                     current.clear()
                 }
@@ -386,19 +394,56 @@ internal object ContentDispositionFilename {
         return segments
     }
 
+    /** Whether [ch] escapes the quote character [next] inside a quoted value. */
+    private fun isQuotedEscape(
+        ch: Char,
+        next: Char?,
+        inQuotes: Boolean,
+        inSingleQuotes: Boolean,
+    ): Boolean {
+        if (ch != '\\') return false
+        return if (inQuotes) {
+            next == '"' || next == '\\'
+        } else {
+            inSingleQuotes && next == '\''
+        }
+    }
+
+    /**
+     * Whether [ch] opens or closes a single-quoted value: a
+     * single quote opening a parameter value is quoting (the
+     * sloppy spelling some servers send), while one anywhere
+     * else — an apostrophe in an unquoted name, the RFC 5987
+     * form's own quotes — is content and toggles nothing.
+     */
+    private fun isSingleQuoteToggle(
+        ch: Char,
+        inQuotes: Boolean,
+        inSingleQuotes: Boolean,
+        current: StringBuilder,
+    ): Boolean {
+        if (ch != '\'' || inQuotes) return false
+        return inSingleQuotes || current.trimEnd().endsWith('=')
+    }
+
     /**
      * A parameter's value: a quoted string with its escapes read
      * (a lone backslash, as in a Windows-style path, is left for
-     * the sanitiser, not swallowed as an escape), or a bare value
-     * — whole for the RFC 5987 form, whose encoded part may carry
-     * a sloppy unencoded space, and up to the first space for the
-     * plain form, where a space ends the token.
+     * the sanitiser, not swallowed as an escape) — double-quoted
+     * by the grammar, or single-quoted in the sloppy spelling
+     * some servers send, for the plain form only, since the
+     * RFC 5987 form's own single quotes are its syntax — or a
+     * bare value: whole for the RFC 5987 form, whose encoded
+     * part may carry a sloppy unencoded space, and up to the
+     * first space for the plain form, where a space ends the
+     * token.
      */
     private fun parameterValue(
         value: String,
         bareWhole: Boolean,
     ): String {
-        if (!value.startsWith('"')) {
+        val quote = value.firstOrNull()
+        if (quote != '"' && (quote != '\'' || bareWhole)) {
             return if (bareWhole) value else value.takeWhile { !it.isWhitespace() }
         }
         val name = StringBuilder()
@@ -407,11 +452,11 @@ internal object ContentDispositionFilename {
             val ch = value[index]
             val next = value.getOrNull(index + 1)
             when {
-                ch == '\\' && (next == '"' || next == '\\') -> {
+                ch == '\\' && (next == quote || (quote == '"' && next == '\\')) -> {
                     name.append(next)
                     index += 2
                 }
-                ch == '"' -> return name.toString()
+                ch == quote -> return name.toString()
                 else -> {
                     name.append(ch)
                     index++
