@@ -930,6 +930,62 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testSupplementaryInvisibleCharactersDoNotSurviveInFilename() {
+        // Invisible characters past the basic plane arrive as
+        // surrogate pairs, which a character-wise map cannot
+        // judge: tag characters and the musical format controls
+        // rode into the saved name whole, and the combining
+        // grapheme joiner (U+034F, a mark, not a format
+        // character) with them. Each is one invisible character,
+        // so each leaves one underscore, however it arrives.
+        assertEquals(
+            "a_b_c_d_e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uDB40\uDC61b\uDB40\uDC62c\uD834\uDD73d\u034Fe.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%F3%A0%81%A1.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%CD%8Fb.pdf",
+                "application/pdf",
+            ),
+        )
+        // Visible supplementary characters are spelling: an
+        // emoji, a Gothic letter and a musical symbol stay, and
+        // so does a subdivision flag, which is written with tag
+        // characters after the black flag.
+        assertEquals(
+            "😀𐍈𝄞.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"😀𐍈𝄞.png\"",
+                "image/png",
+            ),
+        )
+        assertEquals(
+            "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F.png",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65" +
+                    "\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F.png\"",
+                "image/png",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

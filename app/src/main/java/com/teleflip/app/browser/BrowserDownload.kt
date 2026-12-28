@@ -44,6 +44,10 @@ object BrowserDownload {
      */
     const val MAX_FILENAME_BYTES = 240
 
+    /** Characters no filesystem here accepts in a filename. */
+    private val FORBIDDEN_FILENAME_CODE_POINTS =
+        setOf(0x2F, 0x5C, 0x3A, 0x2A, 0x3F, 0x22, 0x3C, 0x3E, 0x7C)
+
     /** A URL may be downloaded when the allow-list loads it in-page. */
     fun isDownloadable(url: String): Boolean = BrowserUrlPolicy.actionFor(url) == BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW
 
@@ -222,13 +226,22 @@ object BrowserDownload {
         // Persian spelling and emoji sequences are written
         // with them, and variation selectors are not format
         // characters, so emoji presentation keeps them.
-        val isInvisible = { ch: Char ->
-            ch.code == 0x2028 ||
-                ch.code == 0x2029 ||
+        // Judged by code point, not character: the invisible
+        // family past the basic plane (tag characters, the
+        // musical format controls) arrives as surrogate pairs
+        // a character-wise map cannot judge, and the combining
+        // grapheme joiner is a mark, not a format character,
+        // so it is named. A subdivision flag is written with
+        // tag characters after the black flag, so a tag
+        // sequence in that one place is spelling and stays.
+        val isInvisible = { codePoint: Int ->
+            codePoint == 0x2028 ||
+                codePoint == 0x2029 ||
+                codePoint == 0x034F ||
                 (
-                    Character.getType(ch) == Character.FORMAT.toInt() &&
-                        ch.code != 0x200C &&
-                        ch.code != 0x200D
+                    Character.getType(codePoint) == Character.FORMAT.toInt() &&
+                        codePoint != 0x200C &&
+                        codePoint != 0x200D
                 )
         }
         // One visible name, one saved name: a decomposed
@@ -238,19 +251,30 @@ object BrowserDownload {
         // files that dedup and resume cannot match. NFC only —
         // a ligature or fullwidth letter is the name as
         // spelled, not folded to its compatibility form.
-        val mapped =
-            Normalizer.normalize(raw, Normalizer.Form.NFC)
-                .map { ch ->
-                    if (
-                        ch in "/\\:*?\"<>|" ||
-                        Character.isISOControl(ch) ||
-                        isInvisible(ch)
-                    ) {
-                        '_'
-                    } else {
-                        ch
-                    }
-                }.joinToString("")
+        val normalized = Normalizer.normalize(raw, Normalizer.Form.NFC)
+        val mappedBuilder = StringBuilder()
+        var index = 0
+        while (index < normalized.length) {
+            val codePoint = Character.codePointAt(normalized, index)
+            val flagEnd =
+                if (codePoint == 0x1F3F4) tagSequenceEnd(normalized, index) else -1
+            if (flagEnd > index) {
+                mappedBuilder.append(normalized, index, flagEnd)
+                index = flagEnd
+            } else {
+                val forbidden =
+                    codePoint in FORBIDDEN_FILENAME_CODE_POINTS ||
+                        Character.isISOControl(codePoint) ||
+                        isInvisible(codePoint)
+                if (forbidden) {
+                    mappedBuilder.append('_')
+                } else {
+                    mappedBuilder.appendCodePoint(codePoint)
+                }
+                index += Character.charCount(codePoint)
+            }
+        }
+        val mapped = mappedBuilder.toString()
         // A name that is only an extension (".pdf") has no
         // stem: trimming the leading dot would leave the
         // extension standing as the stem and a second one
@@ -267,6 +291,34 @@ object BrowserDownload {
         // and "report.pdf ." trailing with one, and a name
         // of only dots and spaces was not blank at all.
         return mapped.trim { it == '.' || it.isWhitespace() }
+    }
+
+    /**
+     * End index of a subdivision flag starting at [start] (the
+     * black flag), or -1 when what follows is not a tag
+     * sequence: one or more tag characters closed by the
+     * cancel tag. Only that whole sequence is spelling; a
+     * stray tag character anywhere else is invisible.
+     */
+    private fun tagSequenceEnd(
+        text: String,
+        start: Int,
+    ): Int {
+        var index = start + Character.charCount(0x1F3F4)
+        var tags = 0
+        while (index < text.length) {
+            val codePoint = Character.codePointAt(text, index)
+            if (codePoint !in 0xE0020..0xE007E) break
+            tags++
+            index += Character.charCount(codePoint)
+        }
+        val cancelled =
+            index < text.length && Character.codePointAt(text, index) == 0xE007F
+        return if (tags > 0 && cancelled) {
+            index + Character.charCount(0xE007F)
+        } else {
+            -1
+        }
     }
 
     private fun ensureExtension(
