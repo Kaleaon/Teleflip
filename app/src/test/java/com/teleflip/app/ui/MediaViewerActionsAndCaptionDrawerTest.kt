@@ -128,7 +128,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
 
         val outboundWithCaption = photoMessage(id = 42L, caption = "Mountain trail", isOutbound = true)
         val options = MediaViewerActionsMenu.buildOptions(outboundWithCaption, dismissViewer, host)
-        val labels = options.map { it.title }
+        val labels = options.map { it.resolveTitle(context) }
         assertEquals(
             listOf(
                 "↩ Reply",
@@ -143,10 +143,10 @@ class MediaViewerActionsAndCaptionDrawerTest {
         )
 
         // Non-navigating actions keep viewer open.
-        options.first { it.title.contains("Forward") }.action()
-        options.first { it.title.contains("React") }.action()
-        options.first { it.title.contains("Copy Caption") }.action()
-        options.first { it.title.contains("Save Media") }.action()
+        options.first { it.resolveTitle(context).contains("Forward") }.action()
+        options.first { it.resolveTitle(context).contains("React") }.action()
+        options.first { it.resolveTitle(context).contains("Copy Caption") }.action()
+        options.first { it.resolveTitle(context).contains("Save Media") }.action()
         assertEquals(0, dismissedCount)
         assertEquals(
             listOf("forward:42", "react:42", "copy:Mountain trail", "save:42"),
@@ -155,20 +155,20 @@ class MediaViewerActionsAndCaptionDrawerTest {
 
         // Navigating/destructive actions dismiss before acting.
         events.clear()
-        options.first { it.title.contains("Reply") }.action()
+        options.first { it.resolveTitle(context).contains("Reply") }.action()
         assertEquals(listOf("dismiss", "reply:42"), events)
 
         events.clear()
-        options.first { it.title.contains("Edit Caption") }.action()
+        options.first { it.resolveTitle(context).contains("Edit Caption") }.action()
         assertEquals(listOf("dismiss", "edit:42"), events)
 
         events.clear()
-        options.first { it.title.contains("Delete Message") }.action()
+        options.first { it.resolveTitle(context).contains("Delete Message") }.action()
         assertEquals(listOf("dismiss", "delete:42"), events)
 
         // Inbound media without caption omits Copy Caption and Edit Caption.
         val inboundNoCaption = photoMessage(id = 43L, caption = "", isOutbound = false)
-        val inboundLabels = MediaViewerActionsMenu.buildOptions(inboundNoCaption, dismissViewer, host).map { it.title }
+        val inboundLabels = MediaViewerActionsMenu.buildOptions(inboundNoCaption, dismissViewer, host).map { it.resolveTitle(context) }
         assertFalse(inboundLabels.any { it.contains("Copy Caption") })
         assertFalse(inboundLabels.any { it.contains("Edit Caption") })
         assertEquals(5, inboundLabels.size)
@@ -362,7 +362,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
         assertEquals(View.GONE, btnCaption.visibility)
 
         // Now Back dismisses the viewer since caption is collapsed.
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
         assertFalse(dialog.isShowing)
     }
 
@@ -387,7 +387,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
         assertEquals("Collapse", dialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
 
         // onBackPressed collapses drawer instead of closing viewer.
-        dialog.onBackPressed()
+        dialog.onBackPressedDispatcher.onBackPressed()
         assertFalse(dialog.captionController!!.isExpanded)
         assertTrue(dialog.isShowing)
 

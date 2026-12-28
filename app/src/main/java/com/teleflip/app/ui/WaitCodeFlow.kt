@@ -54,6 +54,7 @@ class WaitCodeFlow(
         btnEditPhone: Button?,
     ) {
         val tf = views.etLoginInput()?.typeface
+        livLoginInput?.setAutofillPurpose(AutofillPurpose.SMS_OTP)
         if (state.isAlphanumeric) {
             livLoginInput?.let { liv ->
                 liv.visibility = View.VISIBLE
@@ -78,14 +79,15 @@ class WaitCodeFlow(
             views.etLoginInput()?.hint = "12345"
         }
         views.etLoginInput()?.typeface = tf
-        btnSubmit.text = "Verify Code"
+        btnSubmit.setText(R.string.ui_loginrenderflow_verify_code)
 
         if (state.errorMessage != null) {
             val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
+            tvStatus.contentDescription = null
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
         } else {
+            tvStatus.contentDescription = null
             tvStatus.text = formatWaitCodeStatus(state)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
@@ -135,10 +137,10 @@ class WaitCodeFlow(
     ) {
         val remaining = remainingResendSeconds(state)
         if (remaining > 0L) {
-            btnResendCode.text = "Resend via $nextMethod (${remaining}s)"
+            btnResendCode.text = btnResendCode.context.getString(R.string.ui_waitcodeflow_resend_via_s, nextMethod, remaining)
             btnResendCode.isEnabled = false
         } else {
-            btnResendCode.text = "Resend via $nextMethod"
+            btnResendCode.text = btnResendCode.context.getString(R.string.ui_waitcodeflow_resend_via, nextMethod)
             btnResendCode.isEnabled = !telegramManager.isAuthQueryInProgress
         }
     }

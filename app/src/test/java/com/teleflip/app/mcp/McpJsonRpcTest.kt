@@ -1,5 +1,6 @@
 package com.teleflip.app.mcp
 
+import com.teleflip.app.json.JsonValue
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,16 +35,6 @@ class McpJsonRpcTest {
         assertTrue(json.contains("\"id\":2"))
         assertTrue(json.contains("\"name\":\"transcribe_audio\""))
         assertTrue(json.contains("\"arguments\":{\"a\":1}"))
-    }
-
-    @Test
-    fun testBuildTranscribeArgumentsWithAndWithoutLanguage() {
-        val withLanguage = McpJsonRpc.buildTranscribeArguments("QUJD", "audio/mp4", "en")
-        assertTrue(withLanguage.contains("\"audio_base64\":\"QUJD\""))
-        assertTrue(withLanguage.contains("\"mime_type\":\"audio/mp4\""))
-        assertTrue(withLanguage.contains("\"language\":\"en\""))
-        val withoutLanguage = McpJsonRpc.buildTranscribeArguments("QUJD", "audio/mp4", null)
-        assertFalse(withoutLanguage.contains("language"))
     }
 
     @Test
@@ -420,66 +411,6 @@ class McpJsonRpcTest {
     }
 
     @Test
-    fun testParseSpeakResultHappyPath() {
-        val result = speakResult("""{"audio_base64":"UklGRg==","mime_type":"audio/wav","duration_seconds":1.5}""", isError = false)
-        val parsed = McpJsonRpc.parseSpeakResult(result)
-        assertFalse(parsed.isError)
-        assertNull(parsed.errorText)
-        assertEquals("audio/wav", parsed.mimeType)
-        assertEquals(1.5, parsed.durationSeconds!!, 0.001)
-        assertEquals(listOf<Byte>(0x52, 0x49, 0x46, 0x46), parsed.audioBytes.toList())
-        assertUnshowableDurationsDropped()
-    }
-
-    @Test
-    fun testParseSpeakResultIsError() {
-        val result = speakResult("synthesis failed", isError = true)
-        val parsed = McpJsonRpc.parseSpeakResult(result)
-        assertTrue(parsed.isError)
-        assertEquals("synthesis failed", parsed.errorText)
-        assertEquals(0, parsed.audioBytes.size)
-    }
-
-    @Test(expected = McpProtocolException::class)
-    fun testParseSpeakResultRejectsInvalidBase64() {
-        val result = speakResult("""{"audio_base64":"!!!not-base64!!!","mime_type":"audio/wav"}""", isError = false)
-        McpJsonRpc.parseSpeakResult(result)
-    }
-
-    @Test
-    fun testParseSpeakResultRejectsMissingAudio() {
-        // An empty audio_base64 is no audio either: it decoded
-        // to zero bytes and read as a successful silent reply,
-        // where a missing member already threw.
-        val badCases =
-            listOf(
-                """{"mime_type":"audio/wav","duration_seconds":1.5}""",
-                """{"audio_base64":"","mime_type":"audio/wav"}""",
-                """{"audio_base64":""}""",
-            )
-        for (bad in badCases) {
-            try {
-                McpJsonRpc.parseSpeakResult(speakResult(bad, isError = false))
-                throw AssertionError("accepted speech result with no audio: $bad")
-            } catch (expected: McpProtocolException) {
-                // expected
-            }
-        }
-    }
-
-    @Test(expected = McpProtocolException::class)
-    fun testParseSpeakResultRejectsNonJsonText() {
-        val result = speakResult("not json at all", isError = false)
-        McpJsonRpc.parseSpeakResult(result)
-    }
-
-    @Test
-    fun testBuildDescribeArgumentsShape() {
-        val arguments = buildDescribeArguments("aGVsbG8=", "image/jpeg")
-        assertEquals("""{"image_base64":"aGVsbG8=","mime_type":"image/jpeg"}""", arguments)
-    }
-
-    @Test
     fun testParseDescribeResultHappyPath() {
         val result = speakResult("""{"description":"a red house under a yellow sun"}""", isError = false)
         val parsed = parseDescribeResult(result)
@@ -538,6 +469,7 @@ class McpJsonRpcTest {
             assertEquals(SpeakStreamResponse.Audio("audio/wav", 2.75), response)
             assertArrayEquals("Mismatch for size=$size", raw, out.toByteArray())
         }
+        assertUnshowableDurationsDropped()
     }
 
     @Test
@@ -930,37 +862,12 @@ private fun speakBadSseFirstFrames(): List<String> =
         "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":\"true\",\"content\":[]}}",
     )
 
-// A mime_type past the streaming parser's small-string cap reads
-// as absent there; the plain parser returned it whole, so the same
-// reply judged differently by shape and a server could hand the
-// player a megabyte-long "type". At-cap kept, audio unaffected.
-// Top-level for detekt LargeClass headroom.
-private fun assertPlainSpeakMimeBounded() {
-    assertBlankSpeakMimeAbsent()
-    for ((mime, expected) in listOf("m".repeat(1024) to "m".repeat(1024), "m".repeat(1025) to null)) {
-        val inner = """{"audio_base64":"UklGRg==","mime_type":"$mime"}"""
-        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
-        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
-        val parsed = McpJsonRpc.parseSpeakResult(result)
-        assertEquals(expected, parsed.mimeType)
-        assertEquals(4, parsed.audioBytes.size)
-    }
-}
-
-// A blank mime_type is no type at all: both speak parsers kept
-// "" / whitespace as the type handed to the player, where a
-// blank language already reads as absent (slice 761) and a
-// non-string mime_type reads as absent. Blank now reads as
-// absent in both shapes; audio unaffected. Top-level for
-// detekt LargeClass headroom.
+// A blank mime_type is no type at all: blank reads as
+// absent while the audio itself is unaffected. Top-level
+// for detekt LargeClass headroom.
 private fun assertBlankSpeakMimeAbsent() {
     for (mime in listOf("", "  ")) {
         val inner = """{"audio_base64":"UklGRg==","mime_type":"$mime"}"""
-        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
-        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
-        val parsed = McpJsonRpc.parseSpeakResult(result)
-        assertNull("blank mime_type", parsed.mimeType)
-        assertEquals(4, parsed.audioBytes.size)
         val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"${McpJsonRpc.jsonEscape(inner)}"}]}}"""
         val out = ByteArrayOutputStream()
         assertEquals(
@@ -972,17 +879,12 @@ private fun assertBlankSpeakMimeAbsent() {
 }
 
 // A duration no clock can show (overflow to Infinity, or negative)
-// is dropped like a non-number one in both speak parsers; the audio
-// itself stays. Top-level for detekt LargeClass headroom.
+// is dropped like a non-number one; the audio itself stays.
+// Top-level for detekt LargeClass headroom.
 private fun assertUnshowableDurationsDropped() {
-    assertPlainSpeakMimeBounded()
+    assertBlankSpeakMimeAbsent()
     for (bad in listOf("1e999", "-1e999", "-2.5")) {
         val inner = """{"audio_base64":"UklGRg==","duration_seconds":$bad}"""
-        val block = JsonValue.JsonObject(mapOf("type" to JsonValue.JsonString("text"), "text" to JsonValue.JsonString(inner)))
-        val result = JsonValue.JsonObject(mapOf("content" to JsonValue.JsonArray(listOf(block))))
-        val parsed = McpJsonRpc.parseSpeakResult(result)
-        assertNull("duration $bad", parsed.durationSeconds)
-        assertEquals(4, parsed.audioBytes.size)
         val body = """{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"${McpJsonRpc.jsonEscape(inner)}"}]}}"""
         val out = ByteArrayOutputStream()
         val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out)
@@ -1062,7 +964,6 @@ private fun assertErrorDisplayTextBounded() {
         )
     val capped = "e".repeat(4096)
     assertEquals(capped, McpJsonRpc.parseToolsCallResult(result).errorText)
-    assertEquals(capped, McpJsonRpc.parseSpeakResult(result).errorText)
     assertEquals(capped, parseDescribeResult(result).errorText)
     assertEquals(capped, parseTranslateResult(result).errorText)
     assertEquals(capped, parseSummarizeResult(result).errorText)
@@ -1259,7 +1160,6 @@ private fun assertNonBooleanIsErrorRejected() {
         val parsers: List<() -> Any> =
             listOf(
                 { McpJsonRpc.parseToolsCallResult(result) },
-                { McpJsonRpc.parseSpeakResult(result) },
                 { parseDescribeResult(result) },
                 { parseTranslateResult(result) },
                 { parseSummarizeResult(result) },
@@ -1452,8 +1352,6 @@ private fun assertInnerBomToolText() {
         "a house",
         parseDescribeResult(speakResult("$bom{\"description\":\"a house\"}", isError = false)).description,
     )
-    val audio = McpJsonRpc.parseSpeakResult(speakResult("$bom{\"audio_base64\":\"QUJD\"}", isError = false))
-    assertArrayEquals(byteArrayOf(0x41, 0x42, 0x43), audio.audioBytes)
 }
 
 // The client never correlated a reply's id with the id it

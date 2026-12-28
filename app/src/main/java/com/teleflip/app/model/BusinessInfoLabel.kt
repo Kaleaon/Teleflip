@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a direct-chat
  * partner who has business info
@@ -58,8 +60,8 @@ object BusinessInfoLabel {
     fun hasStartPageStickerOf(state: Int): Boolean = state and 4 != 0
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasBusinessInfo: Boolean): String? = if (hasBusinessInfo) " · business info" else null
+    fun metaSuffix(hasBusinessInfo: Boolean): UiText? = if (hasBusinessInfo) UiText.resource(R.string.label_business_info_business_info) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasBusinessInfo: Boolean): String? = if (hasBusinessInfo) "business info" else null
+    fun contentDescription(hasBusinessInfo: Boolean): UiText? = if (hasBusinessInfo) UiText.resource(R.string.label_business_info_business_info_2) else null
 }

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a secret chat's protocol
  * layer (slice 431). TdApi.SecretChat.layer was
@@ -16,8 +18,24 @@ package com.teleflip.app.model
  */
 object SecretChatLayerLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(secretChatLayer: Int): String? = if (secretChatLayer > 0) " · secret chat layer $secretChatLayer" else null
+    fun metaSuffix(secretChatLayer: Int): UiText? =
+        if (secretChatLayer > 0) {
+            UiText.resource(
+                R.string.label_secret_chat_layer_secret_chat_layer,
+                secretChatLayer,
+            )
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when unknown. */
-    fun contentDescription(secretChatLayer: Int): String? = if (secretChatLayer > 0) "secret chat layer $secretChatLayer" else null
+    fun contentDescription(secretChatLayer: Int): UiText? =
+        if (secretChatLayer > 0) {
+            UiText.resource(
+                R.string.label_secret_chat_layer_secret_chat_layer_2,
+                secretChatLayer,
+            )
+        } else {
+            null
+        }
 }

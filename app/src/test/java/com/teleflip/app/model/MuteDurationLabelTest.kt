@@ -17,9 +17,9 @@ class MuteDurationLabelTest {
         settings.useDefaultMuteFor = false
         settings.muteFor = 0
         assertEquals(0L, MuteDurationLabel.untilEpochSeconds(settings, now))
-        assertNull(MuteDurationLabel.metaSuffix(0L, now))
-        assertNull(MuteDurationLabel.metaSuffix(now - 1L, now))
-        assertNull(MuteDurationLabel.contentDescription(now, now))
+        assertNull(MuteDurationLabel.metaSuffix(0L, now).resolveForTest())
+        assertNull(MuteDurationLabel.metaSuffix(now - 1L, now).resolveForTest())
+        assertNull(MuteDurationLabel.contentDescription(now, now).resolveForTest())
     }
 
     @Test
@@ -30,18 +30,18 @@ class MuteDurationLabelTest {
         settings.muteFor = 8 * 3600
         val until = MuteDurationLabel.untilEpochSeconds(settings, now)
         assertEquals(now + 8L * 3600L, until)
-        assertEquals(" · muted for 8 hours", MuteDurationLabel.metaSuffix(until, now))
+        assertEquals(" · muted for 8 hours", MuteDurationLabel.metaSuffix(until, now).resolveForTest())
         assertEquals(
             "notifications muted for 8 hours",
-            MuteDurationLabel.contentDescription(until, now),
+            MuteDurationLabel.contentDescription(until, now).resolveForTest(),
         )
         assertEquals(
             " · muted indefinitely",
-            MuteDurationLabel.metaSuffix(now + 365L * 86400L, now),
+            MuteDurationLabel.metaSuffix(now + 365L * 86400L, now).resolveForTest(),
         )
         assertEquals(
             " · muted for 2 days",
-            MuteDurationLabel.metaSuffix(now + 47L * 3600L, now),
+            MuteDurationLabel.metaSuffix(now + 47L * 3600L, now).resolveForTest(),
         )
     }
 }

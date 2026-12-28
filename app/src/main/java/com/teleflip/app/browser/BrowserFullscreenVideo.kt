@@ -69,18 +69,10 @@ object BrowserFullscreenVideo {
     fun backExitsFullscreen(isShowing: Boolean): Boolean = isShowing
 
     /** Maps a physical keypad keycode to a fullscreen playback action, mirroring native video playback. */
-    fun keyAction(keyCode: Int): PlaybackAction? =
-        when {
-            SoftkeyUtils.isCenterKey(keyCode) -> PlaybackAction.TOGGLE_PLAY_PAUSE
-            keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_4 -> PlaybackAction.SEEK_BACKWARD
-            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || keyCode == KeyEvent.KEYCODE_6 -> PlaybackAction.SEEK_FORWARD
-            keyCode == KeyEvent.KEYCODE_DPAD_UP -> PlaybackAction.VOLUME_UP
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> PlaybackAction.VOLUME_DOWN
-            keyCode == KeyEvent.KEYCODE_5 -> PlaybackAction.TOGGLE_MUTE
-            keyCode == KeyEvent.KEYCODE_3 -> PlaybackAction.CYCLE_SPEED
-            SoftkeyUtils.isSoftLeftKey(keyCode) || keyCode == KeyEvent.KEYCODE_0 -> PlaybackAction.RESTART
-            else -> null
-        }
+    fun keyAction(
+        keyCode: Int,
+        shortcutsEnabled: Boolean = true,
+    ): PlaybackAction? = fullscreenNonCharacterKeyAction(keyCode) ?: if (shortcutsEnabled) fullscreenShortcutKeyAction(keyCode) else null
 
     /** Continuous actions (seek and volume) repeat while held; toggles and restart are one-shot. */
     fun allowsRepeat(action: PlaybackAction): Boolean =
@@ -130,3 +122,24 @@ object BrowserFullscreenVideo {
             PlaybackAction.VOLUME_UP, PlaybackAction.VOLUME_DOWN -> ""
         }
 }
+
+private fun fullscreenNonCharacterKeyAction(keyCode: Int): BrowserFullscreenVideo.PlaybackAction? =
+    when {
+        SoftkeyUtils.isCenterKey(keyCode) -> BrowserFullscreenVideo.PlaybackAction.TOGGLE_PLAY_PAUSE
+        keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> BrowserFullscreenVideo.PlaybackAction.SEEK_BACKWARD
+        keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> BrowserFullscreenVideo.PlaybackAction.SEEK_FORWARD
+        keyCode == KeyEvent.KEYCODE_DPAD_UP -> BrowserFullscreenVideo.PlaybackAction.VOLUME_UP
+        keyCode == KeyEvent.KEYCODE_DPAD_DOWN -> BrowserFullscreenVideo.PlaybackAction.VOLUME_DOWN
+        SoftkeyUtils.isSoftLeftKey(keyCode) -> BrowserFullscreenVideo.PlaybackAction.RESTART
+        else -> null
+    }
+
+private fun fullscreenShortcutKeyAction(keyCode: Int): BrowserFullscreenVideo.PlaybackAction? =
+    when (keyCode) {
+        KeyEvent.KEYCODE_4 -> BrowserFullscreenVideo.PlaybackAction.SEEK_BACKWARD
+        KeyEvent.KEYCODE_6 -> BrowserFullscreenVideo.PlaybackAction.SEEK_FORWARD
+        KeyEvent.KEYCODE_5 -> BrowserFullscreenVideo.PlaybackAction.TOGGLE_MUTE
+        KeyEvent.KEYCODE_3 -> BrowserFullscreenVideo.PlaybackAction.CYCLE_SPEED
+        KeyEvent.KEYCODE_0 -> BrowserFullscreenVideo.PlaybackAction.RESTART
+        else -> null
+    }

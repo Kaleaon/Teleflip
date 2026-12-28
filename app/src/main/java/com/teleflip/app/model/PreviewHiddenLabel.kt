@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -28,8 +29,13 @@ object PreviewHiddenLabel {
     fun isHidden(s: TdApi.ChatNotificationSettings?): Boolean = s != null && !s.useDefaultShowPreview && !s.showPreview
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(previewHidden: Boolean): String? = if (previewHidden) " · preview hidden" else null
+    fun metaSuffix(previewHidden: Boolean): UiText? = if (previewHidden) UiText.resource(R.string.label_preview_hidden_preview_hidden) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(previewHidden: Boolean): String? = if (previewHidden) "notification previews are hidden" else null
+    fun contentDescription(previewHidden: Boolean): UiText? =
+        if (previewHidden) {
+            UiText.resource(R.string.label_preview_hidden_notification_previews_are_hidden)
+        } else {
+            null
+        }
 }

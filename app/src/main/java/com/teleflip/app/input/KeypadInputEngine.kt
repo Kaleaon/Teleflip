@@ -10,6 +10,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.EditText
 import android.widget.TextView
+import com.teleflip.app.R
 
 enum class InputMode(val label: String) {
     CAP_FIRST("Abc"),
@@ -75,8 +76,10 @@ class KeypadInputEngine(
         )
 
     init {
-        if (isNumericOnlyInputType()) {
-            currentMode = InputMode.NUMERIC
+        modeIndicator?.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        when {
+            isNumericOnlyInputType() -> currentMode = InputMode.NUMERIC
+            isLowercaseDefaultInputType() -> currentMode = InputMode.LOWER
         }
         updateModeIndicator()
 
@@ -403,6 +406,21 @@ class KeypadInputEngine(
         return inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE
     }
 
+    private fun isLowercaseDefaultInputType(): Boolean {
+        val inputType = editText.inputType
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        if (inputClass != InputType.TYPE_CLASS_TEXT) return false
+        return when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            -> true
+            else -> false
+        }
+    }
+
     private fun canSwitchMode(): Boolean = isModeSwitchingEnabled && !isNumericOnlyInputType()
 
     private fun shouldShowModeIndicator(isFocused: Boolean = editText.hasFocus()): Boolean {
@@ -419,9 +437,14 @@ class KeypadInputEngine(
             return
         }
         updateModeIndicatorVisibility(isFocused)
-        modeIndicator?.text = "[#] ${currentMode.label}"
+        modeIndicator?.let { tv ->
+            val labelText =
+                tv.context?.getString(R.string.ui_keypadinputengine_text, currentMode.label)
+                    ?: "[#] ${currentMode.label}"
+            tv.text = labelText
+        }
         if (canSwitchMode()) {
-            modeIndicator?.announceForAccessibility("Input mode ${currentMode.label}")
+            modeIndicator?.contentDescription = "Input mode ${currentMode.label}"
         }
     }
 

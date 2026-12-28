@@ -7,21 +7,21 @@ import org.junit.Test
 class BlockedChatLabelTest {
     @Test
     fun unblockedChatRendersNothing() {
-        assertNull(BlockedChatLabel.metaSuffix(BlockedChatLabel.NONE))
-        assertNull(BlockedChatLabel.contentDescription(BlockedChatLabel.NONE))
-        assertNull(BlockedChatLabel.metaSuffix(99))
-        assertNull(BlockedChatLabel.contentDescription(-1))
+        assertNull(BlockedChatLabel.metaSuffix(BlockedChatLabel.NONE).resolveForTest())
+        assertNull(BlockedChatLabel.contentDescription(BlockedChatLabel.NONE).resolveForTest())
+        assertNull(BlockedChatLabel.metaSuffix(99).resolveForTest())
+        assertNull(BlockedChatLabel.contentDescription(-1).resolveForTest())
     }
 
     @Test
     fun blockedChatRendersSuffixAndSpokenForm() {
         assertEquals(
             " · blocked",
-            BlockedChatLabel.metaSuffix(BlockedChatLabel.MAIN),
+            BlockedChatLabel.metaSuffix(BlockedChatLabel.MAIN).resolveForTest(),
         )
         assertEquals(
             "blocked",
-            BlockedChatLabel.contentDescription(BlockedChatLabel.MAIN),
+            BlockedChatLabel.contentDescription(BlockedChatLabel.MAIN).resolveForTest(),
         )
     }
 
@@ -29,11 +29,11 @@ class BlockedChatLabelTest {
     fun storiesBlockedChatRendersSuffixAndSpokenForm() {
         assertEquals(
             " · stories blocked",
-            BlockedChatLabel.metaSuffix(BlockedChatLabel.STORIES),
+            BlockedChatLabel.metaSuffix(BlockedChatLabel.STORIES).resolveForTest(),
         )
         assertEquals(
             "stories blocked",
-            BlockedChatLabel.contentDescription(BlockedChatLabel.STORIES),
+            BlockedChatLabel.contentDescription(BlockedChatLabel.STORIES).resolveForTest(),
         )
     }
 }

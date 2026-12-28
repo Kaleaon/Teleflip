@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a blocked chat. TDLib carries the
  * state on `TdApi.Chat` (`blockList`: null when not
@@ -16,18 +18,18 @@ object BlockedChatLabel {
     const val STORIES = 2
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(state: Int): String? =
+    fun metaSuffix(state: Int): UiText? =
         when (state) {
-            MAIN -> " · blocked"
-            STORIES -> " · stories blocked"
+            MAIN -> UiText.resource(R.string.label_blocked_chat_blocked)
+            STORIES -> UiText.resource(R.string.label_blocked_chat_stories_blocked)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(state: Int): String? =
+    fun contentDescription(state: Int): UiText? =
         when (state) {
-            MAIN -> "blocked"
-            STORIES -> "stories blocked"
+            MAIN -> UiText.resource(R.string.label_blocked_chat_blocked_2)
+            STORIES -> UiText.resource(R.string.label_blocked_chat_stories_blocked_2)
             else -> null
         }
 }

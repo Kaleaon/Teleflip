@@ -5,8 +5,8 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.PaidMediaItem
+import com.teleflip.app.model.PinnedBannerPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.TdApi
 
@@ -26,7 +26,7 @@ import org.drinkless.tdlib.TdApi
 @Suppress("LongParameterList")
 class MessageListFlow(
     private val messages: MutableStateFlow<Map<Long, List<MessageModel>>>,
-    private val chats: StateFlow<List<ChatModel>>,
+    private val findChatById: (Long) -> ChatModel?,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val replacedMessageIds: BoundedCache<Pair<Long, Long>, Long>,
     private val downloadedFilePaths: BoundedCache<Int, String>,
@@ -40,6 +40,7 @@ class MessageListFlow(
     ) -> Map<Long, List<MessageModel>>,
     private val resolveReplyPreviewAsync: (Long, Long) -> Unit,
     private val onMessagesLoaded: (Long, Long) -> Unit = { _, _ -> },
+    private val pinnedPreviewCache: PinnedPreviewCache? = null,
 ) {
     fun handleMessagesList(
         msgs: Array<TdApi.Message>,
@@ -55,7 +56,7 @@ class MessageListFlow(
         val chatId = msgs.first().chatId
         val existing = messages.value[chatId].orEmpty()
         val existingMap = existing.associateBy { it.id }
-        val chat = chats.value.find { it.id == chatId }
+        val chat = findChatById(chatId)
         val pinnedIds = chat?.getEffectivePinnedMessageIds() ?: emptyList()
 
         val list =
@@ -160,8 +161,17 @@ class MessageListFlow(
         chatId: Long,
         chat: ChatModel?,
     ) {
+        val loadedMessages = messages.value[chatId].orEmpty()
+        val pinnedIdsSet = chat?.getEffectivePinnedMessageIds()?.toSet().orEmpty()
+        val pinnedLoaded = loadedMessages.filter { it.isPinned || it.id in pinnedIdsSet }
+        if (pinnedLoaded.isNotEmpty()) {
+            pinnedPreviewCache?.putAll(
+                chatId,
+                pinnedLoaded.map { PinnedBannerPolicy.previewFromMessage(it) },
+            )
+        }
         if (chat == null) return
-        val allPinnedMsgIds = messages.value[chatId].orEmpty().filter { it.isPinned }.map { it.id }
+        val allPinnedMsgIds = loadedMessages.filter { it.isPinned }.map { it.id }
         if (allPinnedMsgIds.isNotEmpty()) {
             val updatedPinnedIds = (chat.getEffectivePinnedMessageIds() + allPinnedMsgIds).distinct()
             if (updatedPinnedIds != chat.pinnedMessageIds) {

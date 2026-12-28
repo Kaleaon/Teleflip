@@ -195,25 +195,16 @@ class AddContactDialog(
 
     private fun updateSoftkeys() {
         val focused = currentFocus
-        if (focused is EditText) {
-            setupSoftkeys(
-                left = "Clear",
-                center = "Save",
-                right = "Cancel",
-                onLeft = {
-                    engines[focused.id]?.commitCurrentChar()
-                    focused.setText("")
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = focused is EditText,
+                onClear = {
+                    val edit = focused as? EditText ?: return@EditableForm
+                    engines[edit.id]?.commitCurrentChar()
+                    edit.setText("")
                 },
-                onCenter = { submitContact() },
-                onRight = { dismiss() },
-            )
-        } else {
-            setupSoftkeys(
-                left = "",
-                center = "Select",
-                right = "Cancel",
-                onLeft = null,
-                onCenter = {
+                onSubmit = { submitContact() },
+                onSelect = {
                     commitAllKeypadEngines()
                     val current = currentFocus
                     if (current is Button) {
@@ -222,9 +213,9 @@ class AddContactDialog(
                         submitContact()
                     }
                 },
-                onRight = { dismiss() },
-            )
-        }
+                onCancel = { dismiss() },
+            ),
+        )
     }
 
     override fun onKeyDown(

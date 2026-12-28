@@ -10,6 +10,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.media.PlayerState
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecorder
@@ -17,6 +19,7 @@ import com.teleflip.app.media.VoiceRecorderError
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageListAnchorPolicy
+import com.teleflip.app.storage.VoiceRecordingCachePruner
 import org.drinkless.tdlib.TdApi
 import java.util.Locale
 
@@ -88,7 +91,28 @@ class VoiceRecordingFlow(
     private val host: VoiceRecordingHost,
     private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
 ) {
+    private enum class VoiceFlowState {
+        IDLE,
+        STARTING,
+        RECORDING,
+        TRANSITIONING_PAUSE,
+        STOPPING,
+    }
+
+    private var flowState: VoiceFlowState = VoiceFlowState.IDLE
+    private var flowSessionToken: Long = 0L
+
     var pendingRecording: VoiceRecording? = null
+        set(value) {
+            val previous = field
+            if (previous != null && previous.file.absolutePath != value?.file?.absolutePath) {
+                VoiceRecordingCachePruner.unmarkActive(previous.file)
+            }
+            field = value
+            if (value != null) {
+                VoiceRecordingCachePruner.markActive(value.file)
+            }
+        }
 
     private fun formatVoiceDuration(seconds: Int): String {
         val safeSeconds = seconds.coerceAtLeast(0)
@@ -161,40 +185,58 @@ class VoiceRecordingFlow(
             ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), reqAudioPerm)
             return
         }
+        if (flowState != VoiceFlowState.IDLE) return
 
         if (pendingRecording != null) {
             clearPendingVoiceRecording()
         }
 
+        flowState = VoiceFlowState.STARTING
+        val token = ++flowSessionToken
+
         swapRecordingBars(showRecording = true)
         views.tvRecordIcon()?.text = "🔴"
-        views.tvRecordTimer()?.text = "00:00"
-        views.tvRecordStatus()?.text = "Recording… (LSK: Pause, OK: Stop)"
+        views.tvRecordTimer()?.setText(R.string.ui_dictationflow_v_00_00)
+        views.tvRecordStatus()?.setText(R.string.ui_recording_starting)
+        softkeyManager().update(
+            left = "",
+            center = "",
+            right = "Discard",
+            onLeft = null,
+            onCenter = null,
+            onRight = { cancelVoiceRecordingUI(chat) },
+        )
 
         var errorHandled = false
-        val started =
-            voiceRecorder().startRecording(
-                onTick = { elapsedSec ->
+        voiceRecorder().startRecording(
+            onTick = { elapsedSec ->
+                if (token == flowSessionToken && flowState == VoiceFlowState.RECORDING) {
                     views.tvRecordTimer()?.text = formatVoiceDuration(elapsedSec)
                     host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
-                },
-                onError = { error, _ ->
+                }
+            },
+            onError = { error, _ ->
+                if (token == flowSessionToken) {
                     errorHandled = true
                     handleVoiceRecordingError(chat, error)
-                },
-            )
-
-        if (!started) {
-            if (!errorHandled) {
-                handleVoiceRecordingError(chat, VoiceRecorderError.UNKNOWN)
-            }
-            return
-        }
-
-        host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
-        views.layoutVoiceRecording()?.announceForAccessibility("Voice recording started")
-
-        updateActiveRecordingSoftkeys(chat, isPaused = false)
+                }
+            },
+            onStarted = { started ->
+                if (token != flowSessionToken || flowState != VoiceFlowState.STARTING) return@startRecording
+                if (!started) {
+                    flowState = VoiceFlowState.IDLE
+                    if (!errorHandled) {
+                        handleVoiceRecordingError(chat, VoiceRecorderError.UNKNOWN)
+                    }
+                    return@startRecording
+                }
+                flowState = VoiceFlowState.RECORDING
+                views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_recording_lsk_pause_ok_stop)
+                host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
+                AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording started")
+                updateActiveRecordingSoftkeys(chat, isPaused = false)
+            },
+        )
     }
 
     private fun updateActiveRecordingSoftkeys(
@@ -212,45 +254,72 @@ class VoiceRecordingFlow(
     }
 
     fun toggleVoiceRecordingPause(chat: ChatModel) {
+        if (flowState == VoiceFlowState.STARTING ||
+            flowState == VoiceFlowState.TRANSITIONING_PAUSE ||
+            flowState == VoiceFlowState.STOPPING
+        ) {
+            return
+        }
         val recorder = voiceRecorder()
         if (!recorder.isRecording()) return
+        flowState = VoiceFlowState.TRANSITIONING_PAUSE
+        val token = flowSessionToken
         if (recorder.isPaused()) {
-            if (recorder.resumeRecording()) {
-                views.tvRecordIcon()?.text = "🔴"
-                views.tvRecordStatus()?.text = "Recording… (LSK: Pause, OK: Stop)"
-                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording resumed")
-                host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
-                updateActiveRecordingSoftkeys(chat, isPaused = false)
+            recorder.resumeRecording { resumed ->
+                if (token != flowSessionToken) return@resumeRecording
+                if (resumed) {
+                    flowState = VoiceFlowState.RECORDING
+                    views.tvRecordIcon()?.text = "🔴"
+                    views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_recording_lsk_pause_ok_stop)
+                    AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording resumed")
+                    host.onVoiceRecordingAction(chat, TdApi.ChatActionRecordingVoiceNote())
+                    updateActiveRecordingSoftkeys(chat, isPaused = false)
+                } else {
+                    flowState = if (recorder.isRecording()) VoiceFlowState.RECORDING else VoiceFlowState.IDLE
+                }
             }
         } else {
-            if (recorder.pauseRecording()) {
-                views.tvRecordIcon()?.text = "⏸"
-                views.tvRecordStatus()?.text = "Paused (LSK: Resume, OK: Stop)"
-                views.layoutVoiceRecording()?.announceForAccessibility("Voice recording paused")
-                host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
-                updateActiveRecordingSoftkeys(chat, isPaused = true)
+            recorder.pauseRecording { paused ->
+                if (token != flowSessionToken) return@pauseRecording
+                if (paused) {
+                    flowState = VoiceFlowState.RECORDING
+                    views.tvRecordIcon()?.text = "⏸"
+                    views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_paused_lsk_resume_ok_stop)
+                    AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording paused")
+                    host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
+                    updateActiveRecordingSoftkeys(chat, isPaused = true)
+                } else {
+                    flowState = if (recorder.isRecording()) VoiceFlowState.RECORDING else VoiceFlowState.IDLE
+                }
             }
         }
     }
 
     fun stopVoiceRecordingForReview(chat: ChatModel) {
-        val recording = voiceRecorder().stopRecording()
-        host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
-        if (recording == null || !recording.file.exists() || recording.file.length() <= 0L) {
-            recording?.file?.delete()
-            swapRecordingBars(showRecording = false)
-            notify("Recording was too short or empty", true)
-            host.restoreConversationSoftkeys(chat)
-            return
-        }
+        if (flowState == VoiceFlowState.STARTING || flowState == VoiceFlowState.STOPPING) return
+        val recorder = voiceRecorder()
+        if (!recorder.isRecording()) return
+        flowState = VoiceFlowState.STOPPING
+        val token = flowSessionToken
+        recorder.stopRecording { recording ->
+            if (token != flowSessionToken) return@stopRecording
+            flowState = VoiceFlowState.IDLE
+            host.onVoiceRecordingAction(chat, TdApi.ChatActionCancel())
+            if (recording == null) {
+                swapRecordingBars(showRecording = false)
+                notify("Recording was too short or empty", true)
+                host.restoreConversationSoftkeys(chat)
+                return@stopRecording
+            }
 
-        pendingRecording = recording
-        swapRecordingBars(showRecording = true)
-        views.tvRecordIcon()?.text = "🔴"
-        views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
-        views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
-        views.layoutVoiceRecording()?.announceForAccessibility("Voice recording ready for review")
-        updateVoiceReviewSoftkeys(chat, isPlaying = false)
+            pendingRecording = recording
+            swapRecordingBars(showRecording = true)
+            views.tvRecordIcon()?.text = "🔴"
+            views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
+            views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_preview_ready_ok_play)
+            AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Voice recording ready for review")
+            updateVoiceReviewSoftkeys(chat, isPlaying = false)
+        }
     }
 
     fun updateVoiceReviewSoftkeys(
@@ -301,12 +370,12 @@ class VoiceRecordingFlow(
         when {
             voicePlayer().isPlayingPath(path) -> {
                 voicePlayer().pause()
-                views.tvRecordStatus()?.text = "Paused (OK: Play)"
+                views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_paused_ok_play)
                 updateVoiceReviewSoftkeys(chat, isPlaying = false)
             }
             voicePlayer().isPausedPath(path) -> {
                 if (voicePlayer().resume()) {
-                    views.tvRecordStatus()?.text = "Playing preview…"
+                    views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_playing_preview)
                     updateVoiceReviewSoftkeys(chat, isPlaying = true)
                 } else {
                     notify("Unable to resume voice preview", true)
@@ -315,7 +384,7 @@ class VoiceRecordingFlow(
             voicePlayer().isActivePath(path) -> {
                 voicePlayer().stop()
                 views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
-                views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
+                views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_preview_ready_ok_play)
                 updateVoiceReviewSoftkeys(chat, isPlaying = false)
             }
             else -> startPendingVoicePreview(chat, recording)
@@ -335,7 +404,13 @@ class VoiceRecordingFlow(
                         if (pendingRecording?.file?.absolutePath == path) {
                             val currentSec = currentMs / 1000
                             val totalSec = if (totalMs > 0) totalMs / 1000 else recording.durationSeconds
-                            views.tvRecordTimer()?.text = "${formatVoiceDuration(currentSec)}/${formatVoiceDuration(totalSec)}"
+                            views.tvRecordTimer()?.let {
+                                it.text =
+                                    it.context.getString(
+                                        R.string.ui_voicerecordingflow_duration_ratio,
+                                        formatVoiceDuration(currentSec), formatVoiceDuration(totalSec),
+                                    )
+                            }
                         }
                     }
                 },
@@ -358,7 +433,7 @@ class VoiceRecordingFlow(
                     activity.runOnUiThread {
                         if (pendingRecording?.file?.absolutePath == path) {
                             views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
-                            views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
+                            views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_preview_ready_ok_play)
                             updateVoiceReviewSoftkeys(chat, isPlaying = false)
                         }
                     }
@@ -366,7 +441,7 @@ class VoiceRecordingFlow(
             )
 
         if (started) {
-            views.tvRecordStatus()?.text = "Playing preview…"
+            views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_playing_preview)
             updateVoiceReviewSoftkeys(chat, isPlaying = true)
         } else {
             discardPendingVoiceRecording(chat, showDiscardToast = false)
@@ -381,16 +456,16 @@ class VoiceRecordingFlow(
     ) {
         when (state) {
             PlayerState.PLAYING -> {
-                views.tvRecordStatus()?.text = "Playing preview…"
+                views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_playing_preview)
                 updateVoiceReviewSoftkeys(chat, isPlaying = true)
             }
             PlayerState.PAUSED -> {
-                views.tvRecordStatus()?.text = "Paused (OK: Play)"
+                views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_paused_ok_play)
                 updateVoiceReviewSoftkeys(chat, isPlaying = false)
             }
             PlayerState.COMPLETED, PlayerState.IDLE, PlayerState.ERROR -> {
                 views.tvRecordTimer()?.text = formatVoiceDuration(recording.durationSeconds)
-                views.tvRecordStatus()?.text = "Preview ready (OK: Play)"
+                views.tvRecordStatus()?.setText(R.string.ui_voicerecordingflow_preview_ready_ok_play)
                 updateVoiceReviewSoftkeys(chat, isPlaying = false)
             }
         }
@@ -465,14 +540,18 @@ class VoiceRecordingFlow(
         targetChat: ChatModel? = host.activeChat(),
         stopMessagePlayback: Boolean = true,
     ) {
+        val wasInFlow = flowState != VoiceFlowState.IDLE
+        flowSessionToken++
+        flowState = VoiceFlowState.IDLE
         host.cancelDictation()
         host.stopTts()
         var needsUiRestore = false
         if (host.cancelPcmIfRecording()) {
             needsUiRestore = true
         }
-        if (voiceRecorder().isRecording()) {
-            voiceRecorder().cancelRecording()
+        val recorder = voiceRecorder()
+        if (wasInFlow || recorder.isRecording() || recorder.isStarting()) {
+            recorder.cancelRecording()
             (targetChat ?: host.activeChat())?.let {
                 host.onVoiceRecordingAction(it, TdApi.ChatActionCancel())
             }

@@ -40,6 +40,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.StorageManager
@@ -336,7 +337,18 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             return true
         }
         if (addressBarFocused) return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
-        if (dispatchPageKey(event, controller.mode, nativeTextInputActive, ::modeControllers.isInitialized, { modeControllers }, ::handleBrowserKey)) {
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(this)
+        if (
+            dispatchPageKey(
+                event = event,
+                mode = controller.mode,
+                nativeTextInputActive = nativeTextInputActive,
+                hasModeControllers = ::modeControllers.isInitialized,
+                modeControllers = { modeControllers },
+                shortcutsEnabled = shortcutsEnabled,
+                handleBrowserKey = ::handleBrowserKey,
+            )
+        ) {
             return true
         }
         return super.dispatchKeyEvent(event)
@@ -762,11 +774,12 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
 
     /**
      * The current page as a bookmarkable/history URL, or null for a blank
-     * URL or the test page — neither is ever bookmarked or recorded.
+     * URL, the blank page, or the test page — none is ever bookmarked
+     * or recorded.
      */
     private fun currentPageUrl(): String? {
         val normalized = webView.url?.let { BrowserUrl.normalize(it) } ?: return null
-        if (normalized == TEST_PAGE_BASE_URL) return null
+        if (normalized == TEST_PAGE_BASE_URL || normalized == "about:blank") return null
         return normalized
     }
 
@@ -825,15 +838,18 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             -> if (controller.mode == BrowserMode.NATIVE_FOCUS) false else handleDpadKey(keyCode, isInitialDown)
-            KeyEvent.KEYCODE_STAR -> {
-                toggleLinkMode()
-                true
-            }
+            KeyEvent.KEYCODE_STAR ->
+                if (KeypadShortcutPolicy.isEnabled(this)) {
+                    toggleLinkMode()
+                    true
+                } else {
+                    false
+                }
             KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3,
             KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_6,
             KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_9,
             KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-            -> handleNumberKey(keyCode)
+            -> if (KeypadShortcutPolicy.isEnabled(this)) handleNumberKey(keyCode) else false
             else -> false
         }
 
@@ -1169,11 +1185,12 @@ private fun dispatchPageKey(
     nativeTextInputActive: Boolean,
     hasModeControllers: Boolean,
     modeControllers: () -> BrowserModeControllers,
+    shortcutsEnabled: Boolean,
     handleBrowserKey: (Int, Boolean) -> Boolean,
 ): Boolean {
     val isDownOrUp = event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP
     val isFullscreen = hasModeControllers && modeControllers().isFullscreen
-    if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen)) return false
+    if (!isDownOrUp || !isBrowserOwnedKey(event.keyCode, mode, nativeTextInputActive, isFullscreen, shortcutsEnabled)) return false
     if (hasModeControllers) {
         val isInitialDown = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         val shouldDispatch = shouldDispatchBrowserKey(event, event.keyCode, mode)
@@ -1184,22 +1201,23 @@ private fun dispatchPageKey(
     return true
 }
 
-private fun isBrowserOwnedKey(
+internal fun isBrowserOwnedKey(
     keyCode: Int,
     mode: BrowserMode,
     nativeTextInputActive: Boolean = false,
     isFullscreen: Boolean = false,
+    shortcutsEnabled: Boolean = true,
 ): Boolean =
     when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
         -> isFullscreen || mode != BrowserMode.NATIVE_FOCUS
-        KeyEvent.KEYCODE_STAR -> true
+        KeyEvent.KEYCODE_STAR -> shortcutsEnabled && !nativeTextInputActive
         KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2,
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_5,
         KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_8,
         KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_POUND,
-        -> isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive)
+        -> shortcutsEnabled && (isFullscreen || !(mode == BrowserMode.NATIVE_FOCUS && nativeTextInputActive))
         else -> false
     }
 

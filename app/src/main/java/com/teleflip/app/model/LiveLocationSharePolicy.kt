@@ -20,12 +20,16 @@ object LiveLocationSharePolicy {
     fun isOfferedDuration(livePeriodSeconds: Int): Boolean = livePeriodSeconds in DURATIONS_SECONDS
 
     /** Menu label for a duration: "Share live location for 15 minutes". */
-    fun menuLabel(livePeriodSeconds: Int): String =
+    fun menuLabel(livePeriodSeconds: Int): UiText =
         when (livePeriodSeconds) {
-            15 * 60 -> "Share live location for 15 minutes"
-            60 * 60 -> "Share live location for 1 hour"
-            8 * 60 * 60 -> "Share live location for 8 hours"
-            else -> "Share live location for ${LiveLocationLabel.remaining(livePeriodSeconds)}"
+            15 * 60 -> UiText.of("Share live location for 15 minutes")
+            60 * 60 -> UiText.of("Share live location for 1 hour")
+            8 * 60 * 60 -> UiText.of("Share live location for 8 hours")
+            else ->
+                UiText.joined(
+                    listOf(UiText.of("Share live location for "), LiveLocationLabel.remaining(livePeriodSeconds)),
+                    UiText.of(""),
+                )
         }
 
     /**

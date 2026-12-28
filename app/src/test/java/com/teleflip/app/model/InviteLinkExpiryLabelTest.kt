@@ -16,11 +16,11 @@ class InviteLinkExpiryLabelTest {
         assertEquals(2000000000, InviteLinkExpiryLabel.expiryOf(link))
         assertEquals(
             " · invite link expires in 3 days",
-            InviteLinkExpiryLabel.metaSuffix(2000000000, 2000000000L - 3L * 86400L),
+            InviteLinkExpiryLabel.metaSuffix(2000000000, 2000000000L - 3L * 86400L).resolveForTest(),
         )
         assertEquals(
             "invite link expires in 1 hour",
-            InviteLinkExpiryLabel.contentDescription(2000000000, 2000000000L - 3600L),
+            InviteLinkExpiryLabel.contentDescription(2000000000, 2000000000L - 3600L).resolveForTest(),
         )
     }
 
@@ -43,8 +43,8 @@ class InviteLinkExpiryLabelTest {
                 },
             ),
         )
-        assertNull(InviteLinkExpiryLabel.metaSuffix(0, 1000L))
-        assertNull(InviteLinkExpiryLabel.metaSuffix(2000000000, 2000000000L))
-        assertNull(InviteLinkExpiryLabel.contentDescription(2000000000, 2000000001L))
+        assertNull(InviteLinkExpiryLabel.metaSuffix(0, 1000L).resolveForTest())
+        assertNull(InviteLinkExpiryLabel.metaSuffix(2000000000, 2000000000L).resolveForTest())
+        assertNull(InviteLinkExpiryLabel.contentDescription(2000000000, 2000000001L).resolveForTest())
     }
 }

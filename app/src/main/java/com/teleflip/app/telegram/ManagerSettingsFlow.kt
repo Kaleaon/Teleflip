@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.TranslationLanguagePolicy
 import com.teleflip.app.security.CredentialStore
 
@@ -80,6 +81,10 @@ class ManagerSettingsFlow(
         set(value) {
             prefs.edit()?.putBoolean("bg_push_enabled", value)?.apply()
         }
+
+    var singleKeyShortcutsEnabled: Boolean
+        get() = KeypadShortcutPolicy.isEnabled(prefs)
+        set(value) = KeypadShortcutPolicy.setEnabled(prefs, value)
 
     @Volatile
     private var cachedTranslationTargetLanguage: String? = null

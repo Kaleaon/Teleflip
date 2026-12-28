@@ -217,29 +217,36 @@ object ChatFolderPolicy {
     }
 
     /** Compact single-line summary for the folder manager list row. */
-    fun summarizeRules(folder: ChatFolderModel): String {
-        val includes = mutableListOf<String>()
-        if (folder.rules.includeContacts) includes.add("Contacts")
-        if (folder.rules.includeNonContacts) includes.add("Non-Contacts")
-        if (folder.rules.includeGroups) includes.add("Groups")
-        if (folder.rules.includeChannels) includes.add("Channels")
-        if (folder.rules.includeBots) includes.add("Bots")
-        if (folder.includedChatIds.isNotEmpty()) {
-            includes.add("${folder.includedChatIds.size} chat${if (folder.includedChatIds.size == 1) "" else "s"}")
-        }
-
-        val excludes = mutableListOf<String>()
-        if (folder.rules.excludeMuted) excludes.add("muted")
-        if (folder.rules.excludeRead) excludes.add("read")
-        if (folder.rules.excludeArchived) excludes.add("archived")
-        if (folder.excludedChatIds.isNotEmpty()) {
-            excludes.add("${folder.excludedChatIds.size} hidden")
-        }
-
+    fun summarizeRules(folder: ChatFolderModel): UiText {
+        val includes = summarizeIncludes(folder)
+        val excludes = summarizeExcludes(folder)
         val incText = if (includes.isEmpty()) "No filters" else includes.joinToString(", ")
         val base = if (excludes.isEmpty()) incText else "$incText • Excl: ${excludes.joinToString(", ")}"
-        return base + ChatFolderInviteLinksLabel.summarySuffix(folder.hasMyInviteLinks).orEmpty()
+        val suffix = ChatFolderInviteLinksLabel.summarySuffix(folder.hasMyInviteLinks)
+        return if (suffix == null) UiText.of(base) else UiText.joined(listOf(UiText.of(base), suffix), UiText.of(""))
     }
+
+    private fun summarizeIncludes(folder: ChatFolderModel): List<String> =
+        buildList {
+            if (folder.rules.includeContacts) add("Contacts")
+            if (folder.rules.includeNonContacts) add("Non-Contacts")
+            if (folder.rules.includeGroups) add("Groups")
+            if (folder.rules.includeChannels) add("Channels")
+            if (folder.rules.includeBots) add("Bots")
+            if (folder.includedChatIds.isNotEmpty()) {
+                add("${folder.includedChatIds.size} chat${if (folder.includedChatIds.size == 1) "" else "s"}")
+            }
+        }
+
+    private fun summarizeExcludes(folder: ChatFolderModel): List<String> =
+        buildList {
+            if (folder.rules.excludeMuted) add("muted")
+            if (folder.rules.excludeRead) add("read")
+            if (folder.rules.excludeArchived) add("archived")
+            if (folder.excludedChatIds.isNotEmpty()) {
+                add("${folder.excludedChatIds.size} hidden")
+            }
+        }
 
     fun mergeFolderPositions(
         existing: Map<Int, ChatFolderPosition>,

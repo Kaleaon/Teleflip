@@ -50,7 +50,7 @@ class VenuePolicyTest {
     fun `row labels carry the coordinates`() {
         assertEquals(
             "📍 Diner\n12 Main St\n40.6900, -89.5800",
-            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58),
+            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58).resolveForTest(),
         )
     }
 
@@ -76,7 +76,7 @@ class VenuePolicyTest {
         )
         assertEquals(
             "📍 Diner (restaurant)\n12 Main St\n40.6900, -89.5800",
-            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58, type = "restaurant"),
+            VenuePolicy.rowLabel("Diner", "12 Main St", 40.69, -89.58, type = "restaurant").resolveForTest(),
         )
     }
 

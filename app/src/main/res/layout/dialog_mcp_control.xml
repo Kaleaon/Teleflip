@@ -20,7 +20,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="MCP Controls"
+                android:text="@string/layout_dialog_mcp_control_mcp_controls"
                 android:textColor="?attr/tfFocusGold"
                 android:textSize="15sp"
                 android:textStyle="bold"
@@ -51,6 +51,7 @@
                 android:background="@drawable/bg_button_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_control_close"
                 android:nextFocusDown="@+id/btn_mcp_control_copy"
                 android:layout_marginBottom="6dp" />
 
@@ -59,20 +60,20 @@
                 style="@style/Widget.TeleFlip.Button.Action40"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Copy connection block"
+                android:text="@string/layout_dialog_mcp_control_copy_connection_block"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusUp="@+id/btn_mcp_control_toggle"
-                android:nextFocusDown="@+id/btn_mcp_control_clear"
+                android:nextFocusDown="@+id/btn_mcp_control_auto_refresh"
                 android:layout_marginBottom="8dp" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Recent events"
+                android:text="@string/layout_dialog_mcp_control_recent_events"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:layout_marginBottom="4dp" />
@@ -86,17 +87,31 @@
                 android:layout_marginBottom="8dp" />
 
             <Button
-                android:id="@+id/btn_mcp_control_clear"
+                android:id="@+id/btn_mcp_control_auto_refresh"
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Clear event log"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusUp="@+id/btn_mcp_control_copy"
+                android:nextFocusDown="@+id/btn_mcp_control_clear"
+                android:layout_marginBottom="6dp" />
+
+            <Button
+                android:id="@+id/btn_mcp_control_clear"
+                style="@style/Widget.TeleFlip.Button.Compact38"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/layout_dialog_mcp_control_clear_event_log"
+                android:textColor="?attr/tfTextPrimary"
+                android:textSize="14sp"
+                android:background="@drawable/bg_item_selector"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:nextFocusUp="@+id/btn_mcp_control_auto_refresh"
                 android:nextFocusDown="@+id/btn_mcp_control_close"
                 android:layout_marginBottom="6dp" />
 
@@ -105,13 +120,14 @@
                 style="@style/Widget.TeleFlip.Button.Compact38"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Close"
+                android:text="@string/layout_dialog_mcp_control_close"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:background="@drawable/bg_item_selector"
                 android:focusable="true"
                 android:focusableInTouchMode="true"
                 android:nextFocusUp="@+id/btn_mcp_control_clear"
+                android:nextFocusDown="@+id/btn_mcp_control_toggle"
                 android:layout_marginTop="4dp" />
 
         </LinearLayout>

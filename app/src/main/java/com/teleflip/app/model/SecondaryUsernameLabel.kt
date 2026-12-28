@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's secondary username,
  * from `TdApi.Usernames.secondaryUsername`
@@ -15,8 +17,18 @@ object SecondaryUsernameLabel {
     fun hasSecondary(secondaryUsername: String?): Boolean = PublicUsernameLabel.normalize(secondaryUsername?.let { arrayOf(it) }).isNotEmpty()
 
     /** Meta-line suffix for a secondary username, or null. */
-    fun metaSuffix(hasSecondaryUsername: Boolean): String? = if (hasSecondaryUsername) " \u00b7 secondary username" else null
+    fun metaSuffix(hasSecondaryUsername: Boolean): UiText? =
+        if (hasSecondaryUsername) {
+            UiText.resource(R.string.label_secondary_username_secondary_username)
+        } else {
+            null
+        }
 
     /** Spoken form for a secondary username, or null. */
-    fun contentDescription(hasSecondaryUsername: Boolean): String? = if (hasSecondaryUsername) "has a secondary username" else null
+    fun contentDescription(hasSecondaryUsername: Boolean): UiText? =
+        if (hasSecondaryUsername) {
+            UiText.resource(R.string.label_secondary_username_has_a_secondary_username)
+        } else {
+            null
+        }
 }

@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ForumTopicCreatePolicy
 import com.teleflip.app.model.ForumTopicManagePolicy
 import com.teleflip.app.model.ForumTopicModel
+import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.telegram.TelegramManager
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -109,7 +110,7 @@ class ForumTopicDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val actionsMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(ForumTopicManagePolicy.topicActionsTitle(topics[1]), titleOf(actionsMenu))
+        assertEquals(ForumTopicManagePolicy.topicActionsTitle(topics[1]).resolveForTest(), titleOf(actionsMenu))
 
         // Open Rename prompt
         clickOptionByTitle(actionsMenu, "Rename topic")
@@ -122,7 +123,7 @@ class ForumTopicDialogsTest {
 
         val returnedActions = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertTrue(returnedActions.isShowing)
-        assertEquals(ForumTopicManagePolicy.topicActionsTitle(topics[1]), titleOf(returnedActions))
+        assertEquals(ForumTopicManagePolicy.topicActionsTitle(topics[1]).resolveForTest(), titleOf(returnedActions))
 
         // Right softkey from Topic Actions menu -> returns to Manage Topics picker
         returnedActions.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
@@ -133,7 +134,7 @@ class ForumTopicDialogsTest {
         assertEquals(ForumTopicManagePolicy.MANAGE_PICKER_TITLE, titleOf(returnedPicker))
 
         // Back from Manage Topics picker -> returns to Forum Topics menu
-        returnedPicker.onBackPressed()
+        returnedPicker.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val returnedRoot = ShadowDialog.getLatestDialog() as OptionsMenuDialog
@@ -159,7 +160,7 @@ class ForumTopicDialogsTest {
         assertEquals(ForumTopicCreatePolicy.colourMenuTitle("Releases"), titleOf(colourPicker))
 
         // Back from colour picker -> returns to name prompt with "Releases" preserved
-        colourPicker.onBackPressed()
+        colourPicker.onBackPressedDispatcher.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val returnedPrompt = ShadowDialog.getLatestDialog() as KeypadTextDialog

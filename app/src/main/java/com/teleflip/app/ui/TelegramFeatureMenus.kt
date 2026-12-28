@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.LinkDestination
@@ -12,6 +13,8 @@ import com.teleflip.app.browser.LinkRouter
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
+import com.teleflip.app.model.StickerItem
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -32,6 +35,7 @@ class TelegramFeatureMenus(
 
     var onSwitchInline: (ChatModel?, String) -> Unit = { _, _ -> }
     var currentChatProvider: () -> ChatModel? = { null }
+    var customEmojiInserterProvider: () -> ((StickerItem) -> Unit)? = { null }
     var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
     var forwardSaveDialogsProvider: (() -> ForwardSaveDialogs)? = null
 
@@ -73,7 +77,15 @@ class TelegramFeatureMenus(
     val privacyMenus by lazy { PrivacyMenus(activity, manager, { api }, ::menu, ::confirm, notify) }
 
     // Sticker and custom emoji pack preview & install/uninstall flows.
-    val stickerPacks by lazy { StickerPackDialogs(activity, manager, notify) { currentChatProvider() } }
+    val stickerPacks by lazy {
+        StickerPackDialogs(
+            activity = activity,
+            manager = manager,
+            notify = notify,
+            currentChat = { currentChatProvider() },
+            insertCustomEmojiProvider = { customEmojiInserterProvider() },
+        )
+    }
 
     // Unified message-entity picker & dispatch (@mention, #hashtag, /botcommand, phone, email, url).
     private val entityMenus by lazy {
@@ -150,7 +162,14 @@ class TelegramFeatureMenus(
         description: String,
         action: () -> Unit,
     ) {
-        menu("$title\n$description", listOf(MenuOption(1, "Cancel") {}, MenuOption(2, "Confirm", action)))
+        menu(
+            "$title\n$description",
+            listOf(
+                MenuOption(1, UiText.resource(R.string.menu_telegram_feature_menus_cancel)) {
+                },
+                MenuOption(2, UiText.resource(R.string.menu_telegram_feature_menus_confirm), action),
+            ),
+        )
     }
 
     private fun copy(value: String) {
@@ -255,8 +274,15 @@ class TelegramFeatureMenus(
                             (message.schedulingState as? TdApi.MessageSchedulingStateSendAtDate)?.sendDate?.let {
                                 DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.toLong() * 1000))
                             } ?: "When online"
-                        val text = (message.content as? TdApi.MessageText)?.text?.text ?: "Media message"
-                        MenuOption(index + 1, "$whenText • ${text.take(60)}") { scheduledActions(chat, message) }
+                        val text = scheduledMessageSummary(message)
+                        MenuOption(
+                            index + 1,
+                            UiText.resource(
+                                R.string.menu_telegram_feature_menus_option,
+                                whenText,
+                                text.take(60),
+                            ),
+                        ) { scheduledActions(chat, message) }
                     },
                 )
             }
@@ -267,37 +293,78 @@ class TelegramFeatureMenus(
         chat: ChatModel,
         message: TdApi.Message,
     ) {
-        menu(
-            "Scheduled message",
-            listOf(
-                MenuOption(1, "Send now") {
-                    confirm("Send now?", "This message will be sent immediately") {
-                        api.reschedule(chat.id, message.id, null) {
+        val options = mutableListOf<MenuOption>()
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_send_now)) {
+                confirm("Send now?", "This message will be sent immediately") {
+                    api.reschedule(chat.id, message.id, null) {
+                        display(it) {
+                            notify("Message released for sending", false)
+                            scheduled(chat)
+                        }
+                    }
+                }
+            },
+        )
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_change_time)) {
+                showSharedScheduleTimePickerMenu(
+                    activity = activity,
+                    chat = chat,
+                    notify = notify,
+                    timeoutMs = manager.keypadTimeoutMs,
+                ) { state ->
+                    api.reschedule(chat.id, message.id, state) {
+                        display(it) {
+                            notify("Schedule time updated", false)
+                            scheduled(chat)
+                        }
+                    }
+                }
+            },
+        )
+        val content = message.content
+        if (content is TdApi.MessageText) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_edit_text)) {
+                    input("Edit text", content.text?.text.orEmpty()) { updatedText ->
+                        if (updatedText.trim().isEmpty()) {
+                            notify("Message text cannot be empty", true)
+                            return@input
+                        }
+                        manager.editMessageText(chat.id, message.id, updatedText) { ok ->
+                            if (ok) {
+                                notify("Scheduled message updated", false)
+                                scheduled(chat)
+                            } else {
+                                notify("Could not update scheduled message", true)
+                            }
+                        }
+                    }
+                },
+            )
+        } else if (isCaptionableScheduledContent(content)) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_edit_caption)) {
+                    input("Edit caption", scheduledContentCaption(content).orEmpty()) { updatedCaption ->
+                        api.editCaption(chat.id, message.id, updatedCaption) {
                             display(it) {
-                                notify("Message released for sending", false)
+                                notify("Caption updated", false)
                                 scheduled(chat)
                             }
                         }
                     }
                 },
-                MenuOption(2, "Change time") {
-                    input("Send in how many minutes?", "60", numeric = true) { minutes ->
-                        val delay = minutes.trim().toLongOrNull()
-                        val date = System.currentTimeMillis() / 1000 + (delay ?: 0) * 60
-                        if (delay == null || delay !in 1..525600 || date > Int.MAX_VALUE) {
-                            notify("Enter 1–525600 minutes", true)
-                        } else {
-                            api.reschedule(chat.id, message.id, TdApi.MessageSchedulingStateSendAtDate(date.toInt(), 0)) { display(it) { scheduled(chat) } }
-                        }
-                    }
-                },
-                MenuOption(3, "Delete scheduled message") {
-                    confirm("Delete scheduled message?", "It will not be sent") {
-                        manager.deleteSelectedMessages(chat.id, longArrayOf(message.id), false) { display(it) { scheduled(chat) } }
-                    }
-                },
-            ),
+            )
+        }
+        options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_delete_scheduled_message)) {
+                confirm("Delete scheduled message?", "It will not be sent") {
+                    manager.deleteSelectedMessages(chat.id, longArrayOf(message.id), false) { display(it) { scheduled(chat) } }
+                }
+            },
         )
+        menu("Scheduled message", options)
     }
 
     fun contactPicker(chatId: Long) {
@@ -306,7 +373,7 @@ class TelegramFeatureMenus(
                 menu(
                     "Share a contact",
                     contacts.filter { it.phoneNumber.isNotBlank() }.mapIndexed { i, contact ->
-                        MenuOption(i + 1, "${contact.firstName} ${contact.lastName}") {
+                        MenuOption(i + 1, UiText.resource(R.string.menu_telegram_feature_menus_option_2, contact.firstName, contact.lastName)) {
                             confirm("Share this contact?", "${contact.firstName} ${contact.lastName}\n${contact.phoneNumber}") {
                                 api.sendContact(
                                     chatId,
@@ -327,8 +394,8 @@ class TelegramFeatureMenus(
                 menu(
                     "${contact.firstName} ${contact.lastName}\n${contact.phoneNumber}",
                     listOf(
-                        MenuOption(1, "Copy phone number") { copy(contact.phoneNumber) },
-                        MenuOption(2, "Add to Telegram contacts") {
+                        MenuOption(1, UiText.resource(R.string.menu_telegram_feature_menus_copy_phone_number)) { copy(contact.phoneNumber) },
+                        MenuOption(2, UiText.resource(R.string.menu_telegram_feature_menus_add_to_telegram_contacts)) {
                             confirm("Add contact?", "${contact.firstName} ${contact.lastName}") {
                                 manager.addContact(
                                     contact.phoneNumber,
@@ -337,7 +404,7 @@ class TelegramFeatureMenus(
                                 ) { success, error -> notify(if (success) "Contact added" else error ?: "Could not add contact", !success) }
                             }
                         },
-                        MenuOption(3, "Open Telegram chat") {
+                        MenuOption(3, UiText.resource(R.string.menu_telegram_feature_menus_open_telegram_chat)) {
                             if (contact.userId != 0L) {
                                 api.privateChat(contact.userId) { display(it) { chat -> openChat(manager.featureChat(chat)) } }
                             } else {
@@ -426,7 +493,22 @@ class TelegramFeatureMenus(
                 if (commands.isEmpty()) {
                     notify("This chat has no published bot commands", false)
                 } else {
-                    menu("Bot commands", commands.mapIndexed { i, cmd -> MenuOption(i + 1, "${cmd.text} • ${cmd.description}") { manager.sendMessage(chat.id, cmd.text) } })
+                    menu(
+                        "Bot commands",
+                        commands.mapIndexed {
+                                i,
+                                cmd,
+                            ->
+                            MenuOption(
+                                i + 1,
+                                UiText.resource(
+                                    R.string.menu_telegram_feature_menus_option,
+                                    cmd.text,
+                                    cmd.description,
+                                ),
+                            ) { manager.sendMessage(chat.id, cmd.text) }
+                        },
+                    )
                 }
             }
         }
@@ -561,8 +643,22 @@ class TelegramFeatureMenus(
         api.properties(message.chatId, message.id) {
             display(it) { props ->
                 val options = mutableListOf<MenuOption>()
-                if (props.canBeDeletedOnlyForSelf) options.add(MenuOption(1, "Delete for me") { deleteConfirmed(message, false) })
-                if (props.canBeDeletedForAllUsers) options.add(MenuOption(2, "Delete for everyone") { deleteConfirmed(message, true) })
+                if (props.canBeDeletedOnlyForSelf) {
+                    options.add(
+                        MenuOption(
+                            1,
+                            UiText.resource(R.string.menu_telegram_feature_menus_delete_for_me),
+                        ) { deleteConfirmed(message, false) },
+                    )
+                }
+                if (props.canBeDeletedForAllUsers) {
+                    options.add(
+                        MenuOption(
+                            2,
+                            UiText.resource(R.string.menu_telegram_feature_menus_delete_for_everyone),
+                        ) { deleteConfirmed(message, true) },
+                    )
+                }
                 menu("Delete message", options)
             }
         }
@@ -616,22 +712,44 @@ class TelegramFeatureMenus(
     ) {
         api.threadHistory(info, fromId) {
             display(it) { messages ->
-                val options = mutableListOf(MenuOption(1, "Write a reply") { threadReply(info, info.messageThreadId) })
+                val options =
+                    mutableListOf(
+                        MenuOption(1, UiText.resource(R.string.menu_telegram_feature_menus_write_a_reply)) {
+                            threadReply(
+                                info,
+                                info.messageThreadId,
+                            )
+                        },
+                    )
                 messages.sortedBy { it.id }.forEach { message ->
                     options.add(
                         MenuOption(options.size + 1, messageText(message).take(80)) {
                             menu(
                                 messageText(message),
                                 listOf(
-                                    MenuOption(1, "Reply to this message") { threadReply(info, message.id) },
-                                    MenuOption(2, "Open message in chat") { api.chat(info.chatId) { display(it) { chat -> openMessage(manager.featureChat(chat), message.id) } } },
+                                    MenuOption(1, UiText.resource(R.string.menu_telegram_feature_menus_reply_to_this_message)) {
+                                        threadReply(
+                                            info,
+                                            message.id,
+                                        )
+                                    },
+                                    MenuOption(
+                                        2,
+                                        UiText.resource(R.string.menu_telegram_feature_menus_open_message_in_chat),
+                                    ) { api.chat(info.chatId) { display(it) { chat -> openMessage(manager.featureChat(chat), message.id) } } },
                                 ),
                             )
                         },
                     )
                 }
                 val oldest = messages.minOfOrNull { it.id }
-                if (messages.size >= 49 && oldest != null && oldest != fromId) options.add(MenuOption(options.size + 1, "Earlier replies") { threadPage(info, oldest) })
+                if (messages.size >= 49 && oldest != null && oldest != fromId) {
+                    options.add(
+                        MenuOption(options.size + 1, UiText.resource(R.string.menu_telegram_feature_menus_earlier_replies)) {
+                            threadPage(info, oldest)
+                        },
+                    )
+                }
                 menu("Replies / comments", options)
             }
         }
@@ -660,3 +778,37 @@ class TelegramFeatureMenus(
 
     fun twoStep() = twoStepMenus.open()
 }
+
+internal fun scheduledMessageSummary(message: TdApi.Message): String =
+    when (val content = message.content) {
+        is TdApi.MessageText -> content.text?.text.orEmpty().ifBlank { "Message" }
+        is TdApi.MessagePhoto -> content.caption?.text.orEmpty().ifBlank { "Photo" }
+        is TdApi.MessageVideo -> content.caption?.text.orEmpty().ifBlank { "Video" }
+        is TdApi.MessageDocument -> content.caption?.text.orEmpty().ifBlank { "Document" }
+        is TdApi.MessageAnimation -> content.caption?.text.orEmpty().ifBlank { "GIF" }
+        is TdApi.MessageAudio -> content.caption?.text.orEmpty().ifBlank { "Audio" }
+        is TdApi.MessageVoiceNote -> content.caption?.text.orEmpty().ifBlank { "Voice note" }
+        is TdApi.MessagePaidMedia -> content.caption?.text.orEmpty().ifBlank { "Media message" }
+        else -> "Media message"
+    }
+
+internal fun isCaptionableScheduledContent(content: TdApi.MessageContent?): Boolean =
+    content is TdApi.MessagePhoto ||
+        content is TdApi.MessageVideo ||
+        content is TdApi.MessageDocument ||
+        content is TdApi.MessageAnimation ||
+        content is TdApi.MessageAudio ||
+        content is TdApi.MessageVoiceNote ||
+        content is TdApi.MessagePaidMedia
+
+internal fun scheduledContentCaption(content: TdApi.MessageContent?): String? =
+    when (content) {
+        is TdApi.MessagePhoto -> content.caption?.text
+        is TdApi.MessageVideo -> content.caption?.text
+        is TdApi.MessageDocument -> content.caption?.text
+        is TdApi.MessageAnimation -> content.caption?.text
+        is TdApi.MessageAudio -> content.caption?.text
+        is TdApi.MessageVoiceNote -> content.caption?.text
+        is TdApi.MessagePaidMedia -> content.caption?.text
+        else -> null
+    }

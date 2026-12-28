@@ -15,7 +15,6 @@ import com.teleflip.app.Screen
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.AuthState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -87,7 +86,7 @@ class SettingsHubNavigationTest {
         assertNull("Settings should open on Hub (no active category)", binding?.activeSettingsCategory)
         assertEquals(View.VISIBLE, layoutHub.visibility)
         assertTrue("Category 1 should be focused on Hub open", rowCat1.hasFocus())
-        assertFalse("liv_api_id must not be focused on Hub open", livApiId.hasFocus())
+        assertNull("liv_api_id must not be inflated on Hub open", livApiId)
         assertEquals("Settings", tvTitle.text.toString())
         assertEquals(View.VISIBLE, tvHint.visibility)
         assertEquals("Keys 1-7", tvHint.text.toString())
@@ -136,10 +135,12 @@ class SettingsHubNavigationTest {
         val activity = openSettingsActivity()
         val originalApiId = activity.telegramManager.apiId
         val originalApiHash = activity.telegramManager.apiHash
+        openCategory(activity, SettingsCategory.DEVELOPER_API)
         val etId = activity.findViewById<LabeledInputView>(R.id.liv_api_id).editText
         val etHash = activity.findViewById<LabeledInputView>(R.id.liv_api_hash).editText
         etId.setText("99999")
         etHash.setText("changed_hash_should_not_save")
+        dispatchKey(activity, KeyEvent.KEYCODE_SOFT_RIGHT)
 
         dispatchKey(activity, KeyEvent.KEYCODE_SOFT_LEFT)
         val hubHelpDialog = ShadowDialog.getLatestDialog() as? KeypadReferenceDialog
@@ -171,9 +172,21 @@ class SettingsHubNavigationTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(Screen.LOGIN, activity.currentScreen)
 
-        val btnConfig = activity.findViewById<Button>(R.id.btn_config_credentials)
-        assertNotNull("btn_config_credentials must exist on Login screen", btnConfig)
-        btnConfig.performClick()
+        val tvLeftLogin = activity.findViewById<TextView>(R.id.tv_softkey_left)
+        assertEquals("Options", tvLeftLogin.text.toString())
+        tvLeftLogin.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("Options softkey must open OptionsMenuDialog", optionsDialog)
+        val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+        optionsField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val options = optionsField.get(optionsDialog) as List<MenuOption>
+        val apiOption = options.firstOrNull { it.title == "API Credentials & Settings" }
+        assertNotNull("Login Options menu must include API Credentials & Settings", apiOption)
+        optionsDialog?.dismiss()
+        apiOption!!.action()
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals(Screen.SETTINGS, activity.currentScreen)

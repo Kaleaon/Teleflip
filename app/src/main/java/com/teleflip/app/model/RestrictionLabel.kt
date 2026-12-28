@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a message restriction / sensitive-content
  * flag. TDLib carries it in `Message.restrictionInfo`
@@ -18,10 +20,10 @@ object RestrictionLabel {
     fun metaSuffix(
         hasSensitiveContent: Boolean,
         restrictionReason: String,
-    ): String? =
+    ): UiText? =
         when {
-            hasSensitiveContent -> " · sensitive"
-            flatten(restrictionReason) != null -> " · restricted"
+            hasSensitiveContent -> UiText.resource(R.string.label_restriction_sensitive)
+            flatten(restrictionReason) != null -> UiText.resource(R.string.label_restriction_restricted)
             else -> null
         }
 
@@ -29,13 +31,13 @@ object RestrictionLabel {
     fun contentDescription(
         hasSensitiveContent: Boolean,
         restrictionReason: String,
-    ): String? {
+    ): UiText? {
         val reason = flatten(restrictionReason)
         return when {
             hasSensitiveContent && reason != null ->
-                "sensitive content: $reason"
-            hasSensitiveContent -> "sensitive content"
-            reason != null -> "restricted: $reason"
+                UiText.resource(R.string.label_restriction_sensitive_content, reason)
+            hasSensitiveContent -> UiText.resource(R.string.label_restriction_sensitive_content_2)
+            reason != null -> UiText.resource(R.string.label_restriction_restricted_2, reason)
             else -> null
         }
     }

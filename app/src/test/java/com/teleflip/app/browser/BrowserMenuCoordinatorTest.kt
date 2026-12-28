@@ -203,7 +203,7 @@ class BrowserMenuCoordinatorTest {
 
             // Back returns to root browser menu.
             val submenuForBack = openSubmenuFromRoot(activity, submenuLabel)
-            submenuForBack.onBackPressed()
+            submenuForBack.onBackPressedDispatcher.onBackPressed()
             ShadowLooper.idleMainLooper()
             assertFalse("Submenu $submenuLabel should dismiss on Back", submenuForBack.isShowing)
             val reopenedByBack = ShadowDialog.getLatestDialog() as? OptionsMenuDialog

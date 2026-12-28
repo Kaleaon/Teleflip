@@ -4,12 +4,14 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesFilter
 import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.model.SavedMessagesTagModel
 import com.teleflip.app.model.SavedMessagesTopicModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.SavedMessagesMemory
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
@@ -101,6 +103,7 @@ class SavedMessagesDialogs(
         chat: ChatModel,
         topicId: Long = SavedMessagesPolicy.ALL_SAVED_TOPIC_ID,
         topicTitle: String = "",
+        onBack: (() -> Unit)? = null,
     ) {
         commitInputEngines()
         val savedChat = chat.copy(title = "Saved Messages", isSavedMessages = true)
@@ -114,14 +117,22 @@ class SavedMessagesDialogs(
             val options = mutableListOf<MenuOption>()
             if (activeFilter.isTagOrQueryActive) {
                 options.add(
-                    MenuOption(options.size + 1, "✕ Clear Tag / Search Filter") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_clear_tag_search_filter)) {
                         clearTagOrQueryFilter(savedChat)
                     },
                 )
             }
             options.add(
-                MenuOption(options.size + 1, "🔍 Search Saved Messages by Text...") {
-                    promptSearchQuery(savedChat, topicId, topicTitle, activeFilter.tagKey, activeFilter.tagEmoji, activeFilter.tagLabel)
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_search_saved_messages_by_text)) {
+                    promptSearchQuery(
+                        chat = savedChat,
+                        topicId = topicId,
+                        topicTitle = topicTitle,
+                        tagKey = activeFilter.tagKey,
+                        tagEmoji = activeFilter.tagEmoji,
+                        tagLabel = activeFilter.tagLabel,
+                        onBack = { showTagFilterMenu(savedChat, topicId, topicTitle, onBack) },
+                    )
                 },
             )
             tags.forEach { tag ->
@@ -134,8 +145,8 @@ class SavedMessagesDialogs(
             }
             if (tags.isNotEmpty()) {
                 options.add(
-                    MenuOption(options.size + 1, "✏️ Rename a Tag Label...") {
-                        showRenameTagPicker(savedChat, tags, topicId, topicTitle)
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_rename_a_tag_label)) {
+                        showRenameTagPicker(savedChat, tags, topicId, topicTitle, parentOnBack = onBack)
                     },
                 )
             } else if (error != null) {
@@ -149,7 +160,12 @@ class SavedMessagesDialogs(
                 } else {
                     "🏷 Filter Saved Messages by Tag"
                 }
-            OptionsMenuDialog(activity, title, options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = title,
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
@@ -159,16 +175,29 @@ class SavedMessagesDialogs(
         val active = telegramManager.activeSavedMessagesFilter.value
         val options =
             listOf(
-                MenuOption(1, "🏷 Switch Tag Filter") {
-                    showTagFilterMenu(savedChat, active.topicId, active.topicTitle)
+                MenuOption(1, UiText.resource(R.string.menu_saved_messages_dialogs_switch_tag_filter)) {
+                    showTagFilterMenu(
+                        chat = savedChat,
+                        topicId = active.topicId,
+                        topicTitle = active.topicTitle,
+                        onBack = { showActiveFilterBannerMenu(savedChat) },
+                    )
                 },
-                MenuOption(2, "🔍 Search Text with Current Filter") {
-                    promptSearchQuery(savedChat, active.topicId, active.topicTitle, active.tagKey, active.tagEmoji, active.tagLabel)
+                MenuOption(2, UiText.resource(R.string.menu_saved_messages_dialogs_search_text_with_current_filter)) {
+                    promptSearchQuery(
+                        chat = savedChat,
+                        topicId = active.topicId,
+                        topicTitle = active.topicTitle,
+                        tagKey = active.tagKey,
+                        tagEmoji = active.tagEmoji,
+                        tagLabel = active.tagLabel,
+                        onBack = { showActiveFilterBannerMenu(savedChat) },
+                    )
                 },
-                MenuOption(3, "✕ Clear Filter") {
+                MenuOption(3, UiText.resource(R.string.menu_saved_messages_dialogs_clear_filter)) {
                     clearTagOrQueryFilter(savedChat)
                 },
-                MenuOption(4, "🔖 Open Saved Messages Hub") {
+                MenuOption(4, UiText.resource(R.string.menu_saved_messages_dialogs_open_saved_messages_hub)) {
                     showSavedMessagesHub(savedChat)
                 },
             )
@@ -178,6 +207,7 @@ class SavedMessagesDialogs(
     fun showSavedMessageTagLabelPicker(
         chat: ChatModel,
         msg: MessageModel,
+        onBack: (() -> Unit)? = null,
     ) {
         commitInputEngines()
         val chosenKeys = msg.reactions.filter { it.isChosen && it.key != ReactionMapper.PAID_KEY }.map { it.key }
@@ -196,15 +226,24 @@ class SavedMessagesDialogs(
                 )
             }
         if (tagModels.size == 1) {
-            promptRenameTagLabel(chat, tagModels.first())
+            promptRenameTagLabel(chat, tagModels.first(), onCancel = onBack)
         } else {
             val options =
                 tagModels.mapIndexed { idx, tag ->
                     MenuOption(idx + 1, SavedMessagesPolicy.tagRowLabel(tag)) {
-                        promptRenameTagLabel(chat, tag)
+                        promptRenameTagLabel(
+                            chat = chat,
+                            tag = tag,
+                            onCancel = { showSavedMessageTagLabelPicker(chat, msg, onBack) },
+                        )
                     }
                 }
-            OptionsMenuDialog(activity, "✏️ Choose Tag to Label", options).show()
+            OptionsMenuDialog(
+                context = activity,
+                title = "✏️ Choose Tag to Label",
+                options = options,
+                onCancel = onBack,
+            ).show()
         }
     }
 
@@ -244,7 +283,7 @@ class SavedMessagesDialogs(
                 id = "tags",
                 title = "Filter by Tag",
                 subtitle = SavedMessagesPolicy.tagPreviewSummary(tags),
-                action = { showTagFilterMenu(chat) },
+                action = { showTagFilterMenu(chat, onBack = { showSavedMessagesHub(chat) }) },
             ),
         )
         topics.forEach { topic ->
@@ -262,7 +301,7 @@ class SavedMessagesDialogs(
                 SavedHubRow(
                     id = "pin_submenu",
                     title = "Pin or Unpin Topic",
-                    action = { showPinTopicMenu(chat, topics) },
+                    action = { showPinTopicMenu(chat, topics, onBack = { showSavedMessagesHub(chat) }) },
                 ),
             )
         }
@@ -273,28 +312,33 @@ class SavedMessagesDialogs(
         val topics = telegramManager.savedMessagesTopics.value
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "🔄 Refresh Topics & Tags") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_refresh_topics_tags)) {
                 showSavedMessagesHub(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🏷 Filter by Tag") {
-                showTagFilterMenu(chat)
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_filter_by_tag)) {
+                showTagFilterMenu(chat, onBack = { showHubOptionsMenu(chat) })
             },
         )
         if (topics.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "📌 Pin or Unpin Topic") {
-                    showPinTopicMenu(chat, topics)
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_pin_or_unpin_topic)) {
+                    showPinTopicMenu(chat, topics, onBack = { showHubOptionsMenu(chat) })
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "📋 Open All Saved Messages") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_open_all_saved_messages)) {
                 openAllSavedMessages(chat)
             },
         )
-        OptionsMenuDialog(activity, "Saved Messages Options", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "Saved Messages Options",
+            options = options,
+            onCancel = { showSavedMessagesHub(chat) },
+        ).show()
     }
 
     private fun openAllSavedMessages(chat: ChatModel) {
@@ -354,11 +398,13 @@ class SavedMessagesDialogs(
         tagKey: String?,
         tagEmoji: String,
         tagLabel: String,
+        onBack: (() -> Unit)? = null,
     ) {
         KeypadTextDialog(
-            activity,
-            "Search Saved Messages",
+            context = activity,
+            title = "Search Saved Messages",
             submitLabel = "Search",
+            onCancel = onBack,
         ) { typed ->
             val trimmed = typed.trim()
             if (trimmed.isEmpty() && tagKey.isNullOrBlank()) {
@@ -391,6 +437,7 @@ class SavedMessagesDialogs(
     private fun showPinTopicMenu(
         chat: ChatModel,
         topics: List<SavedMessagesTopicModel>,
+        onBack: (() -> Unit)? = null,
     ) {
         val options =
             topics.mapIndexed { idx, topic ->
@@ -408,7 +455,12 @@ class SavedMessagesDialogs(
                     }
                 }
             }
-        OptionsMenuDialog(activity, "📌 Pin or Unpin Topic", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "📌 Pin or Unpin Topic",
+            options = options,
+            onCancel = onBack,
+        ).show()
     }
 
     private fun showRenameTagPicker(
@@ -416,30 +468,42 @@ class SavedMessagesDialogs(
         tags: List<SavedMessagesTagModel>,
         topicId: Long,
         topicTitle: String,
+        parentOnBack: (() -> Unit)? = null,
     ) {
         val options =
             tags.mapIndexed { idx, tag ->
                 MenuOption(idx + 1, SavedMessagesPolicy.tagRowLabel(tag)) {
-                    promptRenameTagLabel(chat, tag) {
-                        showTagFilterMenu(chat, topicId, topicTitle)
-                    }
+                    promptRenameTagLabel(
+                        chat = chat,
+                        tag = tag,
+                        onComplete = { showTagFilterMenu(chat, topicId, topicTitle, parentOnBack) },
+                        onCancel = { showRenameTagPicker(chat, tags, topicId, topicTitle, parentOnBack) },
+                    )
                 }
             }
-        OptionsMenuDialog(activity, "✏️ Rename Tag Label", options).show()
+        OptionsMenuDialog(
+            context = activity,
+            title = "✏️ Rename Tag Label",
+            options = options,
+            onCancel = { showTagFilterMenu(chat, topicId, topicTitle, parentOnBack) },
+        ).show()
     }
 
     private fun promptRenameTagLabel(
         chat: ChatModel,
         tag: SavedMessagesTagModel,
         onComplete: (() -> Unit)? = null,
+        onCancel: (() -> Unit)? = null,
     ) {
         KeypadTextDialog(
-            activity,
-            "Label for ${tag.emoji} (max ${SavedMessagesPolicy.MAX_TAG_LABEL_LENGTH} chars, blank clears)",
+            context = activity,
+            title = "Label for ${tag.emoji} (max ${SavedMessagesPolicy.MAX_TAG_LABEL_LENGTH} chars, blank clears)",
             initial = tag.label,
             submitLabel = "Save",
+            onCancel = onCancel,
         ) { typed ->
             telegramManager.setSavedMessagesTagLabel(tag.reactionKey, typed) { ok, error ->
+                if (activity.isFinishing || activity.isDestroyed) return@setSavedMessagesTagLabel
                 if (!ok) {
                     notify(error ?: "Could not update tag label", true)
                 } else {

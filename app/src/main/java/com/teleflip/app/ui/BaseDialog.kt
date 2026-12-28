@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.app.Dialog
 import android.content.Context
 import android.view.KeyEvent
 import android.view.View
@@ -8,21 +7,59 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
+import androidx.lifecycle.Lifecycle
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+
+sealed class DialogSoftkeyProfile {
+    data class Destructive(
+        val onCenter: () -> Unit,
+        val onCancel: () -> Unit,
+    ) : DialogSoftkeyProfile()
+
+    data class EditableForm(
+        val isInputFocused: Boolean,
+        val onClear: (() -> Unit)? = null,
+        val onSubmit: (() -> Unit)? = null,
+        val onSelect: (() -> Unit)? = null,
+        val onCancel: () -> Unit,
+    ) : DialogSoftkeyProfile()
+
+    data class Navigation(
+        val leftLabel: String = "",
+        val centerLabel: String = "Select",
+        val onLeft: (() -> Unit)? = null,
+        val onCenter: (() -> Unit)? = null,
+        val onBack: () -> Unit,
+    ) : DialogSoftkeyProfile()
+}
 
 abstract class BaseDialog(
     context: Context,
     themeResId: Int = 0,
-) : Dialog(context, themeResId) {
+) : ComponentDialog(context, themeResId) {
     var softkeyManager: SoftkeyManager? = null
         protected set
 
+    private var isDialogCancelable = true
     private val keypadEngines = LinkedHashMap<EditText, KeypadInputEngine>()
     private var dpadScrollController: DialogDpadScrollController? = null
     private var dpadScrollEntryView: (() -> View?)? = null
     private var dpadScrollOnAtTop: (() -> Boolean)? = null
     private var dpadScrollOnAtBottom: (() -> Boolean)? = null
+
+    init {
+        onBackPressedDispatcher.addCallback(
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    commitAllKeypadEngines()
+                    handleBackPress()
+                }
+            },
+        )
+    }
 
     protected fun registerDpadScroll(
         scrollView: ScrollView,
@@ -80,9 +117,14 @@ abstract class BaseDialog(
     ) {
         val errorTv = getErrorTextView()
         if (errorTv != null) {
+            if (errorTv.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_NONE) {
+                errorTv.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+            }
+            if (errorTv.visibility == View.VISIBLE && errorTv.text?.toString() == message) {
+                errorTv.text = ""
+            }
             errorTv.text = message
             errorTv.visibility = View.VISIBLE
-            errorTv.announceForAccessibility(message)
         } else {
             val root = window?.decorView ?: context.findActivity()?.window?.decorView
             if (root != null) {
@@ -107,7 +149,9 @@ abstract class BaseDialog(
 
     override fun onStop() {
         commitAllKeypadEngines()
-        super.onStop()
+        if (lifecycle.currentState != Lifecycle.State.INITIALIZED) {
+            super.onStop()
+        }
         context.findDialogHost()?.dialogFocusFlow?.onDialogDismissed()
     }
 
@@ -116,10 +160,15 @@ abstract class BaseDialog(
         super.dismiss()
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        commitAllKeypadEngines()
-        super.onBackPressed()
+    override fun setCancelable(flag: Boolean) {
+        isDialogCancelable = flag
+        super.setCancelable(flag)
+    }
+
+    protected open fun handleBackPress() {
+        if (isDialogCancelable) {
+            cancel()
+        }
     }
 
     override fun setContentView(layoutResID: Int) {
@@ -164,6 +213,56 @@ abstract class BaseDialog(
         softkeyManager?.update(left, center, right, onLeft, onCenter, onRight)
     }
 
+    fun applySoftkeyProfile(profile: DialogSoftkeyProfile) {
+        if (softkeyManager == null) {
+            initSoftkeyManager()
+        }
+        when (profile) {
+            is DialogSoftkeyProfile.Destructive ->
+                softkeyManager?.update(
+                    left = "",
+                    center = "Select",
+                    right = "Cancel",
+                    onLeft = null,
+                    onCenter = profile.onCenter,
+                    onRight = profile.onCancel,
+                    enforceLabelLength = true,
+                )
+            is DialogSoftkeyProfile.EditableForm ->
+                if (profile.isInputFocused) {
+                    softkeyManager?.update(
+                        left = "Clear",
+                        center = "Save",
+                        right = "Cancel",
+                        onLeft = profile.onClear,
+                        onCenter = profile.onSubmit,
+                        onRight = profile.onCancel,
+                        enforceLabelLength = true,
+                    )
+                } else {
+                    softkeyManager?.update(
+                        left = "",
+                        center = "Select",
+                        right = "Cancel",
+                        onLeft = null,
+                        onCenter = profile.onSelect,
+                        onRight = profile.onCancel,
+                        enforceLabelLength = true,
+                    )
+                }
+            is DialogSoftkeyProfile.Navigation ->
+                softkeyManager?.update(
+                    left = profile.leftLabel,
+                    center = profile.centerLabel,
+                    right = "Back",
+                    onLeft = profile.onLeft,
+                    onCenter = profile.onCenter,
+                    onRight = profile.onBack,
+                    enforceLabelLength = true,
+                )
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         when {
             softkeyManager?.handleKeyEvent(event.keyCode, event) == true -> true
@@ -171,7 +270,7 @@ abstract class BaseDialog(
                 (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     commitAllKeypadEngines()
-                    onBackPressed()
+                    onBackPressedDispatcher.onBackPressed()
                 }
                 true
             }
@@ -189,7 +288,7 @@ abstract class BaseDialog(
             keyCode == KeyEvent.KEYCODE_BACK -> {
                 if (event.repeatCount == 0) {
                     commitAllKeypadEngines()
-                    onBackPressed()
+                    onBackPressedDispatcher.onBackPressed()
                 }
                 true
             }

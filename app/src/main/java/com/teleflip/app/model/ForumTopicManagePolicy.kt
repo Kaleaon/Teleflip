@@ -90,26 +90,14 @@ object ForumTopicManagePolicy {
         }
 
     /** Title of the Topic Actions dialog for [topic]. */
-    fun topicActionsTitle(topic: ForumTopicModel): String {
-        // Slice 523: creation date rides in the
-        // title, keeping D-pad rows uncluttered.
-        // Slice 524: a topic Joe created says so
-        // too. isOutgoing is TDLib's creator flag
-        // (already the manage-rights signal);
-        // false is someone else's topic or
-        // unknown and renders nothing. The raw
-        // creatorId is never stored or shown.
+    fun topicActionsTitle(topic: ForumTopicModel): UiText {
+        val parts = mutableListOf<UiText>()
         val yours = if (topic.isOutgoing) " (your topic)" else ""
-        val created = ForumTopicCreationLabel.label(topic.creationDateSeconds)?.let { " $it" } ?: ""
-        // Slice 528: last-activity date rides
-        // in the title beside creation date.
-        val lastMessage =
-            ForumTopicLastMessageLabel.label(topic.lastMessageDateSeconds)?.let { " $it" } ?: ""
-        // Slice 530: own-last-message-read
-        // state rides in the title too.
-        val ownRead =
-            ForumTopicOwnReadLabel.label(topic.isOwnLastMessageRead)?.let { " $it" } ?: ""
-        return "Topic Actions: ${topic.name}$yours$created$lastMessage$ownRead"
+        parts += UiText.of("Topic Actions: ${topic.name}$yours")
+        ForumTopicCreationLabel.label(topic.creationDateSeconds)?.let { parts += it }
+        ForumTopicLastMessageLabel.label(topic.lastMessageDateSeconds)?.let { parts += it }
+        ForumTopicOwnReadLabel.label(topic.isOwnLastMessageRead)?.let { parts += it }
+        return UiText.joined(parts, UiText.of(" "))
     }
 
     /** Row label for one action inside the Topic Actions dialog. */

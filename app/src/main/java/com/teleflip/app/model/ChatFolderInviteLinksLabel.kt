@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Own-invite-links label for a chat
  * folder (slice 531). TdApi
@@ -24,8 +26,18 @@ package com.teleflip.app.model
  */
 object ChatFolderInviteLinksLabel {
     /** Row-summary suffix, or null when absent. */
-    fun summarySuffix(hasMyInviteLinks: Boolean): String? = if (hasMyInviteLinks) " • your invite links" else null
+    fun summarySuffix(hasMyInviteLinks: Boolean): UiText? =
+        if (hasMyInviteLinks) {
+            UiText.resource(R.string.label_chat_folder_invite_links_your_invite_links)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when absent. */
-    fun contentDescription(hasMyInviteLinks: Boolean): String? = if (hasMyInviteLinks) "has your invite links" else null
+    fun contentDescription(hasMyInviteLinks: Boolean): UiText? =
+        if (hasMyInviteLinks) {
+            UiText.resource(R.string.label_chat_folder_invite_links_has_your_invite_links)
+        } else {
+            null
+        }
 }

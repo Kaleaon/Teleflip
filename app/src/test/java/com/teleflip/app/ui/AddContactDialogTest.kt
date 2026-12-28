@@ -83,23 +83,26 @@ class AddContactDialogTest {
         val dialog = AddContactDialog(context) { _, _, _ -> }
         dialog.show()
 
-        val modeAnnouncements =
-            shadowAm.sentAccessibilityEvents
-                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }
-                .flatMap { it.text }
-                .map { it.toString() }
-                .filter { it.startsWith("Input mode ") }
-        assertTrue(
-            "Opening AddContactDialog should emit at most one mode announcement, got $modeAnnouncements",
-            modeAnnouncements.size <= 1,
-        )
-
         val livFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name)
         val livLast = dialog.findViewById<LabeledInputView>(R.id.liv_contact_last_name)
         val livPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone)
         val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
         val etFirst = livFirst.editText
         val etPhone = livPhone.editText
+
+        val modeUpdates =
+            shadowAm.sentAccessibilityEvents
+                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED }
+                .mapNotNull { it.contentDescription?.toString() }
+                .filter { it.startsWith("Input mode ") }
+        assertTrue(
+            "Opening AddContactDialog should emit at most one mode live-region update, got $modeUpdates",
+            modeUpdates.size <= 1,
+        )
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, livFirst.modeView.accessibilityLiveRegion)
+        assertEquals("Input mode Abc", livFirst.modeView.contentDescription?.toString())
+        assertEquals(null, livLast.modeView.contentDescription)
+        assertEquals(null, livPhone.modeView.contentDescription)
 
         // Initially focused first-name field shows its own badge; other fields remain hidden
         assertEquals(View.VISIBLE, livFirst.modeView.visibility)

@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for Joe's own role in a
  * supergroup/channel. `TdApi.Supergroup.status`
@@ -22,13 +24,13 @@ object MyRoleLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(myRoleState: Int): String? = contentDescription(myRoleState)?.let { " \u00b7 $it" }
+    fun metaSuffix(myRoleState: Int): UiText? = contentDescription(myRoleState)?.let { UiText.resource(R.string.label_meta_suffix, it) }
 
     /** Spoken form for accessibility, or null for members. */
-    fun contentDescription(myRoleState: Int): String? =
+    fun contentDescription(myRoleState: Int): UiText? =
         when (myRoleState) {
-            2 -> "you are the creator"
-            1 -> "you are an admin"
+            2 -> UiText.resource(R.string.label_my_role_you_are_the_creator)
+            1 -> UiText.resource(R.string.label_my_role_you_are_an_admin)
             else -> null
         }
 }

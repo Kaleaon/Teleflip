@@ -27,7 +27,6 @@ class ChatListSnapshotFingerprintTest {
         val uncachedChanged =
             base.copy(
                 activeChatAction = "Alice is typing...",
-                onlineMemberCount = 42,
                 isPremium = true,
                 isForum = true,
                 activeTopicId = 99L,
@@ -38,7 +37,7 @@ class ChatListSnapshotFingerprintTest {
                 canBeDeletedOnlyForSelf = false,
                 canBeDeletedForAllUsers = true,
                 pinnedMessageId = 555L,
-            )
+            ).withSecondaryMetadata { it.copy(onlineMemberCount = 42) }
         assertEquals(baseFp, ChatListSnapshotFingerprint.of(listOf(uncachedChanged)))
     }
 
@@ -47,22 +46,22 @@ class ChatListSnapshotFingerprintTest {
         val base = baseChat()
         val baseFp = ChatListSnapshotFingerprint.of(listOf(base))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(unreadMentionCount = 3))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(hasScheduledMessages = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(isReadOnlyGroup = true))))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(hasScheduledMessages = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(isReadOnlyGroup = true) })))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(paidMessageStarCount = 10L))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(joinByRequest = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(joinToSendMessages = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(hasLocation = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(isDirectMessagesGroup = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(isBroadcastGroup = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(hasDirectMessagesGroup = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(hasForumTabs = true))))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(joinByRequest = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(joinToSendMessages = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(hasLocation = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(isDirectMessagesGroup = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(isBroadcastGroup = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(hasDirectMessagesGroup = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(hasForumTabs = true) })))
         assertFalse(
-            baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(isAdministeredDirectMessagesGroup = true))),
+            baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(isAdministeredDirectMessagesGroup = true) })),
         )
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(signMessages = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(showMessageSender = true))))
-        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(hasForumSidebar = true))))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(signMessages = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(showMessageSender = true) })))
+        assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.withSecondaryMetadata { it.copy(hasForumSidebar = true) })))
         assertFalse(baseFp == ChatListSnapshotFingerprint.of(listOf(base.copy(title = "Renamed"))))
     }
 
