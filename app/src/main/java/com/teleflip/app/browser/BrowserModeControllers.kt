@@ -89,22 +89,8 @@ class BrowserModeControllers(
         BrowserNightModeController(webView, activity, announce, allowNightMode = allowModes)
     private val openExternalController =
         BrowserOpenExternalController(webView, activity, announce, allowOpenExternal = allowModes)
-    private val keepScreenOnController =
-        BrowserKeepScreenOnController(webView, activity, announce, allowKeepScreenOn = allowModes)
-    private val cookiesController =
-        BrowserCookiesController(webView, activity, announce, allowCookiesToggle = allowModes)
-    private val thirdPartyCookiesController =
-        BrowserThirdPartyCookiesController(webView, activity, announce, allowThirdPartyCookiesToggle = allowModes)
-    private val domStorageController =
-        BrowserDomStorageController(webView, activity, announce, allowDomStorageToggle = allowModes)
-    private val mediaAutoplayController =
-        BrowserMediaAutoplayController(webView, activity, announce, allowMediaAutoplayToggle = allowModes)
-    private val safeBrowsingController =
-        BrowserSafeBrowsingController(webView, activity, announce, allowSafeBrowsingToggle = allowModes)
-    private val mixedContentController =
-        BrowserMixedContentController(webView, activity, announce, allowMixedContentToggle = allowModes)
-    private val offlineModeController =
-        BrowserOfflineModeController(webView, activity, announce, allowOfflineToggle = allowModes)
+    private val booleanToggleControllers =
+        createBrowserBooleanToggleControllers(webView, activity, announce, allowModes)
     private val cacheModeController =
         BrowserCycleController(
             webView,
@@ -130,10 +116,6 @@ class BrowserModeControllers(
             ),
             allowChoice = allowModes,
         )
-    private val popupsController =
-        BrowserPopupsController(webView, activity, announce, allowPopupsToggle = allowModes)
-    private val contentAccessController =
-        BrowserContentAccessController(webView, activity, announce, allowContentAccessToggle = allowModes)
     private val textEncodingController =
         BrowserCycleController(
             webView,
@@ -232,10 +214,6 @@ class BrowserModeControllers(
         )
     private val offscreenPreRasterController =
         BrowserOffscreenPreRasterController(webView, activity, announce, allowPreRasterToggle = allowModes)
-    private val scrollBarsController =
-        BrowserScrollBarsController(webView, activity, announce, allowScrollBarsToggle = allowModes)
-    private val edgeGlowController =
-        BrowserEdgeGlowController(webView, activity, announce, allowEdgeGlowToggle = allowModes)
     private val scrollBarStyleController =
         BrowserCycleController(
             webView,
@@ -276,8 +254,6 @@ class BrowserModeControllers(
             ),
             allowChoice = allowModes,
         )
-    private val scrollBarFadingController =
-        BrowserScrollBarFadingController(webView, activity, announce, allowFadingToggle = allowModes)
     private val scrollBarFadeDelayController =
         BrowserCycleController(
             webView,
@@ -325,8 +301,6 @@ class BrowserModeControllers(
             ),
             allowChoice = allowModes,
         )
-    private val fitPageWidthController =
-        BrowserFitPageWidthController(webView, activity, announce, allowFitPageWidthToggle = allowModes)
     private val softwareRenderingController =
         BrowserSoftwareRenderingController(
             webView,
@@ -489,24 +463,24 @@ class BrowserModeControllers(
                 desktopModeController.addMenuEntry(options)
                 imagesModeController.addMenuEntry(options)
                 nightModeController.addMenuEntry(options)
-                keepScreenOnController.addMenuEntry(options)
-                fitPageWidthController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.KEEP_SCREEN_ON).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.FIT_PAGE_WIDTH).addMenuEntry(options)
                 pageBackgroundController.addMenuEntry(options)
             }
             BrowserMenuGroup.PRIVACY_AND_DATA -> {
                 privateModeController.addMenuEntry(options)
                 adBlockController.addMenuEntry(options)
                 clearDataController.addMenuEntry(options)
-                cookiesController.addMenuEntry(options)
-                thirdPartyCookiesController.addMenuEntry(options)
-                domStorageController.addMenuEntry(options)
-                safeBrowsingController.addMenuEntry(options)
-                mixedContentController.addMenuEntry(options)
-                popupsController.addMenuEntry(options)
-                contentAccessController.addMenuEntry(options)
-                offlineModeController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.COOKIES).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.THIRD_PARTY_COOKIES).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.DOM_STORAGE).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.SAFE_BROWSING).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.MIXED_CONTENT).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.POPUPS).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.CONTENT_ACCESS).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.OFFLINE_MODE).addMenuEntry(options)
                 cacheModeController.addMenuEntry(options)
-                mediaAutoplayController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.MEDIA_AUTOPLAY).addMenuEntry(options)
             }
             BrowserMenuGroup.FONTS_AND_LAYOUT -> {
                 fontSizeControllers.forEach { it.addMenuEntry(options) }
@@ -517,11 +491,11 @@ class BrowserModeControllers(
                 softwareRenderingController.addMenuEntry(options)
             }
             BrowserMenuGroup.SCROLLBARS -> {
-                scrollBarsController.addMenuEntry(options)
-                edgeGlowController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.SCROLL_BARS).addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.EDGE_GLOW).addMenuEntry(options)
                 scrollBarStyleController.addMenuEntry(options)
                 scrollBarSideController.addMenuEntry(options)
-                scrollBarFadingController.addMenuEntry(options)
+                booleanToggleControllers.getValue(BrowserBooleanTogglePolicy.SCROLL_BAR_FADING).addMenuEntry(options)
                 scrollBarFadeDelayController.addMenuEntry(options)
                 scrollBarFadeDurationController.addMenuEntry(options)
                 scrollBarSizeController.addMenuEntry(options)
