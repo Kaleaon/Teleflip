@@ -496,6 +496,95 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testEscapedPunctuationInContentDispositionFilename() {
+        // A backslash before punctuation is an escape, not name
+        // text: servers that escape the delimiters in a quoted
+        // name mean the punctuation itself, so the backslash
+        // must not ride into the saved name as an underscore.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\;b.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"my\\ report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a,b=c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\,b\\=c.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // The sloppy single-quoted spelling escapes the same way.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename='a\\;b.pdf'; size=12",
+                "application/pdf",
+            ),
+        )
+        // A bare value escapes too: the escaped semicolon does
+        // not end the parameter, and an escaped space does not
+        // end the token.
+        assertEquals(
+            "a;b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=a\\;b.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=my\\ report.pdf; size=12",
+                "application/pdf",
+            ),
+        )
+        // Escaped filename-looking text inside another value is
+        // that value's content, not a parameter of its own.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; note=see\\; filename=decoy.pdf; filename=real.pdf",
+                "application/pdf",
+            ),
+        )
+        // A backslash before a letter is no escape: a Windows-
+        // style path still flattens in the sanitiser, and an
+        // escaped backslash is one backslash, flattened too.
+        assertEquals(
+            "a_b_c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\b\\c.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\\\\b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testDotAndSpaceEdgesDoNotSurviveInFilename() {
         // Dots and spaces at the edges are trimmed as one edge,
         // not one pass each: a dot before a space used to leave

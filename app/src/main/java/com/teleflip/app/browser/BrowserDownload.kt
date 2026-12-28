@@ -56,8 +56,12 @@ object BrowserDownload {
      * content, parameter names match in any case, the RFC 5987
      * form's language tag is skipped and its bytes decoded in the
      * charset it names (a blank extended name falls back to the
-     * plain one beside it), an escaped quote in a quoted name is
-     * content, a single-quoted name (the sloppy spelling some
+     * plain one beside it), a backslash before punctuation is
+     * an escape for that punctuation — an escaped semicolon or
+     * space in a quoted or bare name is name content, while a
+     * backslash before a letter is a lone backslash (a
+     * Windows-style path) left for the sanitiser — a
+     * single-quoted name (the sloppy spelling some
      * servers send) is read as quoted too — its spaces and
      * semicolons are name content, while an apostrophe inside an
      * unquoted or double-quoted name stays — and a `+` — in the
@@ -385,9 +389,10 @@ internal object ContentDispositionFilename {
         while (index < header.length) {
             val ch = header[index]
             val next = header.getOrNull(index + 1)
-            if (isQuotedEscape(ch, next, inQuotes, inSingleQuotes)) {
-                // An escaped quote or backslash is content and
-                // does not close the quoted value.
+            if (isEscapePair(ch, next)) {
+                // An escaped punctuation mark is content: it
+                // neither closes a quoted value nor, in a bare
+                // value, ends the parameter.
                 current.append(ch).append(next)
                 index += 2
                 continue
@@ -413,20 +418,17 @@ internal object ContentDispositionFilename {
         return segments
     }
 
-    /** Whether [ch] escapes the quote character [next] inside a quoted value. */
-    private fun isQuotedEscape(
+    /**
+     * Whether [ch] escapes [next]: a backslash before
+     * punctuation (or a space) is an escape for that character,
+     * quoted or bare, while one before a letter or digit is a
+     * lone backslash — a Windows-style path separator — and
+     * escapes nothing.
+     */
+    private fun isEscapePair(
         ch: Char,
         next: Char?,
-        inQuotes: Boolean,
-        inSingleQuotes: Boolean,
-    ): Boolean {
-        if (ch != '\\') return false
-        return if (inQuotes) {
-            next == '"' || next == '\\'
-        } else {
-            inSingleQuotes && next == '\''
-        }
-    }
+    ): Boolean = ch == '\\' && next != null && !next.isLetterOrDigit()
 
     /**
      * Whether [ch] opens or closes a single-quoted value: a
@@ -446,36 +448,38 @@ internal object ContentDispositionFilename {
     }
 
     /**
-     * A parameter's value: a quoted string with its escapes read
-     * (a lone backslash, as in a Windows-style path, is left for
-     * the sanitiser, not swallowed as an escape) — double-quoted
-     * by the grammar, or single-quoted in the sloppy spelling
-     * some servers send, for the plain form only, since the
-     * RFC 5987 form's own single quotes are its syntax — or a
-     * bare value: whole for the RFC 5987 form, whose encoded
-     * part may carry a sloppy unencoded space, and up to the
-     * first space for the plain form, where a space ends the
-     * token.
+     * A parameter's value with its escapes read: a backslash
+     * before punctuation is that punctuation (an escaped
+     * semicolon or space is name content), while a lone
+     * backslash before a letter, as in a Windows-style path,
+     * is left for the sanitiser, not swallowed as an escape.
+     * A quoted string — double-quoted by the grammar, or
+     * single-quoted in the sloppy spelling some servers send,
+     * for the plain form only, since the RFC 5987 form's own
+     * single quotes are its syntax — ends at its closing
+     * quote; a bare value is whole for the RFC 5987 form,
+     * whose encoded part may carry a sloppy unencoded space,
+     * and up to the first unescaped space for the plain form,
+     * where a space ends the token.
      */
     private fun parameterValue(
         value: String,
         bareWhole: Boolean,
     ): String {
         val quote = value.firstOrNull()
-        if (quote != '"' && (quote != '\'' || bareWhole)) {
-            return if (bareWhole) value else value.takeWhile { !it.isWhitespace() }
-        }
+        val quoted = quote == '"' || (quote == '\'' && !bareWhole)
         val name = StringBuilder()
-        var index = 1
+        var index = if (quoted) 1 else 0
         while (index < value.length) {
             val ch = value[index]
             val next = value.getOrNull(index + 1)
             when {
-                ch == '\\' && (next == quote || (quote == '"' && next == '\\')) -> {
+                isEscapePair(ch, next) -> {
                     name.append(next)
                     index += 2
                 }
-                ch == quote -> return name.toString()
+                quoted && ch == quote -> return name.toString()
+                !quoted && !bareWhole && ch.isWhitespace() -> return name.toString()
                 else -> {
                     name.append(ch)
                     index++
