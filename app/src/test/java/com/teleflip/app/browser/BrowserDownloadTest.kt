@@ -3206,4 +3206,64 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testRemainingPrimeLookalikesSaveAsPlainInDownloadName() {
+        // The triple prime, the reversed double and
+        // triple primes, and the modifier double
+        // apostrophe all read as the double quote,
+        // yet all four rode into the saved name whole,
+        // so a name could read as carrying a character
+        // no filename here accepts while being one
+        // file. They save as the plain character they
+        // read as, however they arrive, and a name of
+        // only them names nothing and shadows no real
+        // name beside it. Heavy double comma quotation
+        // ornaments are spelling, not structure, and
+        // stay as spelled.
+        assertEquals(
+            "a_b_c_d_e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2034b\u2036c" +
+                    "\u2037d\u02EEe.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%80%B4b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%CB%AE" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2034\u2036" +
+                    "\u2037\u02EE\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u275Db\u275Ec.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u275Db\u275Ec.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

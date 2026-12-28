@@ -133,7 +133,10 @@ object BrowserDownload {
      * brackets (the mathematical and CJK single and
      * mathematical double forms, the curved forms,
      * the vertical presentation forms, and the
-     * deprecated pointing forms) — by the plain
+     * deprecated pointing forms), and the remaining
+     * prime forms (the triple prime, the reversed
+     * double and triple primes, and the modifier
+     * double apostrophe) — by the plain
      * character each reads as. Structural punctuation only: a
      * fullwidth letter, a small comma, script
      * punctuation, a broken bar, a double vertical
@@ -182,6 +185,8 @@ object BrowserDownload {
             0xFE3F to 0x3C, 0xFE40 to 0x3E,
             0xFE3D to 0x3C, 0xFE3E to 0x3E,
             0x2329 to 0x3C, 0x232A to 0x3E,
+            0x2034 to 0x22, 0x2036 to 0x22,
+            0x2037 to 0x22, 0x02EE to 0x22,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1084,6 +1089,10 @@ internal object DownloadNameCharacters {
             0xFE3E,
             0x2329,
             0x232A,
+            0x2034,
+            0x2036,
+            0x2037,
+            0x02EE,
         )
 
     /**
