@@ -2833,4 +2833,60 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testRemainingDiagonalOperatorsSaveAsPlainInDownloadName() {
+        // The set minus reads as the reverse solidus and
+        // the double and triple solidus operators read as
+        // the path separators they are spelled with, yet
+        // all three rode into the saved name whole, so a
+        // name could look like a path while being one
+        // file. They save as the plain characters they
+        // read as, however they arrive, and a name of
+        // only them names nothing and shadows no real
+        // name beside it. A circled reverse solidus is an
+        // ornament, not structure, and stays as spelled.
+        assertEquals(
+            "a_b_c_d.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2216b\u2AFDc\u2AFBd.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%88%96b.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%AB%BD" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u2216\u2AFD\u2AFB\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u29B8b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29B8b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

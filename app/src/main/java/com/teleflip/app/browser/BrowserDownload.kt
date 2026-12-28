@@ -111,7 +111,8 @@ object BrowserDownload {
      * Lookalikes of the forbidden characters and the dot —
      * fullwidth, small-form, ideographic and halfwidth forms,
      * the slash operators and remaining diagonals (big,
-     * dotted and very heavy forms included), the vertical
+     * dotted and very heavy forms, the set minus, and the
+     * double and triple solidus included), the vertical
      * colon and question presentation forms, the vertical
      * ideographic full stop, and the one-dot leader — by
      * the plain character each reads as. Structural
@@ -136,6 +137,7 @@ object BrowserDownload {
             0xFE13 to 0x3A, 0xFE30 to 0x3A,
             0x2024 to 0x2E,
             0x29F9 to 0x5C, 0x2E4A to 0x2F,
+            0x2216 to 0x5C, 0x2AFD to 0x2F, 0x2AFB to 0x2F,
             0x1F67C to 0x2F, 0x1F67D to 0x5C,
             0xFE16 to 0x3F, 0xFE12 to 0x2E,
         )
@@ -239,7 +241,8 @@ object BrowserDownload {
      * lookalikes of the forbidden characters and the dot
      * (fullwidth, small-form, ideographic and halfwidth
      * forms, the slash operators and remaining diagonals,
-     * big, dotted and very heavy forms included, the
+     * big, dotted and very heavy forms, the set minus,
+     * and the double and triple solidus included, the
      * vertical colon and question presentation forms, the
      * vertical ideographic full stop, the one-dot leader)
      * save as the plain characters they read as, so a name
@@ -979,6 +982,9 @@ internal object DownloadNameCharacters {
             0xFE68,
             0x2044,
             0x2215,
+            0x2216,
+            0x2AFD,
+            0x2AFB,
             0x29F5,
             0x29F8,
             0x29F6,
