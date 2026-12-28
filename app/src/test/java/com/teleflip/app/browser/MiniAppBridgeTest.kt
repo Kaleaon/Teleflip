@@ -1,8 +1,11 @@
 package com.teleflip.app.browser
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -228,5 +231,82 @@ class MiniAppBridgeTest {
         assertTrue(customCancel.payloadJson.contains("\"error\":\"UNSUPPORTED\""))
 
         assertNull(unsupportedCancelCallbackFor("web_app_unknown_future_call"))
+    }
+
+    @Test
+    fun testContrastGuardPreservesPassingPairsLiftsSubAaAndHandlesMalformedHex() {
+        // Known WCAG 2.2 contrast ratios
+        assertEquals(21.0, contrastRatio("#FFFFFF", "#000000")!!, 0.01)
+        val magentaRatio = contrastRatio("#E0115F", "#000000")
+        assertNotNull(magentaRatio)
+        assertTrue("Expected #E0115F on #000000 to be below AA (4.41:1)", magentaRatio!! < MiniAppBridge.WCAG_AA_NORMAL_TEXT_CONTRAST)
+        assertNull(contrastRatio("#FFF", "#000000"))
+        assertNull(contrastRatio("#12345678", "#000000"))
+        assertNull(contrastRatio("not-a-color", "#000000"))
+        assertNull(contrastRatio("#FFFFFF", ""))
+
+        // Passing pairs are returned verbatim
+        assertEquals("#98A8BA", ensureMinimumContrast("#98A8BA", "#12161D"))
+        assertEquals("#ffffff", ensureMinimumContrast("#ffffff", "#E0115F"))
+
+        // Sub-AA MetroMagenta link color (#E0115F on #000000, 4.41:1) is lifted to >= 4.5:1 while keeping magenta hue
+        val liftedMagenta = ensureMinimumContrast("#E0115F", "#000000")
+        assertNotEquals("#E0115F", liftedMagenta)
+        assertTrue(
+            "Expected lifted magenta $liftedMagenta to meet WCAG AA",
+            contrastRatio(liftedMagenta, "#000000")!! >= MiniAppBridge.WCAG_AA_NORMAL_TEXT_CONTRAST,
+        )
+        val red = liftedMagenta.substring(1, 3).toInt(16)
+        val green = liftedMagenta.substring(3, 5).toInt(16)
+        val blue = liftedMagenta.substring(5, 7).toInt(16)
+        assertTrue("Expected lifted color $liftedMagenta to retain magenta hue (R > B > G)", red > blue && blue > green)
+
+        // Sub-AA foreground on light background blends toward black to reach >= 4.5:1
+        val darkenedHint = ensureMinimumContrast("#C5D0DB", "#F5F7FA")
+        assertTrue(
+            "Expected darkened hint $darkenedHint to meet WCAG AA on #F5F7FA",
+            contrastRatio(darkenedHint, "#F5F7FA")!! >= MiniAppBridge.WCAG_AA_NORMAL_TEXT_CONTRAST,
+        )
+
+        // Malformed hex inputs are returned unchanged without throwing
+        assertEquals("not-a-color", ensureMinimumContrast("not-a-color", "#000000"))
+        assertEquals("#FFF", ensureMinimumContrast("#FFF", "#000000"))
+        assertEquals("#E0115F", ensureMinimumContrast("#E0115F", "bad-bg"))
+        assertEquals("", ensureMinimumContrast("", "#000000"))
+
+        // buildThemePayload guards text/hint/link against bg_color and button_text against button_color
+        val payload =
+            MiniAppBridge.buildThemePayload(
+                bgColor = "#000000",
+                textColor = "#333333",
+                hintColor = "#404040",
+                linkColor = "#E0115F",
+                buttonColor = "#E0115F",
+                buttonTextColor = "#000000",
+            )
+        val themeParams = JSONObject(payload).getJSONObject("theme_params")
+        assertEquals("#000000", themeParams.getString("bg_color"))
+        assertEquals("#000000", themeParams.getString("secondary_bg_color"))
+        assertEquals("#E0115F", themeParams.getString("button_color"))
+        assertTrue(contrastRatio(themeParams.getString("text_color"), "#000000")!! >= 4.5)
+        assertTrue(contrastRatio(themeParams.getString("hint_color"), "#000000")!! >= 4.5)
+        assertTrue(contrastRatio(themeParams.getString("link_color"), "#000000")!! >= 4.5)
+        assertTrue(contrastRatio(themeParams.getString("button_text_color"), "#E0115F")!! >= 4.5)
+
+        // buildThemePayload does not throw on malformed hex inputs
+        val malformedPayload =
+            MiniAppBridge.buildThemePayload(
+                bgColor = "invalid",
+                textColor = "#FFF",
+                hintColor = "",
+                linkColor = "#12345678",
+                buttonColor = "none",
+                buttonTextColor = "oops",
+            )
+        val malformedParams = JSONObject(malformedPayload).getJSONObject("theme_params")
+        assertEquals("#FFF", malformedParams.getString("text_color"))
+        assertEquals("", malformedParams.getString("hint_color"))
+        assertEquals("#12345678", malformedParams.getString("link_color"))
+        assertEquals("oops", malformedParams.getString("button_text_color"))
     }
 }

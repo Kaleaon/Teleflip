@@ -485,10 +485,10 @@ class MiniAppBridgeController(
             MiniAppBridge.buildThemePayload(
                 bgColor = resolveHexColor(R.attr.tfBackground, Color.BLACK),
                 textColor = resolveHexColor(R.attr.tfSoftkeyText, Color.WHITE),
-                hintColor = resolveHexColor(R.attr.tfSoftkeyDivider, Color.GRAY),
+                hintColor = resolveHexColor(R.attr.tfTextSecondary, Color.GRAY),
                 linkColor = resolveHexColor(R.attr.tfSoftkeyCenter, Color.CYAN),
                 buttonColor = resolveHexColor(R.attr.tfSoftkeyCenter, Color.BLUE),
-                buttonTextColor = resolveHexColor(R.attr.tfBackground, Color.WHITE),
+                buttonTextColor = resolveHexColor(R.attr.tfBadgeText, Color.WHITE),
             )
         dispatchEvent(MiniAppBridge.NATIVE_THEME_CHANGED, payload)
     }

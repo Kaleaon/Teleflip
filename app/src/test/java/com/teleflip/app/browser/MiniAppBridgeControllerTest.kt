@@ -16,6 +16,9 @@ import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
 import com.teleflip.app.ui.PromptDialog
+import com.teleflip.app.ui.ThemeApplier
+import com.teleflip.app.ui.ThemePalettes
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -656,6 +659,72 @@ class MiniAppBridgeControllerTest {
         ShadowLooper.idleMainLooper()
         assertFalse(popup.isShowing)
 
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun testRequestThemeMeetsWcagAaContrastAcrossAllPalettesAndBaseTheme() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java).setup()
+        val activity = controller.get()
+        val webView = getWebView(activity)
+        val bridge =
+            MiniAppBridgeController(
+                activity = activity,
+                webView = webView,
+                miniAppSession = true,
+                onSoftkeysChanged = {},
+                urlProvider = { "https://miniapp.example/" },
+            )
+
+        val stylesToVerify =
+            ThemePalettes.ALL.map { palette ->
+                Triple(palette.id, ThemeApplier.styleResFor(palette.id), String.format("#%06X", 0xFFFFFF and palette.background))
+            } + Triple("Theme.TeleFlip", R.style.Theme_TeleFlip, String.format("#%06X", 0xFFFFFF and ThemePalettes.DEFAULT.background))
+
+        val payloadRegex = Regex("""receiveEvent\("theme_changed",(\{.*\})\);""")
+
+        for ((label, styleRes, expectedBg) in stylesToVerify) {
+            activity.theme.applyStyle(styleRes, true)
+            RecordingShadowWebView.evaluatedScripts.clear()
+
+            assertTrue("web_app_request_theme failed for $label", bridge.handlePostEventOnUiThread("web_app_request_theme", "{}"))
+            val script = RecordingShadowWebView.evaluatedScripts.lastOrNull { it.contains("\"theme_changed\"") }
+            assertNotNull("Missing theme_changed event for $label", script)
+
+            val match = payloadRegex.find(script!!)
+            assertNotNull("Could not extract theme_changed JSON for $label from: $script", match)
+            val themeParams = JSONObject(match!!.groupValues[1]).getJSONObject("theme_params")
+
+            val bgColor = themeParams.getString("bg_color")
+            val secondaryBgColor = themeParams.getString("secondary_bg_color")
+            val textColor = themeParams.getString("text_color")
+            val hintColor = themeParams.getString("hint_color")
+            val linkColor = themeParams.getString("link_color")
+            val buttonColor = themeParams.getString("button_color")
+            val buttonTextColor = themeParams.getString("button_text_color")
+
+            assertEquals("Unexpected bg_color for $label", expectedBg, bgColor)
+            assertEquals("secondary_bg_color must match bg_color for $label", bgColor, secondaryBgColor)
+
+            val pairs =
+                listOf(
+                    "text_color on bg_color" to (textColor to bgColor),
+                    "hint_color on bg_color" to (hintColor to bgColor),
+                    "link_color on bg_color" to (linkColor to bgColor),
+                    "button_text_color on button_color" to (buttonTextColor to buttonColor),
+                )
+            for ((pairName, colors) in pairs) {
+                val (fg, bg) = colors
+                val ratio = contrastRatio(fg, bg)
+                assertNotNull("Invalid hex colors for $label ($pairName): $fg on $bg", ratio)
+                assertTrue(
+                    "Expected >= 4.5:1 contrast for $label ($pairName: $fg on $bg), got $ratio",
+                    ratio!! >= MiniAppBridge.WCAG_AA_NORMAL_TEXT_CONTRAST,
+                )
+            }
+        }
+
+        bridge.detach()
         controller.pause().stop().destroy()
     }
 
