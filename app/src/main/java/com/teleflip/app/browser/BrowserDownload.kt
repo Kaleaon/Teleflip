@@ -48,6 +48,20 @@ object BrowserDownload {
     private val FORBIDDEN_FILENAME_CODE_POINTS =
         setOf(0x2F, 0x5C, 0x3A, 0x2A, 0x3F, 0x22, 0x3C, 0x3E, 0x7C)
 
+    /**
+     * Fullwidth forms of the forbidden characters and the dot,
+     * by the plain character each reads as. Structural
+     * punctuation only: a fullwidth letter is spelling and
+     * stays as spelled.
+     */
+    private val FULLWIDTH_STRUCTURAL_CODE_POINTS =
+        mapOf(
+            0xFF02 to 0x22, 0xFF0A to 0x2A, 0xFF0E to 0x2E,
+            0xFF0F to 0x2F, 0xFF1A to 0x3A, 0xFF1C to 0x3C,
+            0xFF1E to 0x3E, 0xFF1F to 0x3F, 0xFF3C to 0x5C,
+            0xFF5C to 0x7C,
+        )
+
     /** A URL may be downloaded when the allow-list loads it in-page. */
     fun isDownloadable(url: String): Boolean = BrowserUrlPolicy.actionFor(url) == BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW
 
@@ -98,7 +112,12 @@ object BrowserDownload {
      * symbol stays — a space
      * separator that is not the ASCII space (no-break,
      * figure, ideographic) saves as the plain space it
-     * reads as, so the two spellings are one file — a
+     * reads as, so the two spellings are one file — the
+     * fullwidth forms of the forbidden characters and the
+     * dot save as the plain characters they read as, so a
+     * name cannot look like a path or gain a second
+     * extension past a fullwidth dot, while a fullwidth
+     * letter stays as spelled — a
      * decomposed spelling
      * (e plus a combining accent) saves in the composed form
      * the same visible name has when spelled composed, so the
@@ -311,16 +330,27 @@ object BrowserDownload {
                 mappedBuilder.append(normalized, index, flagEnd)
                 index = flagEnd
             } else {
+                // A fullwidth slash, colon or quote reads as
+                // the plain character no filename here accepts,
+                // and a fullwidth full stop reads as the dot
+                // before an extension; judged as the plain
+                // character, the forbidden ones go the way
+                // their plain spelling goes and the dot is the
+                // dot the extension check reads, instead of a
+                // name that looks like a path or gains a second
+                // extension past the one it visibly has. A
+                // fullwidth letter is spelling and stays.
+                val judged = FULLWIDTH_STRUCTURAL_CODE_POINTS.getOrDefault(codePoint, codePoint)
                 val forbidden =
-                    codePoint in FORBIDDEN_FILENAME_CODE_POINTS ||
-                        Character.isISOControl(codePoint) ||
-                        isInvisible(codePoint)
+                    judged in FORBIDDEN_FILENAME_CODE_POINTS ||
+                        Character.isISOControl(judged) ||
+                        isInvisible(judged)
                 if (forbidden) {
                     mappedBuilder.append('_')
-                } else if (Character.getType(codePoint) == Character.SPACE_SEPARATOR.toInt()) {
+                } else if (Character.getType(judged) == Character.SPACE_SEPARATOR.toInt()) {
                     mappedBuilder.append(' ')
                 } else {
-                    mappedBuilder.appendCodePoint(codePoint)
+                    mappedBuilder.appendCodePoint(judged)
                 }
                 index += Character.charCount(codePoint)
             }

@@ -1196,6 +1196,54 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testFullwidthStructuralPunctuationSavesAsPlainInDownloadName() {
+        // A fullwidth slash, colon or quote reads as the plain
+        // character no filename here accepts, and a fullwidth
+        // full stop reads as the dot before an extension — yet
+        // both rode in whole: the name looked like a path (or
+        // carried a forbidden mark), and report．pdf gained a
+        // second extension because the dot it visibly has was
+        // not the dot the extension check reads. The fullwidth
+        // forms of the forbidden set and the dot save as the
+        // plain characters they read as, however they arrive.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i_j.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\uFF0Fb\uFF3Cc\uFF1Ad\uFF0Ae\uFF1Ff" +
+                    "\uFF02g\uFF1Ch\uFF1Ei\uFF5Cj.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%BC%8Epdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%EF%BC%8Fb.pdf",
+                "application/pdf",
+            ),
+        )
+        // A fullwidth letter is spelling, not structure, and
+        // stays as spelled beside them.
+        assertEquals(
+            "\uFF46ile.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\uFF46ile.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",
