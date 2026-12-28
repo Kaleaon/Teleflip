@@ -1082,6 +1082,70 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testUnicodeSpacesSaveAsPlainSpaceInDownloadName() {
+        // A space separator that is not the ASCII space — a
+        // no-break, figure, narrow no-break, medium mathematical
+        // or ideographic space — reads as a space in the saved
+        // name, so the same visible name spelled with one and
+        // spelled with a plain space landed as two files dedup
+        // and resume cannot match. Each saves as the plain
+        // space it reads as, however it arrives.
+        assertEquals(
+            "a b c d e f g.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u00A0b\u2007c\u202Fd\u205Fe\u3000f\u2003g.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "my report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/my%C2%A0report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E3%80%80b.pdf",
+                "application/pdf",
+            ),
+        )
+        // At the edges a Unicode space trims like a plain one,
+        // and a name of only dots and Unicode spaces names
+        // nothing.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u00A0report.pdf\u3000\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\".\u00A0.\u2007.\u3000\"",
+                "application/pdf",
+            ),
+        )
+        // A braille blank is braille spelling, not a space
+        // separator, and stays as spelled.
+        assertEquals(
+            "a\u2800b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2800b.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

@@ -91,7 +91,10 @@ object BrowserDownload {
      * glyph at all and goes with the invisibles, while a
      * private-use character stays, and the blank
      * default-ignorable fillers (Hangul, Khmer, Mongolian)
-     * go with them while a braille blank stays — a
+     * go with them while a braille blank stays — a space
+     * separator that is not the ASCII space (no-break,
+     * figure, ideographic) saves as the plain space it
+     * reads as, so the two spellings are one file — a
      * decomposed spelling
      * (e plus a combining accent) saves in the composed form
      * the same visible name has when spelled composed, so the
@@ -251,7 +254,14 @@ object BrowserDownload {
         // render as nothing but are letters and marks, not
         // format characters, so they are named; a braille
         // blank is braille spelling with a width of its own
-        // and stays.
+        // and stays. A space separator that is not the ASCII
+        // space — no-break, figure, narrow no-break, medium
+        // mathematical, ideographic — reads as a space, so a
+        // name spelled with one and the same name spelled
+        // with a plain space are one file, not two that dedup
+        // and resume cannot match; it saves as the plain
+        // space, and the edge trim below then treats it as
+        // one at either end.
         val namedInvisible =
             setOf(
                 0x2028, 0x2029, 0x034F,
@@ -294,6 +304,8 @@ object BrowserDownload {
                         isInvisible(codePoint)
                 if (forbidden) {
                     mappedBuilder.append('_')
+                } else if (Character.getType(codePoint) == Character.SPACE_SEPARATOR.toInt()) {
+                    mappedBuilder.append(' ')
                 } else {
                     mappedBuilder.appendCodePoint(codePoint)
                 }
