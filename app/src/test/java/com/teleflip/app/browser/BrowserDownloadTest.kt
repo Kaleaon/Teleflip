@@ -1339,6 +1339,54 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testBigDottedHeavyAndVerticalLookalikesSaveAsPlainInDownloadName() {
+        // The big solidus saves as plain, but its reverse twin
+        // rode in whole, as did the dotted and very heavy
+        // solidus forms; the vertical colon presentation forms
+        // save as plain, but the vertical question mark beside
+        // them read as a forbidden mark yet stayed, and
+        // report︒pdf gained a second extension past the
+        // vertical ideographic full stop it visibly has. Those
+        // lookalikes save as the plain characters they read
+        // as, however they arrive.
+        assertEquals(
+            "a_b_c_d_e_f.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29F9b\u2E4Ac\uFE16d" +
+                    "\uD83D\uDE7Ce\uD83D\uDE7Df.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%EF%B8%92pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A7%B9b.pdf",
+                "application/pdf",
+            ),
+        )
+        // Ornaments and the vertical exclamation mark are
+        // spelling, not structure, and stay as spelled.
+        assertEquals(
+            "a\u2731b\u2753c\u2016d\uFE15e.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2731b\u2753c\u2016d\uFE15e.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",

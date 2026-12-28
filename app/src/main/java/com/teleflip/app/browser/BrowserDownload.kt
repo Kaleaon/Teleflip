@@ -51,11 +51,13 @@ object BrowserDownload {
     /**
      * Lookalikes of the forbidden characters and the dot —
      * fullwidth, small-form, ideographic and halfwidth forms,
-     * the slash operators and remaining diagonals, the
-     * vertical colon presentation forms, and the one-dot
-     * leader — by the plain character each reads as.
-     * Structural punctuation only: a fullwidth letter, a
-     * small comma, script punctuation or a broken bar is
+     * the slash operators and remaining diagonals (big,
+     * dotted and very heavy forms included), the vertical
+     * colon and question presentation forms, the vertical
+     * ideographic full stop, and the one-dot leader — by
+     * the plain character each reads as. Structural
+     * punctuation only: a fullwidth letter, a small comma,
+     * script punctuation, a broken bar or an ornament is
      * spelling and stays as spelled.
      */
     private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
@@ -74,6 +76,9 @@ object BrowserDownload {
             0x2571 to 0x2F, 0x2572 to 0x5C,
             0xFE13 to 0x3A, 0xFE30 to 0x3A,
             0x2024 to 0x2E,
+            0x29F9 to 0x5C, 0x2E4A to 0x2F,
+            0x1F67C to 0x2F, 0x1F67D to 0x5C,
+            0xFE16 to 0x3F, 0xFE12 to 0x2E,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -130,12 +135,14 @@ object BrowserDownload {
      * lookalikes of the forbidden characters and the dot
      * (fullwidth, small-form, ideographic and halfwidth
      * forms, the slash operators and remaining diagonals,
-     * the vertical colon presentation forms, the one-dot
-     * leader) save as the plain characters they read as,
-     * so a name cannot look like a path or gain a second
-     * extension past a lookalike dot, while a fullwidth
-     * letter, script punctuation and a broken bar stay as
-     * spelled — a
+     * big, dotted and very heavy forms included, the
+     * vertical colon and question presentation forms, the
+     * vertical ideographic full stop, the one-dot leader)
+     * save as the plain characters they read as, so a name
+     * cannot look like a path or gain a second extension
+     * past a lookalike dot, while a fullwidth letter,
+     * script punctuation, a broken bar and ornaments stay
+     * as spelled — a
      * decomposed spelling
      * (e plus a combining accent) saves in the composed form
      * the same visible name has when spelled composed, so the
@@ -350,20 +357,22 @@ object BrowserDownload {
             } else {
                 // A lookalike slash, colon or quote — fullwidth,
                 // small-form, a slash operator or another
-                // diagonal, a vertical colon presentation
-                // form — reads as the plain character no
-                // filename here accepts, and a lookalike full
-                // stop (fullwidth, small-form, ideographic,
-                // halfwidth, the one-dot leader) reads as the
-                // dot before an extension; judged as the
-                // plain character, the forbidden ones go the
-                // way their plain spelling goes and the dot is
-                // the dot the extension check reads, instead
-                // of a name that looks like a path or gains a
-                // second extension past the one it visibly
-                // has. A fullwidth letter, a small comma,
-                // script punctuation and a broken bar are
-                // spelling and stay.
+                // diagonal, big, dotted and very heavy forms
+                // included, a vertical colon or question
+                // presentation form — reads as the plain
+                // character no filename here accepts, and a
+                // lookalike full stop (fullwidth, small-form,
+                // ideographic, halfwidth, the vertical
+                // ideographic form, the one-dot leader) reads
+                // as the dot before an extension; judged as
+                // the plain character, the forbidden ones go
+                // the way their plain spelling goes and the
+                // dot is the dot the extension check reads,
+                // instead of a name that looks like a path or
+                // gains a second extension past the one it
+                // visibly has. A fullwidth letter, a small
+                // comma, script punctuation, a broken bar and
+                // ornaments are spelling and stay.
                 val judged = STRUCTURAL_LOOKALIKE_CODE_POINTS.getOrDefault(codePoint, codePoint)
                 val forbidden =
                     judged in FORBIDDEN_FILENAME_CODE_POINTS ||
