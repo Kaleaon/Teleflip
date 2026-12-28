@@ -3,6 +3,8 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.view.LayoutInflater
@@ -15,10 +17,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.media.ImageBrowserHelper.ImageEntry
+import com.teleflip.app.media.MediaStoreMediaScanner
+import com.teleflip.app.model.UiText
 import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.storage.DownloadDirectory
+import com.teleflip.app.storage.LegacyPublicStorage
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,7 +166,7 @@ class ImageBrowserDialog(
         adapter?.submit(displayRows())
         tvHint?.text = hintText()
         if (loaded && focusPosition == 0) {
-            tvTitle?.announceForAccessibility("${allEntries.size} pictures")
+            AccessibilityAnnouncer.announce(tvTitle, "${allEntries.size} pictures")
         }
         if (focusPosition != null) {
             rv?.post {
@@ -232,10 +238,10 @@ class ImageBrowserDialog(
         val sortLabel = if (newestFirst) "Sort: Newest first" else "Sort: Oldest first"
         val options =
             mutableListOf(
-                MenuOption(1, "Source: SD card ✓") {
+                MenuOption(1, UiText.resource(R.string.menu_image_browser_dialog_source_sd_card)) {
                     StatusMessageDispatcher.showStatus(context, "Already showing the SD card", isError = false)
                 },
-                MenuOption(2, "Source: Gallery — needs permission") {
+                MenuOption(2, UiText.resource(R.string.menu_image_browser_dialog_source_gallery_needs_permission)) {
                     StatusMessageDispatcher.showStatus(
                         context,
                         "Gallery needs the photos permission, which isn't approved yet",
@@ -249,13 +255,13 @@ class ImageBrowserDialog(
                     shownCount = minOf(ImageBrowserHelper.PAGE_SIZE, allEntries.size)
                     render()
                 },
-                MenuOption(4, "🔄 Refresh") {
+                MenuOption(4, UiText.resource(R.string.menu_image_browser_dialog_refresh)) {
                     reload()
                 },
             )
         if (onBrowseSystem != null) {
             options +=
-                MenuOption(5, "📂 Browse System Gallery...") {
+                MenuOption(5, UiText.resource(R.string.menu_image_browser_dialog_browse_system_gallery)) {
                     dismiss()
                     onBrowseSystem.invoke()
                 }
@@ -348,7 +354,8 @@ class ImageBrowserDialog(
                 entry: ImageEntry,
                 position: Int,
             ) {
-                thumb.load(File(entry.path)) {
+                val imageSource: Any = entry.contentUri?.let(Uri::parse) ?: File(entry.path)
+                thumb.load(imageSource) {
                     size(THUMB_SIZE_PX, THUMB_SIZE_PX)
                     crossfade(false)
                     placeholder(android.R.drawable.ic_menu_gallery)
@@ -410,9 +417,24 @@ class ImageBrowserDialog(
          * helper's visit/entry caps bound the walk.
          */
         fun scanDeviceImages(context: Context): List<ImageEntry> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val mediaStoreEntries = MediaStoreMediaScanner.scanDeviceImages(context)
+                val sdEntries = ImageBrowserHelper.scanImageFiles(sdCardRoots(context))
+                return ImageBrowserHelper.mergeAndDeduplicate(
+                    primary = mediaStoreEntries,
+                    secondary = sdEntries,
+                    maxEntries = ImageBrowserHelper.MAX_ENTRIES,
+                )
+            }
             val roots = mutableListOf<File>()
-            for (type in listOf(Environment.DIRECTORY_DCIM, Environment.DIRECTORY_PICTURES, Environment.DIRECTORY_DOWNLOADS)) {
-                Environment.getExternalStoragePublicDirectory(type)?.takeIf { it.isDirectory }?.let { roots += it }
+            val legacyDirs =
+                LegacyPublicStorage.publicDirectories(
+                    Environment.DIRECTORY_DCIM,
+                    Environment.DIRECTORY_PICTURES,
+                    Environment.DIRECTORY_DOWNLOADS,
+                )
+            for (dir in legacyDirs) {
+                dir?.takeIf { it.isDirectory }?.let { roots += it }
             }
             roots += sdCardRoots(context)
             return ImageBrowserHelper.scanImageFiles(roots)

@@ -9,6 +9,9 @@ import android.view.View
 import android.widget.Toast
 import com.google.android.material.snackbar.Snackbar
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
+import com.teleflip.app.model.UserErrorFormatter
+import com.teleflip.app.report.AdbReporter
 import java.lang.ref.WeakReference
 
 object StatusMessageDispatcher {
@@ -44,12 +47,13 @@ object StatusMessageDispatcher {
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
     ) {
+        val displayMessage = sanitizeStatusForDisplay(message, isError)
         val rootView = activity.findViewById<View>(android.R.id.content) ?: activity.window?.decorView
         if (rootView != null) {
-            showStatus(rootView, message, isError, actionLabel, onAction)
+            showStatus(rootView, displayMessage, isError, actionLabel, onAction)
         } else {
-            recordDispatchedStatus(message, isError, actionLabel)
-            Toast.makeText(activity, message, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+            recordDispatchedStatus(displayMessage, isError, actionLabel)
+            Toast.makeText(activity, displayMessage, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -60,12 +64,13 @@ object StatusMessageDispatcher {
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
     ) {
+        val displayMessage = sanitizeStatusForDisplay(message, isError)
         val activity = context.findActivity()
         if (activity != null) {
-            showStatus(activity, message, isError, actionLabel, onAction)
+            showStatus(activity, displayMessage, isError, actionLabel, onAction)
         } else {
-            recordDispatchedStatus(message, isError, actionLabel)
-            Toast.makeText(context, message, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+            recordDispatchedStatus(displayMessage, isError, actionLabel)
+            Toast.makeText(context, displayMessage, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -77,28 +82,29 @@ object StatusMessageDispatcher {
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
     ) {
-        recordDispatchedStatus(message, isError, actionLabel)
+        val displayMessage = sanitizeStatusForDisplay(message, isError)
+        recordDispatchedStatus(displayMessage, isError, actionLabel)
         // Ensure screen readers immediately announce status updates
-        view.announceForAccessibility(message)
+        AccessibilityAnnouncer.announce(view, displayMessage)
 
         try {
             val hasCustomAction = !actionLabel.isNullOrBlank() && onAction != null
             val plain = !isError && !hasCustomAction
-            if (tryReusePlainSnackbar(view, message, plain)) {
+            if (tryReusePlainSnackbar(view, displayMessage, plain)) {
                 return
             }
             val existing = currentSnackbar?.get()
             if (existing != null && existing.isShownOrQueued) {
                 existing.dismiss()
             }
-            val snackbar = buildAndStyleSnackbar(view, message, isError, actionLabel, onAction)
+            val snackbar = buildAndStyleSnackbar(view, displayMessage, isError, actionLabel, onAction)
             currentSnackbar = WeakReference(snackbar)
             currentParent = WeakReference(view)
             currentPlain = plain
             snackbar.show()
         } catch (e: Exception) {
             // Fallback for environment without Material theme or valid decor view in tests
-            Toast.makeText(view.context, message, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+            Toast.makeText(view.context, displayMessage, if (isError) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -218,4 +224,16 @@ object StatusMessageDispatcher {
         snackbar.setActionTextColor(actionColor)
         snackbar.setTextMaxLines(SNACKBAR_MAX_LINES)
     }
+}
+
+private fun sanitizeStatusForDisplay(
+    message: String,
+    isError: Boolean,
+): String {
+    if (!isError) return message
+    val sanitized = UserErrorFormatter.sanitizeErrorAlert(message)
+    if (sanitized != message) {
+        runCatching { AdbReporter.reportPopup("StatusMessageDispatcher", message, isError = true) }
+    }
+    return sanitized
 }

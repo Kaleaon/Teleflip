@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 import java.util.Calendar
 
@@ -38,12 +39,12 @@ object BirthdateLabel {
         birthdateCode: Int,
         todayMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
         todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
-    ): String? {
+    ): UiText? {
         val parts = parts(birthdateCode) ?: return null
         return if (parts.month == todayMonth && parts.day == todayDay) {
-            " · birthday today"
+            UiText.resource(R.string.label_birthdate_birthday_today)
         } else {
-            " · birthday ${SHORT_MONTHS[parts.month - 1]} ${parts.day}${yearSuffix(parts.year)}"
+            UiText.resource(R.string.label_birthdate_birthday, SHORT_MONTHS[parts.month - 1], parts.day, yearSuffix(parts.year))
         }
     }
 
@@ -52,13 +53,13 @@ object BirthdateLabel {
         birthdateCode: Int,
         todayMonth: Int = Calendar.getInstance().get(Calendar.MONTH) + 1,
         todayDay: Int = Calendar.getInstance().get(Calendar.DAY_OF_MONTH),
-    ): String? {
+    ): UiText? {
         val parts = parts(birthdateCode) ?: return null
-        val date = "${FULL_MONTHS[parts.month - 1]} ${parts.day}${yearSuffix(parts.year)}"
+        val date = UiText.resource(R.string.label_birthdate_value, FULL_MONTHS[parts.month - 1], parts.day, yearSuffix(parts.year))
         return if (parts.month == todayMonth && parts.day == todayDay) {
-            "birthday today, $date"
+            UiText.resource(R.string.label_birthdate_birthday_today_2, date)
         } else {
-            "birthday $date"
+            UiText.resource(R.string.label_birthdate_birthday_2, date)
         }
     }
 

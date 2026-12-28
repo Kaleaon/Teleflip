@@ -567,6 +567,50 @@ class StickerPackPreviewDialogTest {
         dialog.dismiss()
     }
 
+    @Test
+    fun customEmojiPackPreviewShowsInsertSoftkeyAndInvokesCallback() {
+        val inserted = mutableListOf<StickerItem>()
+        val customSet =
+            StickerSetModel(
+                id = 610L,
+                title = "Glow Emojis",
+                name = "GlowEmojis",
+                isCustomEmoji = true,
+                isInstalled = true,
+                stickers =
+                    listOf(
+                        StickerItem(
+                            fileId = 901,
+                            emoji = "✨",
+                            filePath = null,
+                            setName = "Glow Emojis",
+                            customEmojiId = 77701L,
+                        ),
+                    ),
+            )
+
+        val dialog =
+            StickerPackPreviewDialog(
+                context = activity,
+                initialSet = customSet,
+                telegramManager = manager,
+                activeChat = testChat,
+                onNotify = { _, _ -> },
+                onInsertCustomEmoji = { inserted.add(it) },
+            )
+        dialog.show()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("Insert", dialog.findViewById<TextView>(R.id.tv_softkey_center)?.text.toString())
+
+        dialog.dispatchKeyEvent(key(KeyEvent.KEYCODE_DPAD_CENTER))
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(1, inserted.size)
+        assertEquals(77701L, inserted[0].customEmojiId)
+        assertFalse(dialog.isShowing)
+    }
+
     private fun layoutPreviewDialog(
         dialog: StickerPackPreviewDialog,
         widthPx: Int,

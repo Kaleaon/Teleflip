@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Results-hidden label for a poll (slice 576).
  * TdApi.Poll.canSeeResults was dropped in
@@ -28,12 +30,12 @@ object PollResultsHiddenLabel {
      * hidden" -- or null when results can
      * already be seen.
      */
-    fun badgeSuffix(resultsHidden: Boolean): String? = if (resultsHidden) " · Results hidden" else null
+    fun badgeSuffix(resultsHidden: Boolean): UiText? = if (resultsHidden) UiText.resource(R.string.label_poll_results_hidden_results_hidden) else null
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(resultsHidden: Boolean): String? =
+    fun contentDescription(resultsHidden: Boolean): UiText? =
         if (resultsHidden) {
-            "results are hidden until you vote"
+            UiText.resource(R.string.label_poll_results_hidden_results_are_hidden_until_you)
         } else {
             null
         }

@@ -9,19 +9,19 @@ class PaidMessagesLabelTest {
     fun paidGroupShowsCostSuffixAndSpokenWarning() {
         assertEquals(
             " · 1 star/message",
-            PaidMessagesLabel.metaSuffix(1L),
+            PaidMessagesLabel.metaSuffix(1L).resolveForTest(),
         )
         assertEquals(
             "sending a message here costs 1 Telegram Star",
-            PaidMessagesLabel.contentDescription(1L),
+            PaidMessagesLabel.contentDescription(1L).resolveForTest(),
         )
         assertEquals(
             " · 25 stars/message",
-            PaidMessagesLabel.metaSuffix(25L),
+            PaidMessagesLabel.metaSuffix(25L).resolveForTest(),
         )
         assertEquals(
             "sending a message here costs 25 Telegram Stars",
-            PaidMessagesLabel.contentDescription(25L),
+            PaidMessagesLabel.contentDescription(25L).resolveForTest(),
         )
     }
 
@@ -29,31 +29,31 @@ class PaidMessagesLabelTest {
     fun partnerPayingToReachUsShowsIncomingPrice() {
         assertEquals(
             " · pays 1 star/message to reach you",
-            PaidMessagesLabel.incomingMetaSuffix(1L),
+            PaidMessagesLabel.incomingMetaSuffix(1L).resolveForTest(),
         )
         assertEquals(
             "this person pays 1 Telegram Star per message sent to you",
-            PaidMessagesLabel.incomingContentDescription(1L),
+            PaidMessagesLabel.incomingContentDescription(1L).resolveForTest(),
         )
         assertEquals(
             " · pays 7 stars/message to reach you",
-            PaidMessagesLabel.incomingMetaSuffix(7L),
+            PaidMessagesLabel.incomingMetaSuffix(7L).resolveForTest(),
         )
         assertEquals(
             "this person pays 7 Telegram Stars per message sent to you",
-            PaidMessagesLabel.incomingContentDescription(7L),
+            PaidMessagesLabel.incomingContentDescription(7L).resolveForTest(),
         )
-        assertNull(PaidMessagesLabel.incomingMetaSuffix(0L))
-        assertNull(PaidMessagesLabel.incomingContentDescription(0L))
-        assertNull(PaidMessagesLabel.incomingMetaSuffix(-1L))
-        assertNull(PaidMessagesLabel.incomingContentDescription(-1L))
+        assertNull(PaidMessagesLabel.incomingMetaSuffix(0L).resolveForTest())
+        assertNull(PaidMessagesLabel.incomingContentDescription(0L).resolveForTest())
+        assertNull(PaidMessagesLabel.incomingMetaSuffix(-1L).resolveForTest())
+        assertNull(PaidMessagesLabel.incomingContentDescription(-1L).resolveForTest())
     }
 
     @Test
     fun freeGroupRendersNothing() {
-        assertNull(PaidMessagesLabel.metaSuffix(0L))
-        assertNull(PaidMessagesLabel.contentDescription(0L))
-        assertNull(PaidMessagesLabel.metaSuffix(-1L))
-        assertNull(PaidMessagesLabel.contentDescription(-1L))
+        assertNull(PaidMessagesLabel.metaSuffix(0L).resolveForTest())
+        assertNull(PaidMessagesLabel.contentDescription(0L).resolveForTest())
+        assertNull(PaidMessagesLabel.metaSuffix(-1L).resolveForTest())
+        assertNull(PaidMessagesLabel.contentDescription(-1L).resolveForTest())
     }
 }

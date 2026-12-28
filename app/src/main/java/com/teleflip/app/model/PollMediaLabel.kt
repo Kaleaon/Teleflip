@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Attached-media label for a poll itself
  * (slice 581). TdApi.MessagePoll.media
@@ -36,9 +38,9 @@ object PollMediaLabel {
         )
 
     /** Bubble line under the question, or null. */
-    fun line(mediaKind: String): String? {
+    fun line(mediaKind: String): UiText? {
         val kind = mediaKind.trim().lowercase()
         if (kind.isEmpty()) return null
-        return if (kind in knownKinds) "Attached: $kind" else "Attached: media"
+        return if (kind in knownKinds) UiText.resource(R.string.label_poll_media_attached, kind) else UiText.resource(R.string.label_poll_media_attached_media)
     }
 }

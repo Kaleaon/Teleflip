@@ -92,10 +92,13 @@ class CallsBinding(
     override val rootView: View,
 ) : ScreenViewBinding() {
     val rvCalls: RecyclerView? = rootView.findViewById(R.id.rv_calls)
+    val layoutTabs: View? = rootView.findViewById(R.id.layout_calls_tabs)
     val tabAll: TextView? = rootView.findViewById(R.id.tab_calls_all)
     val tabMissed: TextView? = rootView.findViewById(R.id.tab_calls_missed)
     val emptyLayout: View? = rootView.findViewById(R.id.layout_calls_empty)
     val emptyTitle: TextView? = rootView.findViewById(R.id.tv_calls_empty_title)
+    val emptySubtitle: TextView? = rootView.findViewById(R.id.tv_calls_empty_subtitle)
+    val btnRetry: View? = rootView.findViewById(R.id.btn_calls_retry)
     val progressView: ProgressBar? = rootView.findViewById(R.id.progress_calls)
     var adapter: CallLogAdapter? = null
 
@@ -139,6 +142,13 @@ class ConversationBinding(
     val ivConvAvatar: ImageView? = rootView.findViewById(R.id.iv_conv_avatar)
     val layoutTopBannerSlot: View? = rootView.findViewById(R.id.layout_top_banner_slot)
     val tvTopBannerCounter: TextView? = rootView.findViewById(R.id.tv_top_banner_counter)
+    val layoutInChatSearchBanner: View? = rootView.findViewById(R.id.layout_in_chat_search_banner)
+    val tvInChatSearchQuery: TextView? = rootView.findViewById(R.id.tv_in_chat_search_query)
+    val tvInChatSearchCounter: TextView? = rootView.findViewById(R.id.tv_in_chat_search_counter)
+    val btnInChatSearchPrev: Button? = rootView.findViewById(R.id.btn_in_chat_search_prev)
+    val btnInChatSearchNext: Button? = rootView.findViewById(R.id.btn_in_chat_search_next)
+    val btnInChatSearchList: Button? = rootView.findViewById(R.id.btn_in_chat_search_list)
+    val btnInChatSearchClose: Button? = rootView.findViewById(R.id.btn_in_chat_search_close)
     val layoutJumpControls: View? = rootView.findViewById(R.id.layout_jump_controls)
     val layoutBottomContextSlot: View? = rootView.findViewById(R.id.layout_bottom_context_slot)
     val layoutReplyEditBar: View? = rootView.findViewById(R.id.layout_reply_edit_bar)
@@ -215,6 +225,7 @@ class SettingsBinding(
     var bugReportsJob: Job? = null
     var defaultReactionJob: Job? = null
     var mcpControlDialog: McpControlDialog? = null
+    var onUnbindVoiceModel: (() -> Unit)? = null
 
     override fun commitInputEngines() {
         settingsInputEngines.values.forEach { it.commitCurrentChar() }
@@ -223,6 +234,8 @@ class SettingsBinding(
     override fun unbind() {
         if (isUnbound) return
         isUnbound = true
+        onUnbindVoiceModel?.invoke()
+        onUnbindVoiceModel = null
         mcpControlDialog?.let { dialog ->
             if (dialog.isShowing) {
                 dialog.dismiss()

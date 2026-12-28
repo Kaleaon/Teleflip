@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.telegram.TelegramManager
 
@@ -62,7 +63,7 @@ internal class SearchRecentsViewHelper(
         for ((index, query) in queries.withIndex()) {
             val chip =
                 TextView(context).apply {
-                    text = "🕒 $query"
+                    text = context.getString(R.string.ui_searchrecentsviewhelper_text, query)
                     tag = query
                     contentDescription = "Recent search: $query"
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -82,6 +83,7 @@ internal class SearchRecentsViewHelper(
                         )
                     ScalableControls.configureScalableChip(chip = this)
                 }
+            AccessibilitySemantics.applyButtonRole(chip, label = "Recent search: $query")
             recentChipsRow.addView(chip)
         }
         recentQueriesContainer.visibility = View.VISIBLE

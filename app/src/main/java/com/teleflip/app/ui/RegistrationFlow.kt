@@ -49,7 +49,7 @@ class RegistrationFlow(
         view.findViewById<View>(R.id.layout_registration_container)?.visibility = View.VISIBLE
         view.findViewById<Button>(R.id.btn_login_submit)?.apply {
             visibility = View.VISIBLE
-            text = "Register"
+            setText(R.string.ui_registrationflow_register)
         }
         view.findViewById<View>(R.id.btn_use_sim_number)?.visibility = View.GONE
         view.findViewById<View>(R.id.btn_qr_login)?.visibility = View.GONE
@@ -85,11 +85,12 @@ class RegistrationFlow(
         val tvStatus = view.findViewById<TextView>(R.id.tv_login_status) ?: return
         if (state.errorMessage != null) {
             val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.errorMessage)
+            tvStatus.contentDescription = null
             tvStatus.text = errorMessage
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-            tvStatus.announceForAccessibility(errorMessage)
         } else {
-            tvStatus.text = "New number! Enter your name to create your Telegram account."
+            tvStatus.contentDescription = null
+            tvStatus.setText(R.string.ui_registrationflow_new_number_enter_your_name_to_create_you)
             tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextPrimary))
         }
     }
@@ -120,9 +121,9 @@ class RegistrationFlow(
                     livRegisterLastName?.setError(result.message)
                     views.etRegisterLastName()?.requestFocus()
                 }
+                tvStatus.contentDescription = null
                 tvStatus.text = warning
                 tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfTextError))
-                tvStatus.announceForAccessibility(warning)
                 notify(result.message, true)
             }
             is com.teleflip.app.model.RegistrationPolicy.ValidationResult.Valid -> {
@@ -176,8 +177,8 @@ class RegistrationFlow(
             return
         }
         btnSubmit.isEnabled = false
-        btnSubmit.text = "Registering..."
-        tvStatus.text = "Creating your Telegram account..."
+        btnSubmit.setText(R.string.ui_registrationflow_registering)
+        tvStatus.setText(R.string.ui_registrationflow_creating_your_telegram_account)
         tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))
         progressLogin?.visibility = View.VISIBLE
         com.teleflip.app.report.AdbReporter.reportInfo("Login", "Submitting registration details")

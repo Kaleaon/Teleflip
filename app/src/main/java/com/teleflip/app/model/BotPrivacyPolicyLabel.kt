@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a bot's privacy-policy
  * URL (slice 427).
@@ -22,11 +24,11 @@ object BotPrivacyPolicyLabel {
     fun normalize(url: String?): String = url?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botPrivacyPolicyUrl: String): String? = contentDescription(botPrivacyPolicyUrl)?.let { " \u00b7 $it" }
+    fun metaSuffix(botPrivacyPolicyUrl: String): UiText? = contentDescription(botPrivacyPolicyUrl)?.let { UiText.resource(R.string.label_meta_suffix, it) }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botPrivacyPolicyUrl: String): String? =
+    fun contentDescription(botPrivacyPolicyUrl: String): UiText? =
         normalize(botPrivacyPolicyUrl)
             .takeIf { it.isNotEmpty() }
-            ?.let { "privacy policy: $it" }
+            ?.let { UiText.resource(R.string.label_bot_privacy_policy_privacy_policy, it) }
 }

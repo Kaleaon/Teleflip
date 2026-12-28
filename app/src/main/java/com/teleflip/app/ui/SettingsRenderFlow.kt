@@ -18,12 +18,14 @@ import com.teleflip.app.Screen
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.control.McpControl
 import com.teleflip.app.mcp.control.McpControlState
 import com.teleflip.app.model.ChangePhonePolicy
 import com.teleflip.app.model.ProfilePhotoPolicy
 import com.teleflip.app.model.TranslationLanguagePolicy
+import com.teleflip.app.model.UiText
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
@@ -164,9 +166,10 @@ class SettingsRenderFlow(
                     if (profile != null) {
                         val name = "${profile.firstName} ${profile.lastName}".trim().ifBlank { "User #${profile.userId}" }
                         val phone = if (profile.phoneNumber.isNotBlank()) " (${profile.phoneNumber})" else ""
-                        tvUser?.text = "Account: $name$phone"
+                        tvUser?.let { it.text = it.context.getString(R.string.ui_settingsrenderflow_account, name, phone) }
                         val handle = if (profile.username.isNotBlank()) "@${profile.username} • " else ""
-                        tvStatus?.text = "${handle}Bio: ${profile.bio.ifBlank { "None" }}"
+                        val bio = profile.bio.ifBlank { activity.getString(R.string.ui_none) }
+                        tvStatus?.text = activity.getString(R.string.ui_settings_bio, handle, bio)
                         btnProfilePhoto?.text =
                             ProfilePhotoPolicy.settingsLabel(profile.profilePhotoId)
                         btnChangePhone?.text =
@@ -175,6 +178,7 @@ class SettingsRenderFlow(
                 }
             }
 
+        AccessibilitySemantics.applyButtonRole(layoutProfileCard)
         layoutProfileCard?.setOnClickListener { dialogsA.contactsProfileDialogs().showEditProfileMenu() }
         btnLogout?.setOnClickListener {
             actionsA.showLogoutConfirmation(
@@ -186,8 +190,9 @@ class SettingsRenderFlow(
         @SuppressLint("MissingInflatedId")
         val doSave = {
             actionsA.commitActiveInputEngines()
-            val etId = view.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
-            val etHash = view.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
+            val devContainer = view.findViewById<View>(SettingsCategory.DEVELOPER_API.containerId)
+            val etId = devContainer?.findViewById<LabeledInputView>(R.id.liv_api_id)?.editText
+            val etHash = devContainer?.findViewById<LabeledInputView>(R.id.liv_api_hash)?.editText
             val idStr = etId?.text?.toString()?.trim().orEmpty()
             val hashStr = etHash?.text?.toString()?.trim().orEmpty()
             if (idStr.isNotEmpty() && hashStr.isNotEmpty()) {
@@ -243,6 +248,7 @@ class SettingsRenderFlow(
         onProfileViewsBound: (Button?, Button?) -> Unit,
     ) {
         val btnProfilePhoto = container.findViewById<Button>(R.id.btn_profile_photo)
+        val btnMyQrCode = container.findViewById<Button>(R.id.btn_my_qr_code)
         val btnChangePhone = container.findViewById<Button>(R.id.btn_change_phone)
         val btnAccounts = container.findViewById<Button>(R.id.btn_accounts)
         val btnChatFolders = container.findViewById<Button>(R.id.btn_chat_folders)
@@ -255,6 +261,7 @@ class SettingsRenderFlow(
         }
 
         btnProfilePhoto?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfilePhotoMenu() }
+        btnMyQrCode?.setOnClickListener { dialogsA.contactsProfileDialogs().showProfileQrDialog() }
         btnChangePhone?.setOnClickListener { dialogsA.contactsProfileDialogs().showChangePhoneFlow() }
 
         // Accounts (parity B12 slice 2): label names the active
@@ -349,6 +356,7 @@ class SettingsRenderFlow(
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
+        val btnConnectedWebsites = container.findViewById<Button>(R.id.btn_connected_websites)
         val btnBlockedUsers = container.findViewById<Button>(R.id.btn_blocked_users)
         val btnPasscodeLock = container.findViewById<Button>(R.id.btn_passcode_lock)
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
@@ -358,6 +366,7 @@ class SettingsRenderFlow(
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
+        btnConnectedWebsites?.setOnClickListener { dialogsA.contactsProfileDialogs().showConnectedWebsitesMenu() }
         btnBlockedUsers?.setOnClickListener { dialogsA.chatMuteBlockedUsersDialogs().showBlockedUsersDialog() }
 
         fun updatePasscodeLabel() {
@@ -404,10 +413,12 @@ class SettingsRenderFlow(
         val btnTheme = container.findViewById<Button>(R.id.btn_theme)
         val btnNightMode = container.findViewById<Button>(R.id.btn_night_mode)
         val btnFontSize = container.findViewById<Button>(R.id.btn_font_size)
+        val btnReduceMotion = container.findViewById<Button>(R.id.btn_reduce_motion)
         val btnTranslationLanguage = container.findViewById<Button>(R.id.btn_translation_language)
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
         val btnQuickReaction = container.findViewById<Button>(R.id.btn_quick_reaction)
+        val btnSingleKeyShortcuts = container.findViewById<Button>(R.id.btn_single_key_shortcuts)
         val btnKeypad = container.findViewById<Button>(R.id.btn_keypad)
 
         // Theme picker (1.1.0 scope, Joe-reported 1.0.7 bug (f)):
@@ -415,7 +426,7 @@ class SettingsRenderFlow(
         // soft-key only, no radio list. Stores the next palette and
         // recreates so setTheme() picks it up; onCreate re-opens
         // Settings (EXTRA_REOPEN_SETTINGS) so Joe stays put.
-        btnTheme?.text = "🎨 Theme: ${ThemePalettes.labelFor(ThemeApplier.currentPaletteId(activity))}"
+        btnTheme?.text = str(R.string.ui_settingsrenderflow_theme, ThemePalettes.labelFor(ThemeApplier.currentPaletteId(activity)))
         btnTheme?.setOnClickListener {
             val next = ThemePalettes.next(ThemeApplier.currentPaletteId(activity))
             ThemeApplier.storePalette(activity, next.id)
@@ -427,8 +438,7 @@ class SettingsRenderFlow(
         // ThemeApplier resolves the effective palette (Auto darkens
         // a light palette 8 PM-7 AM). The manual palette choice is
         // never rewritten, so Off restores it exactly.
-        btnNightMode?.text =
-            "🌙 Night Mode: ${NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity))}"
+        btnNightMode?.text = str(R.string.ui_settings_night_mode, NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity)))
         btnNightMode?.setOnClickListener {
             val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
             ThemeApplier.storeNightMode(activity, next.id)
@@ -438,13 +448,14 @@ class SettingsRenderFlow(
         // Font size (parity B6): cycle button like Theme — stores
         // the next size and recreates so attachBaseContext re-wraps
         // at the new scale; Settings re-opens after the recreate.
-        btnFontSize?.text =
-            "🔤 Font Size: ${FontSizePolicy.labelFor(FontSizeApplier.currentOptionId(activity))}"
+        btnFontSize?.text = str(R.string.ui_settings_font_size, FontSizePolicy.labelFor(FontSizeApplier.currentOptionId(activity)))
         btnFontSize?.setOnClickListener {
             val next = FontSizePolicy.next(FontSizeApplier.currentOptionId(activity))
             FontSizeApplier.storeOption(activity, next.id)
             recreateInAppearanceCategory(R.id.btn_font_size)
         }
+
+        bindReduceMotionButton(activity, btnReduceMotion, actionsA.showToast)
 
         bindTranslationLanguageButton(
             activity = activity,
@@ -454,11 +465,24 @@ class SettingsRenderFlow(
         )
 
         fun updateKeypadTimeoutLabel() {
-            btnKeypadTimeout?.text = "⏱ Multi-tap Timeout: ${keypadTimeoutLabel(stateA.telegramManager().keypadTimeoutMs)}"
+            btnKeypadTimeout?.let {
+                it.text =
+                    it.context.getString(
+                        R.string.ui_settingsrenderflow_multi_tap_timeout,
+                        keypadTimeoutLabel(stateA.telegramManager().keypadTimeoutMs),
+                    )
+            }
         }
         updateKeypadTimeoutLabel()
         btnKeypadTimeout?.setOnClickListener {
-            showKeypadTimeoutDialog(btnKeypadTimeout, binding) { updateKeypadTimeoutLabel() }
+            showKeypadTimeoutDialog(
+                activity = activity,
+                btnKeypadTimeout = btnKeypadTimeout,
+                binding = binding,
+                telegramManager = stateA.telegramManager(),
+                showToast = actionsA.showToast,
+                onChanged = { updateKeypadTimeoutLabel() },
+            )
         }
         bindUndoTimeoutButton(
             activity = activity,
@@ -471,6 +495,11 @@ class SettingsRenderFlow(
             activity = activity,
             btnQuickReaction = btnQuickReaction,
             binding = binding,
+            telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
+        bindSingleKeyShortcutsButton(
+            button = btnSingleKeyShortcuts,
             telegramManager = stateA.telegramManager(),
             showToast = actionsA.showToast,
         )
@@ -522,13 +551,14 @@ class SettingsRenderFlow(
                         } else {
                             "Internal Storage"
                         }
-                    btnStorageLocation?.text = "💾 Storage: $storageLabel"
+                    btnStorageLocation?.text = str(R.string.ui_settingsrenderflow_storage, storageLabel)
                     btnAutoDownload?.text =
                         if (snapshot.sdBlocked) "📥 Auto-Download: Paused (SD)" else "📥 Auto-Download: ${snapshot.autoDownloadSummary}"
-                    btnKeepMedia?.text = "⏳ Keep Media: ${snapshot.keepMedia.label}"
-                    btnMediaCacheLimit?.text = "📦 Media Cache Limit: ${MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes)}"
-                    btnChatCacheSize?.text = "💬 Chat Cache Size: ${ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes)}"
-                    btnSaveToGallery?.text = "📁 Save to Downloads: ${if (snapshot.saveEnabled) "ON" else "OFF"}"
+                    btnKeepMedia?.text = str(R.string.ui_settingsrenderflow_keep_media, snapshot.keepMedia.label)
+                    btnMediaCacheLimit?.text = str(R.string.ui_settings_media_cache_limit, MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes))
+                    btnChatCacheSize?.text = str(R.string.ui_settingsrenderflow_chat_cache_size, ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes))
+                    val saveState = str(if (snapshot.saveEnabled) R.string.ui_on else R.string.ui_off)
+                    btnSaveToGallery?.text = str(R.string.ui_settings_save_to_downloads, saveState)
                     applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
                 }
         }
@@ -569,9 +599,14 @@ class SettingsRenderFlow(
         }
         // On-device voice model (parity B10 slice 2): label carries
         // the download state; selecting downloads/cancels/manages it.
-        btnVoiceModel?.text = dialogsA.voiceModelSettings().settingsLabel()
+        val voiceModel = dialogsA.voiceModelSettings()
+        btnVoiceModel?.text = voiceModel.settingsLabel()
+        if (btnVoiceModel != null) {
+            binding.onUnbindVoiceModel = { voiceModel.detachLabelUpdater() }
+            voiceModel.refreshModelState { label -> btnVoiceModel.text = label }
+        }
         btnVoiceModel?.setOnClickListener {
-            dialogsA.voiceModelSettings().onSettingsClick { label -> btnVoiceModel.text = label }
+            voiceModel.onSettingsClick { label -> btnVoiceModel.text = label }
         }
     }
 
@@ -596,7 +631,7 @@ class SettingsRenderFlow(
 
         // 1.0.7 self-update: manual check from Settings. The label shows
         // the installed version so Joe can see what he is running.
-        btnCheckUpdates?.text = "🔄 Check for Updates (v${BuildConfig.VERSION_NAME})"
+        btnCheckUpdates?.text = activity.getString(R.string.ui_settingsrenderflow_check_for_updates_v, BuildConfig.VERSION_NAME)
         btnCheckUpdates?.setOnClickListener { dialogsB.selfUpdateReportFlow().runManualUpdateCheck() }
 
         btnAskQuestion?.setOnClickListener { actionsA.showAskQuestionDialog() }
@@ -631,6 +666,11 @@ class SettingsRenderFlow(
         }
         btnDiagnostics?.setOnClickListener { DiagnosticsDialog(activity).show() }
     }
+
+    private fun str(
+        resId: Int,
+        vararg args: Any,
+    ): String = activity.getString(resId, *args)
 
     private fun bindDeveloperCategory(
         container: View,
@@ -671,12 +711,17 @@ class SettingsRenderFlow(
             binding.settingsInputEngines[field.id] = engine
         }
 
-        etId?.setText(stateA.telegramManager().apiId.toString())
+        etId?.setText(activity.getString(R.string.ui_number_format, stateA.telegramManager().apiId))
         etHash?.setText(stateA.telegramManager().apiHash)
         btnSave?.setOnClickListener { doSave() }
 
         bindMcpSpeechServerButton(btnMcpSettings, binding)
-        bindMcpControlButton(btnMcpControl, binding)
+        bindMcpControlButton(
+            activity = activity,
+            btnMcpControl = btnMcpControl,
+            binding = binding,
+            ensureMcpControlHostRegistered = actionsB.ensureMcpControlHostRegistered,
+        )
     }
 
     private fun bindMcpSpeechServerButton(
@@ -712,40 +757,6 @@ class SettingsRenderFlow(
         }
     }
 
-    private fun bindMcpControlButton(
-        btnMcpControl: Button?,
-        binding: SettingsBinding,
-    ) {
-        fun updateMcpControlLabel() {
-            btnMcpControl?.text =
-                when {
-                    !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
-                    McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
-                    McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
-                    else -> "\uD83D\uDD79 MCP Controls: On, connecting"
-                }
-        }
-        updateMcpControlLabel()
-        btnMcpControl?.setOnClickListener {
-            binding.mcpControlDialog?.let { existing ->
-                if (existing.isShowing) existing.dismiss()
-            }
-            val dialog =
-                McpControlDialog(
-                    context = activity,
-                    onChanged = { updateMcpControlLabel() },
-                    onBeforeEnable = { actionsB.ensureMcpControlHostRegistered() },
-                )
-            dialog.setOnDismissListener {
-                if (binding.mcpControlDialog == dialog) {
-                    binding.mcpControlDialog = null
-                }
-            }
-            binding.mcpControlDialog = dialog
-            dialog.show()
-        }
-    }
-
     private fun recreateInAppearanceCategory(focusedViewId: Int) {
         activity.intent.putExtra(stateA.extraReopenSettings, true)
         activity.intent.putExtra(EXTRA_REOPEN_SETTINGS_CATEGORY, SettingsCategory.APPEARANCE_KEYPAD.name)
@@ -753,56 +764,97 @@ class SettingsRenderFlow(
         activity.recreate()
     }
 
-    private fun keypadTimeoutLabel(timeoutMs: Long): String =
-        when (timeoutMs) {
-            TIMEOUT_FAST_MS -> "300 ms (Fast)"
-            TIMEOUT_SLOW_MS -> "900 ms (Slow)"
-            else -> "500 ms (Normal)"
-        }
-
-    private fun showKeypadTimeoutDialog(
-        btnKeypadTimeout: Button,
-        binding: SettingsBinding,
-        onChanged: () -> Unit,
-    ) {
-        val rawTimeout = stateA.telegramManager().keypadTimeoutMs
-        val activeTimeout =
-            if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
-                rawTimeout
-            } else {
-                TIMEOUT_NORMAL_MS
-            }
-        val menuOptions =
-            KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
-                val check = if (ms == activeTimeout) "✓ " else ""
-                MenuOption(idx + 1, "$check⏱ $label") {
-                    stateA.telegramManager().keypadTimeoutMs = ms
-                    binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
-                    onChanged()
-                    actionsA.showToast("Multi-tap timeout set to $label", false)
-                    btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
-                }
-            }
-        OptionsMenuDialog(
-            context = activity,
-            title = "⏱ Multi-tap Timeout",
-            options = menuOptions,
-            onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
-        ).show()
-    }
-
     companion object {
         internal const val EXTRA_REOPEN_SETTINGS_CATEGORY: String = "com.teleflip.app.extra.REOPEN_SETTINGS_CATEGORY"
         internal const val EXTRA_REOPEN_SETTINGS_FOCUS_ID: String = "com.teleflip.app.extra.REOPEN_SETTINGS_FOCUS_ID"
-        private const val TIMEOUT_FAST_MS = 300L
-        private const val TIMEOUT_NORMAL_MS = 500L
-        private const val TIMEOUT_SLOW_MS = 900L
-        private val KEYPAD_TIMEOUT_OPTIONS =
-            listOf(
-                TIMEOUT_FAST_MS to "300 ms (Fast)",
-                TIMEOUT_NORMAL_MS to "500 ms (Normal)",
-                TIMEOUT_SLOW_MS to "900 ms (Slow)",
+    }
+}
+
+private const val TIMEOUT_FAST_MS = 300L
+private const val TIMEOUT_NORMAL_MS = 500L
+private const val TIMEOUT_SLOW_MS = 900L
+private val KEYPAD_TIMEOUT_OPTIONS =
+    listOf(
+        TIMEOUT_FAST_MS to "300 ms (Fast)",
+        TIMEOUT_NORMAL_MS to "500 ms (Normal)",
+        TIMEOUT_SLOW_MS to "900 ms (Slow)",
+    )
+
+private fun keypadTimeoutLabel(timeoutMs: Long): String =
+    when (timeoutMs) {
+        TIMEOUT_FAST_MS -> "300 ms (Fast)"
+        TIMEOUT_SLOW_MS -> "900 ms (Slow)"
+        else -> "500 ms (Normal)"
+    }
+
+@Suppress("LongParameterList")
+private fun showKeypadTimeoutDialog(
+    activity: AppCompatActivity,
+    btnKeypadTimeout: Button,
+    binding: SettingsBinding,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
+) {
+    val rawTimeout = telegramManager.keypadTimeoutMs
+    val activeTimeout =
+        if (rawTimeout == TIMEOUT_FAST_MS || rawTimeout == TIMEOUT_SLOW_MS) {
+            rawTimeout
+        } else {
+            TIMEOUT_NORMAL_MS
+        }
+    val menuOptions =
+        KEYPAD_TIMEOUT_OPTIONS.mapIndexed { idx, (ms, label) ->
+            val check = if (ms == activeTimeout) "✓ " else ""
+            MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option, check, label)) {
+                telegramManager.keypadTimeoutMs = ms
+                binding.settingsInputEngines.values.forEach { it.timeoutMs = ms }
+                onChanged()
+                showToast("Multi-tap timeout set to $label", false)
+                btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() }
+            }
+        }
+    OptionsMenuDialog(
+        context = activity,
+        title = "⏱ Multi-tap Timeout",
+        options = menuOptions,
+        onCancel = { btnKeypadTimeout.post { btnKeypadTimeout.requestFocus() } },
+    ).show()
+}
+
+private fun bindMcpControlButton(
+    activity: AppCompatActivity,
+    btnMcpControl: Button?,
+    binding: SettingsBinding,
+    ensureMcpControlHostRegistered: () -> Unit,
+) {
+    fun updateMcpControlLabel() {
+        btnMcpControl?.text =
+            when {
+                !McpControlState.isActive || !McpControl.enabled -> "\uD83D\uDD79 MCP Controls: Off"
+                McpControl.peerOnline -> "\uD83D\uDD79 MCP Controls: On, agent connected"
+                McpControl.connected -> "\uD83D\uDD79 MCP Controls: On, relay connected"
+                else -> "\uD83D\uDD79 MCP Controls: On, connecting"
+            }
+    }
+    updateMcpControlLabel()
+    btnMcpControl?.setOnClickListener {
+        binding.mcpControlDialog?.let { existing ->
+            if (existing.isShowing) existing.dismiss()
+        }
+        val dialog =
+            McpControlDialog(
+                context = activity,
+                onChanged = { updateMcpControlLabel() },
+                onBeforeEnable = ensureMcpControlHostRegistered,
             )
+        dialog.setOnDismissListener {
+            if (binding.mcpControlDialog == dialog) {
+                binding.mcpControlDialog = null
+            }
+        }
+        binding.mcpControlDialog = dialog
+        dialog.show()
     }
 }
 
@@ -838,6 +890,55 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindSingleKeyShortcutsButton(
+    button: Button?,
+    telegramManager: TelegramManager,
+    showToast: (String, Boolean) -> Unit,
+) {
+    fun render(enabled: Boolean) {
+        button?.text = KeypadShortcutPolicy.settingsLabel(enabled)
+        applySettingsSwitch(button, enabled, KeypadShortcutPolicy.accessibilityLabel())
+    }
+    render(telegramManager.singleKeyShortcutsEnabled)
+    button?.setOnClickListener {
+        val newState = !telegramManager.singleKeyShortcutsEnabled
+        telegramManager.singleKeyShortcutsEnabled = newState
+        render(newState)
+        showToast(
+            if (newState) "Single-key shortcuts enabled" else "Single-key shortcuts disabled",
+            false,
+        )
+    }
+}
+
+private fun bindReduceMotionButton(
+    activity: AppCompatActivity,
+    btnReduceMotion: Button?,
+    showToast: (String, Boolean) -> Unit,
+) {
+    updateReduceMotionButton(
+        btnReduceMotion,
+        com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity),
+    )
+    btnReduceMotion?.setOnClickListener {
+        val newState = !com.teleflip.app.media.AnimationMotionPolicy.isReduceMotionEnabled(activity)
+        com.teleflip.app.media.AnimationMotionPolicy.setReduceMotionEnabled(activity, newState)
+        updateReduceMotionButton(btnReduceMotion, newState)
+        showToast(
+            if (newState) "Reduce Motion enabled" else "Reduce Motion disabled",
+            false,
+        )
+    }
+}
+
+private fun updateReduceMotionButton(
+    button: Button?,
+    enabled: Boolean,
+) {
+    button?.text = if (enabled) "🎞️ Reduce Motion: ON" else "🎞️ Reduce Motion: OFF"
+    applySettingsSwitch(button, enabled, "Reduce Motion")
 }
 
 private fun bindDeleteSyncedContactsButton(
@@ -900,7 +1001,7 @@ private fun bindAccountTtlButton(
             activity.runOnUiThread {
                 if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
                 currentTtlDays = ttl.days
-                btnAccountTtl.text = "⏳ Account Auto-Delete: ${PrivacyRulePolicy.formatTtl(ttl.days)}"
+                btnAccountTtl.text = btnAccountTtl.context.getString(R.string.ui_settingsrenderflow_account_auto_delete, PrivacyRulePolicy.formatTtl(ttl.days))
             }
         }
     }
@@ -910,7 +1011,11 @@ private fun bindAccountTtlButton(
             onUpdated = { updatedDays ->
                 currentTtlDays = updatedDays
                 if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnAccountTtl.text = "⏳ Account Auto-Delete: ${PrivacyRulePolicy.formatTtl(updatedDays)}"
+                    btnAccountTtl.text =
+                        btnAccountTtl.context.getString(
+                            R.string.ui_settingsrenderflow_account_auto_delete,
+                            PrivacyRulePolicy.formatTtl(updatedDays),
+                        )
                     btnAccountTtl.post { btnAccountTtl.requestFocus() }
                 }
             },
@@ -943,7 +1048,11 @@ private fun bindUndoTimeoutButton(
     if (btnUndoTimeout == null) return
 
     fun updateLabel() {
-        btnUndoTimeout.text = "↩ Undo Timeout: ${undoTimeoutLabel(telegramManager.undoTimeoutSeconds)}"
+        btnUndoTimeout.text =
+            btnUndoTimeout.context.getString(
+                R.string.ui_settingsrenderflow_undo_timeout,
+                undoTimeoutLabel(telegramManager.undoTimeoutSeconds),
+            )
     }
     updateLabel()
     btnUndoTimeout.setOnClickListener {
@@ -964,7 +1073,7 @@ private fun showUndoTimeoutDialog(
     val menuOptions =
         UNDO_TIMEOUT_OPTIONS.mapIndexed { idx, (seconds, label) ->
             val check = if (seconds == activeSeconds) "✓ " else ""
-            MenuOption(idx + 1, "$check↩ $label") {
+            MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option_2, check, label)) {
                 telegramManager.undoTimeoutSeconds = seconds
                 onChanged()
                 showToast("Undo timeout set to $label", false)
@@ -1013,7 +1122,15 @@ private fun showTranslationLanguageDialog(
     TranslationLanguagePolicy.COMMON_LANGUAGES.forEachIndexed { idx, lang ->
         val check = if (lang.code.equals(activeCode, ignoreCase = true)) "✓ " else ""
         options.add(
-            MenuOption(idx + 1, "$check${lang.displayName} (${TranslationLanguagePolicy.badgeCode(lang.code)})") {
+            MenuOption(
+                idx + 1,
+                UiText.resource(
+                    R.string.menu_settings_render_flow_option_3,
+                    check,
+                    lang.displayName,
+                    TranslationLanguagePolicy.badgeCode(lang.code),
+                ),
+            ) {
                 telegramManager.translationTargetLanguage = lang.code
                 onChanged()
                 showToast("Translation language set to ${TranslationLanguagePolicy.displayLabel(lang.code)}", false)
@@ -1022,7 +1139,7 @@ private fun showTranslationLanguageDialog(
         )
     }
     options.add(
-        MenuOption(options.size + 1, "✏️ Custom language code...") {
+        MenuOption(options.size + 1, UiText.resource(R.string.menu_settings_render_flow_custom_language_code)) {
             KeypadTextDialog(
                 context = activity,
                 title = "Target language code (en, es, fr…)",
@@ -1060,7 +1177,7 @@ private fun bindQuickReactionButton(
 
     fun updateLabel(emoji: String) {
         val displayEmoji = emoji.ifBlank { com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_EMOJI }
-        btnQuickReaction.text = "⚡ Quick Reaction: $displayEmoji"
+        btnQuickReaction.text = btnQuickReaction.context.getString(R.string.ui_settingsrenderflow_quick_reaction, displayEmoji)
     }
     updateLabel(telegramManager.defaultReactionEmoji.value)
     binding.defaultReactionJob?.cancel()
@@ -1093,7 +1210,7 @@ private fun showQuickReactionDialog(
     val menuOptions =
         com.teleflip.app.telegram.ReactionMapper.DEFAULT_REACTION_CHOICES.mapIndexed { idx, (emoji, label) ->
             val check = if (emoji == activeEmoji) "✓ " else ""
-            MenuOption(idx + 1, "$check$label") {
+            MenuOption(idx + 1, UiText.resource(R.string.menu_settings_render_flow_option_4, check, label)) {
                 telegramManager.setDefaultReactionType(emoji) { ok, err ->
                     onChanged(telegramManager.defaultReactionEmoji.value)
                     if (ok) {

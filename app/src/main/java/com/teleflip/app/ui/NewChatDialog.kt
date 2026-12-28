@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 class NewChatDialog(
     context: Context,
@@ -198,7 +199,10 @@ class NewChatDialog(
             return true
         }
 
-        if (etInput?.hasFocus() != true && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_5) {
+        if (KeypadShortcutPolicy.isEnabled(context) &&
+            etInput?.hasFocus() != true &&
+            keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_5
+        ) {
             handleNumericShortcut(keyCode)
             return true
         }

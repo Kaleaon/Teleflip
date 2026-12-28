@@ -4,12 +4,14 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesFilter
 import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.model.SavedMessagesTagModel
 import com.teleflip.app.model.SavedMessagesTopicModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.SavedMessagesMemory
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
@@ -115,13 +117,13 @@ class SavedMessagesDialogs(
             val options = mutableListOf<MenuOption>()
             if (activeFilter.isTagOrQueryActive) {
                 options.add(
-                    MenuOption(options.size + 1, "✕ Clear Tag / Search Filter") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_clear_tag_search_filter)) {
                         clearTagOrQueryFilter(savedChat)
                     },
                 )
             }
             options.add(
-                MenuOption(options.size + 1, "🔍 Search Saved Messages by Text...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_search_saved_messages_by_text)) {
                     promptSearchQuery(
                         chat = savedChat,
                         topicId = topicId,
@@ -143,7 +145,7 @@ class SavedMessagesDialogs(
             }
             if (tags.isNotEmpty()) {
                 options.add(
-                    MenuOption(options.size + 1, "✏️ Rename a Tag Label...") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_rename_a_tag_label)) {
                         showRenameTagPicker(savedChat, tags, topicId, topicTitle, parentOnBack = onBack)
                     },
                 )
@@ -173,7 +175,7 @@ class SavedMessagesDialogs(
         val active = telegramManager.activeSavedMessagesFilter.value
         val options =
             listOf(
-                MenuOption(1, "🏷 Switch Tag Filter") {
+                MenuOption(1, UiText.resource(R.string.menu_saved_messages_dialogs_switch_tag_filter)) {
                     showTagFilterMenu(
                         chat = savedChat,
                         topicId = active.topicId,
@@ -181,7 +183,7 @@ class SavedMessagesDialogs(
                         onBack = { showActiveFilterBannerMenu(savedChat) },
                     )
                 },
-                MenuOption(2, "🔍 Search Text with Current Filter") {
+                MenuOption(2, UiText.resource(R.string.menu_saved_messages_dialogs_search_text_with_current_filter)) {
                     promptSearchQuery(
                         chat = savedChat,
                         topicId = active.topicId,
@@ -192,10 +194,10 @@ class SavedMessagesDialogs(
                         onBack = { showActiveFilterBannerMenu(savedChat) },
                     )
                 },
-                MenuOption(3, "✕ Clear Filter") {
+                MenuOption(3, UiText.resource(R.string.menu_saved_messages_dialogs_clear_filter)) {
                     clearTagOrQueryFilter(savedChat)
                 },
-                MenuOption(4, "🔖 Open Saved Messages Hub") {
+                MenuOption(4, UiText.resource(R.string.menu_saved_messages_dialogs_open_saved_messages_hub)) {
                     showSavedMessagesHub(savedChat)
                 },
             )
@@ -310,24 +312,24 @@ class SavedMessagesDialogs(
         val topics = telegramManager.savedMessagesTopics.value
         val options = mutableListOf<MenuOption>()
         options.add(
-            MenuOption(options.size + 1, "🔄 Refresh Topics & Tags") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_refresh_topics_tags)) {
                 showSavedMessagesHub(chat)
             },
         )
         options.add(
-            MenuOption(options.size + 1, "🏷 Filter by Tag") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_filter_by_tag)) {
                 showTagFilterMenu(chat, onBack = { showHubOptionsMenu(chat) })
             },
         )
         if (topics.isNotEmpty()) {
             options.add(
-                MenuOption(options.size + 1, "📌 Pin or Unpin Topic") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_pin_or_unpin_topic)) {
                     showPinTopicMenu(chat, topics, onBack = { showHubOptionsMenu(chat) })
                 },
             )
         }
         options.add(
-            MenuOption(options.size + 1, "📋 Open All Saved Messages") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_saved_messages_dialogs_open_all_saved_messages)) {
                 openAllSavedMessages(chat)
             },
         )

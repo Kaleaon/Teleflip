@@ -4,6 +4,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.teleflip.app.Screen
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -61,14 +62,14 @@ class SlowModeResendFlow(
                             if (onSlowModeRemainingChanged != null) {
                                 onSlowModeRemainingChanged.invoke(remainingSec)
                                 if (!wasVisible) {
-                                    layoutSlowModeBanner()?.announceForAccessibility(bannerText)
+                                    AccessibilityAnnouncer.announce(layoutSlowModeBanner(), bannerText)
                                 }
                             } else {
                                 tvSlowModeBannerText()?.text = bannerText
                                 if (layoutSlowModeBanner()?.visibility != View.VISIBLE) {
                                     layoutSlowModeBanner()?.visibility = View.VISIBLE
                                     tvSlowModeBannerText()?.contentDescription = bannerText
-                                    layoutSlowModeBanner()?.announceForAccessibility(bannerText)
+                                    AccessibilityAnnouncer.announce(layoutSlowModeBanner(), bannerText)
                                 }
                             }
                             wasVisible = true

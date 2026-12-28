@@ -67,10 +67,11 @@ class LifecycleCollectorGatingTest {
             super.setVisibility(visibility)
         }
 
-        @Suppress("DEPRECATION")
-        override fun announceForAccessibility(text: CharSequence?) {
-            announcements.add(text?.toString().orEmpty())
-            super.announceForAccessibility(text)
+        override fun setContentDescription(contentDescription: CharSequence?) {
+            if (contentDescription != null) {
+                announcements.add(contentDescription.toString())
+            }
+            super.setContentDescription(contentDescription)
         }
     }
 

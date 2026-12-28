@@ -120,28 +120,28 @@ class ForumTopicNavPolicyTest {
             )
         assertEquals(
             "✓ 📌 💬 Announcements (3 unread) 🔒",
-            ForumTopicNavPolicy.topicLabel(topic, activeTopicId = 7L),
+            ForumTopicNavPolicy.topicLabel(topic, activeTopicId = 7L).resolveForTest(),
         )
         assertEquals(
             "💬 2024 (auto-named)",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 9L, name = "2024", isNameImplicit = true),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 Help (5 unread) (2 unread mentions)",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, unreadMentionCount = 2),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 Help (1 unread mention)",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 10L, name = "Help", unreadMentionCount = 1),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 Help (5 unread) (2 unread mentions, 1 unread reaction, 3 unread poll votes)",
@@ -155,35 +155,35 @@ class ForumTopicNavPolicyTest {
                     unreadPollVoteCount = 3,
                 ),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 Help (1 unread poll vote)",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 10L, name = "Help", unreadPollVoteCount = 1),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 General",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 1L, name = "General"),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 Help (draft) (5 unread)",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, hasDraft = true),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
         assertEquals(
             "💬 Help (muted) (5 unread)",
             ForumTopicNavPolicy.topicLabel(
                 ForumTopicModel(topicId = 10L, name = "Help", unreadCount = 5, isMuted = true),
                 activeTopicId = 7L,
-            ),
+            ).resolveForTest(),
         )
     }
 

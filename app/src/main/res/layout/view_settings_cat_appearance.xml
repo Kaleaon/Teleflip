@@ -11,7 +11,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🎨 Theme: TeleFlip Dark"
+        android:text="@string/layout_view_settings_theme_teleflip_dark"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
@@ -26,7 +26,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🌙 Night Mode: Off"
+        android:text="@string/layout_view_settings_night_mode_off"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
@@ -41,12 +41,27 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🔤 Font Size: Normal (100%)"
+        android:text="@string/layout_view_settings_font_size_normal_100"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_night_mode"
+        android:nextFocusDown="@id/btn_reduce_motion"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Reduce Motion Toggle (WCAG 2.2 SC 2.2.2) -->
+    <Button
+        android:id="@+id/btn_reduce_motion"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_appearance_reduce_motion_off"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_font_size"
         android:nextFocusDown="@id/btn_translation_language"
         android:layout_marginBottom="10dp" />
 
@@ -56,12 +71,12 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="🌐 Translation Language: English (EN)"
+        android:text="@string/layout_view_settings_translation_language_english_en"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_font_size"
+        android:nextFocusUp="@id/btn_reduce_motion"
         android:nextFocusDown="@id/btn_keypad_timeout"
         android:layout_marginBottom="10dp" />
 
@@ -71,7 +86,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⏱ Multi-tap Timeout: 500 ms (Normal)"
+        android:text="@string/layout_view_settings_multi_tap_timeout_500_ms"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
@@ -86,7 +101,7 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="↩ Undo Timeout: 5s (Default)"
+        android:text="@string/layout_view_settings_undo_timeout_5s_default"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
@@ -101,12 +116,27 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⚡ Quick Reaction: 👍"
+        android:text="@string/layout_view_settings_quick_reaction"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_undo_timeout"
+        android:nextFocusDown="@id/btn_single_key_shortcuts"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Single-Key Shortcuts Toggle (WCAG 2.2 SC 2.1.4 / G217) -->
+    <Button
+        android:id="@+id/btn_single_key_shortcuts"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_appearance_single_key_shortcuts_on"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_quick_reaction"
         android:nextFocusDown="@id/btn_keypad"
         android:layout_marginBottom="10dp" />
 
@@ -116,12 +146,12 @@
         style="@style/Widget.TeleFlip.Button.Action42"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="⌨️ Keypad Reference"
+        android:text="@string/layout_view_settings_keypad_reference"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_quick_reaction"
+        android:nextFocusUp="@id/btn_single_key_shortcuts"
         android:nextFocusDown="@id/btn_keypad"
         android:layout_marginBottom="16dp" />
 </LinearLayout>

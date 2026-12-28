@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 
 data class PromptAction(
     val label: String,
@@ -195,7 +196,7 @@ class PromptDialog(
             target.requestFocus()
             target.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
             if (spec.destructive) {
-                target.announceForAccessibility("${spec.title} ${spec.message} Focus is on ${target.text}.")
+                AccessibilityAnnouncer.announce(target, "${spec.title} ${spec.message} Focus is on ${target.text}.")
             }
         }
     }
@@ -313,4 +314,29 @@ class PromptDialog(
             Color.WHITE
         }
     }
+}
+
+fun showDestructiveConfirmation(
+    context: Context,
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onCancel: (() -> Unit)? = null,
+): PromptDialog {
+    val dialog =
+        PromptDialog(
+            context = context,
+            spec =
+                PromptSpec(
+                    title = title,
+                    message = message,
+                    positive = PromptAction(confirmLabel, onConfirm),
+                    negative = PromptAction("Cancel"),
+                    destructive = true,
+                    onCancel = onCancel,
+                ),
+        )
+    dialog.show()
+    return dialog
 }

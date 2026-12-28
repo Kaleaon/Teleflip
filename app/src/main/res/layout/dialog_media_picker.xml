@@ -11,7 +11,7 @@
         android:id="@+id/tv_media_picker_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Media Picker"
+        android:text="@string/layout_dialog_media_picker_media_picker"
         android:textColor="?attr/tfFocusGold"
         android:textSize="14sp"
         android:textStyle="bold"
@@ -37,7 +37,7 @@
         android:layout_marginTop="6dp"
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_item_selector"
-        android:hint="Search GIFs (@gif)..."
+        android:hint="@string/layout_dialog_media_picker_search_gifs_gif"
         android:textColorHint="?attr/tfTextSecondary"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="14sp"
@@ -93,7 +93,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="No items found"
+                android:text="@string/layout_dialog_media_picker_no_items_found"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="14sp"
                 android:visibility="gone" />
@@ -104,7 +104,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="center"
-                android:text="Try another keyword or return to saved GIFs"
+                android:text="@string/layout_dialog_media_picker_try_another_keyword_or_return_to_saved_gifs"
                 android:textColor="?attr/tfTextHint"
                 android:textSize="12sp"
                 android:visibility="gone" />
@@ -120,7 +120,7 @@
                 android:nextFocusUp="@id/et_gif_search"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:text="Show saved GIFs"
+                android:text="@string/layout_dialog_media_picker_show_saved_gifs"
                 android:textAllCaps="false"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
@@ -129,5 +129,14 @@
         </LinearLayout>
 
     </FrameLayout>
+
+    <View
+        android:id="@+id/view_media_picker_softkey_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <include layout="@layout/layout_softkeys" />
 
 </LinearLayout>

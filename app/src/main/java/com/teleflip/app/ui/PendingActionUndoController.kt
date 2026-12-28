@@ -40,6 +40,11 @@ sealed class PendingUndoAction {
         val folderId: Int,
         val folderTitle: String,
     ) : PendingUndoAction()
+
+    data class DeleteMessage(
+        val chatId: Long,
+        val messageId: Long,
+    ) : PendingUndoAction()
 }
 
 data class PendingUndoState(
@@ -75,6 +80,12 @@ data class PendingUndoState(
                         "Deleting folder ${action.folderTitle} in ${seconds}s"
                     } else {
                         "Deleting folder ${action.folderTitle}"
+                    }
+                is PendingUndoAction.DeleteMessage ->
+                    if (seconds != null) {
+                        "Deleting message in ${seconds}s"
+                    } else {
+                        "Deleting message"
                     }
             }
         }
@@ -124,6 +135,25 @@ class PendingActionUndoController(
     fun isFolderHidden(folderId: Int): Boolean {
         val action = _state.value?.action
         return action is PendingUndoAction.DeleteFolder && action.folderId == folderId
+    }
+
+    fun isMessageHidden(
+        chatId: Long,
+        messageId: Long,
+    ): Boolean {
+        val action = _state.value?.action
+        return action is PendingUndoAction.DeleteMessage &&
+            action.chatId == chatId &&
+            action.messageId == messageId
+    }
+
+    fun hiddenMessageIdForChat(chatId: Long): Long? {
+        val action = _state.value?.action
+        return if (action is PendingUndoAction.DeleteMessage && action.chatId == chatId) {
+            action.messageId
+        } else {
+            null
+        }
     }
 
     fun hasPendingAction(): Boolean = _state.value != null

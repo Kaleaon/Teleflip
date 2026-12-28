@@ -3,10 +3,13 @@ package com.teleflip.app.telegram
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.teleflip.app.model.ListLoadErrorReason
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.MediaSearchPolicy
 import com.teleflip.app.model.SavedGifItem
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.StickerSetModel
+import com.teleflip.app.model.itemsOrEmpty
 import com.teleflip.app.storage.AutoDownloadMediaType
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CoroutineScope
@@ -167,45 +170,71 @@ class StickerFlow(
         }
     }
 
-    private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
-        if (replyToMessageId != 0L) {
-            replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
-        }
-        return this
+    fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {
+        loadInstalledStickersOutcome { outcome -> onResult(outcome.itemsOrEmpty()) }
     }
 
-    fun loadInstalledStickers(onResult: (List<StickerSetModel>) -> Unit) {
+    fun loadInstalledStickersOutcome(onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit) {
+        loadInstalledStickerSetsByTypeOutcome(TdApi.StickerTypeRegular(), onResult)
+    }
+
+    fun loadInstalledCustomEmojiSets(onResult: (List<StickerSetModel>) -> Unit) {
+        loadInstalledStickerSetsByTypeOutcome(TdApi.StickerTypeCustomEmoji()) { outcome ->
+            onResult(outcome.itemsOrEmpty())
+        }
+    }
+
+    private fun loadInstalledStickerSetsByTypeOutcome(
+        stickerType: TdApi.StickerType,
+        onResult: (ListLoadOutcome<List<StickerSetModel>>) -> Unit,
+    ) {
         val client = tdClient()
         if (client == null) {
-            onResult(emptyList())
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
-        client.send(TdApi.GetInstalledStickerSets(TdApi.StickerTypeRegular())) { obj ->
-            if (obj is TdApi.StickerSets) {
-                val setIds = obj.sets.map { it.id }.toLongArray()
-                if (setIds.isEmpty()) {
-                    scope.launch(Dispatchers.Main) { onResult(emptyList()) }
-                    return@send
+        try {
+            client.send(TdApi.GetInstalledStickerSets(stickerType)) { obj ->
+                when (obj) {
+                    is TdApi.StickerSets -> {
+                        val setIds = obj.sets.map { it.id }.toLongArray()
+                        if (setIds.isEmpty()) {
+                            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Success(emptyList())) }
+                        } else {
+                            val resultSets = mutableListOf<StickerSetModel>()
+                            fetchStickerSetsBounded(
+                                client = client,
+                                setIds = setIds,
+                                onSet = { setObj ->
+                                    synchronized(resultSets) {
+                                        resultSets.add(mapStickerSet(setObj))
+                                    }
+                                },
+                                onComplete = {
+                                    val orderById = setIds.withIndex().associate { (index, id) -> id to index }
+                                    val snapshot =
+                                        synchronized(resultSets) {
+                                            resultSets.sortedBy { orderById[it.id] ?: Int.MAX_VALUE }
+                                        }
+                                    scope.launch(Dispatchers.Main) {
+                                        onResult(ListLoadOutcome.Success(snapshot))
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    is TdApi.Error -> {
+                        val reason = ListLoadErrorReason.fromTdError(obj.code, obj.message)
+                        scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
+                    }
+                    else -> {
+                        scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)) }
+                    }
                 }
-                val resultSets = mutableListOf<StickerSetModel>()
-                fetchStickerSetsBounded(
-                    client = client,
-                    setIds = setIds,
-                    onSet = { setObj ->
-                        synchronized(resultSets) {
-                            resultSets.add(mapStickerSet(setObj))
-                        }
-                    },
-                    onComplete = {
-                        val snapshot = synchronized(resultSets) { resultSets.toList() }
-                        scope.launch(Dispatchers.Main) {
-                            onResult(snapshot)
-                        }
-                    },
-                )
-            } else {
-                scope.launch(Dispatchers.Main) { onResult(emptyList()) }
             }
+        } catch (e: Exception) {
+            val reason = ListLoadErrorReason.fromException(e)
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
         }
     }
 
@@ -478,7 +507,7 @@ class StickerFlow(
     ) {
         val client = tdClient()
         if (client == null || setId == 0L) {
-            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            val message = if (client == null) TelegramCallbackErrors.notInitialized("StickerFlow") else "Invalid sticker pack"
             onResult(Result.failure(IllegalStateException(message)))
             return
         }
@@ -500,7 +529,7 @@ class StickerFlow(
         val client = tdClient()
         val slug = name.trim()
         if (client == null || slug.isEmpty()) {
-            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            val message = if (client == null) TelegramCallbackErrors.notInitialized("StickerFlow") else "Invalid sticker pack"
             onResult(Result.failure(IllegalStateException(message)))
             return
         }
@@ -532,7 +561,7 @@ class StickerFlow(
     ) {
         val client = tdClient()
         if (client == null || setId == 0L) {
-            val message = if (client == null) "TDLib is not initialized" else "Invalid sticker pack"
+            val message = if (client == null) TelegramCallbackErrors.notInitialized("StickerFlow") else "Invalid sticker pack"
             onResult(Result.failure(IllegalStateException(message)))
             return
         }
@@ -548,29 +577,6 @@ class StickerFlow(
         }
     }
 
-    private fun mapStickerSet(setObj: TdApi.StickerSet): StickerSetModel {
-        val title = setObj.title.orEmpty()
-        val items =
-            setObj.stickers.orEmpty().map { st ->
-                val localPath = st.sticker?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
-                StickerItem(
-                    fileId = st.sticker?.id ?: 0,
-                    emoji = st.emoji.orEmpty(),
-                    filePath = localPath,
-                    setName = title,
-                )
-            }
-        return StickerSetModel(
-            id = setObj.id,
-            title = title,
-            stickers = items,
-            name = setObj.name.orEmpty(),
-            isInstalled = setObj.isInstalled,
-            isCustomEmoji = setObj.stickerType is TdApi.StickerTypeCustomEmoji,
-            isMask = setObj.stickerType is TdApi.StickerTypeMask,
-        )
-    }
-
     /**
      * Keyword sticker search over public sticker sets (parity B4).
      * Results are plain stickers: sending one by file id works whether
@@ -580,10 +586,21 @@ class StickerFlow(
         query: String,
         onResult: (List<StickerItem>) -> Unit,
     ) {
-        val client = tdClient()
+        searchStickersOutcome(query) { outcome -> onResult(outcome.itemsOrEmpty()) }
+    }
+
+    fun searchStickersOutcome(
+        query: String,
+        onResult: (ListLoadOutcome<List<StickerItem>>) -> Unit,
+    ) {
         val normalized = MediaSearchPolicy.normalizeQuery(query)
-        if (client == null || normalized.isEmpty()) {
-            onResult(emptyList())
+        if (normalized.isEmpty()) {
+            onResult(ListLoadOutcome.Success(emptyList()))
+            return
+        }
+        val client = tdClient()
+        if (client == null) {
+            onResult(ListLoadOutcome.Failure(ListLoadErrorReason.NOT_CONNECTED))
             return
         }
         val request =
@@ -595,33 +612,110 @@ class StickerFlow(
                 0,
                 MediaSearchPolicy.MAX_RESULTS,
             )
+        try {
+            client.send(request) { obj ->
+                val outcome = mapSearchedStickersOutcome(obj)
+                scope.launch(Dispatchers.Main) { onResult(outcome) }
+            }
+        } catch (e: Exception) {
+            val reason = ListLoadErrorReason.fromException(e)
+            scope.launch(Dispatchers.Main) { onResult(ListLoadOutcome.Failure(reason)) }
+        }
+    }
+
+    /**
+     * Keyword Unicode emoji search via TDLib's `searchEmojis`.
+     */
+    fun searchEmojis(
+        query: String,
+        onResult: (List<String>) -> Unit,
+    ) {
+        val client = tdClient()
+        val normalized = MediaSearchPolicy.normalizeQuery(query)
+        if (client == null || normalized.isEmpty()) {
+            onResult(emptyList())
+            return
+        }
+        val request = TdApi.SearchEmojis(normalized, arrayOf("en"))
         client.send(request) { obj ->
-            val items =
-                if (obj is TdApi.Stickers) {
-                    obj.stickers.map { st ->
-                        val localPath =
-                            if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
-                                st.sticker.local.path
-                            } else {
-                                null
-                            }
-                        StickerItem(
-                            fileId = st.sticker.id,
-                            emoji = st.emoji,
-                            filePath = localPath,
-                            setName = "Search",
-                        )
-                    }
-                } else {
-                    emptyList()
-                }
-            scope.launch(Dispatchers.Main) { onResult(items) }
+            val emojis = extractSearchEmojis(obj)
+            scope.launch(Dispatchers.Main) { onResult(emojis) }
         }
     }
 }
 
 private const val MAX_CONCURRENT_STICKER_SET_FETCHES = 4
 private const val MAX_RECENT_CUSTOM_EMOJI_REGISTRATIONS = 64
+
+private fun TdApi.SendMessage.withReplyTo(replyToMessageId: Long): TdApi.SendMessage {
+    if (replyToMessageId != 0L) {
+        replyTo = TdApi.InputMessageReplyToMessage().apply { messageId = replyToMessageId }
+    }
+    return this
+}
+
+private fun mapStickerSet(setObj: TdApi.StickerSet): StickerSetModel {
+    val title = setObj.title.orEmpty()
+    val items =
+        setObj.stickers.orEmpty().map { st ->
+            val localPath = st.sticker?.local?.takeIf { it.isDownloadingCompleted && it.path.isNotBlank() }?.path
+            StickerItem(
+                fileId = st.sticker?.id ?: 0,
+                emoji = st.emoji.orEmpty(),
+                filePath = localPath,
+                setName = title,
+                customEmojiId = (st.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: 0L,
+            )
+        }
+    return StickerSetModel(
+        id = setObj.id,
+        title = title,
+        stickers = items,
+        name = setObj.name.orEmpty(),
+        isInstalled = setObj.isInstalled,
+        isCustomEmoji = setObj.stickerType is TdApi.StickerTypeCustomEmoji,
+        isMask = setObj.stickerType is TdApi.StickerTypeMask,
+    )
+}
+
+private fun mapSearchedStickersOutcome(obj: TdApi.Object): ListLoadOutcome<List<StickerItem>> =
+    when (obj) {
+        is TdApi.Stickers -> {
+            val items =
+                obj.stickers.map { st ->
+                    val localPath =
+                        if (st.sticker.local.isDownloadingCompleted && st.sticker.local.path.isNotBlank()) {
+                            st.sticker.local.path
+                        } else {
+                            null
+                        }
+                    StickerItem(
+                        fileId = st.sticker.id,
+                        emoji = st.emoji,
+                        filePath = localPath,
+                        setName = "Search",
+                    )
+                }
+            ListLoadOutcome.Success(items)
+        }
+        is TdApi.Error -> ListLoadOutcome.Failure(ListLoadErrorReason.fromTdError(obj.code, obj.message))
+        else -> ListLoadOutcome.Failure(ListLoadErrorReason.SERVER_ERROR)
+    }
+
+private fun extractSearchEmojis(obj: TdApi.Object): List<String> =
+    when (obj) {
+        is TdApi.EmojiKeywords ->
+            obj.emojiKeywords
+                .orEmpty()
+                .mapNotNull { it.emoji?.takeIf { glyph -> glyph.isNotBlank() } }
+                .distinct()
+        is TdApi.Emojis ->
+            obj.emojis
+                .orEmpty()
+                .filter { it.isNotBlank() }
+                .distinct()
+        else -> emptyList()
+    }
 
 private fun customEmojiIdOf(st: TdApi.Sticker): Long = (st.fullType as? TdApi.StickerFullTypeCustomEmoji)?.customEmojiId ?: st.id
 
@@ -635,6 +729,7 @@ private fun mapCustomEmojiSticker(
         emoji = if (st.emoji.isNotBlank()) st.emoji else "✨",
         filePath = localPath,
         setName = setName,
+        customEmojiId = customEmojiIdOf(st),
     )
 }
 

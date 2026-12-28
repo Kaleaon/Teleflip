@@ -1,5 +1,6 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -39,8 +40,18 @@ object BotWebAppColorsLabel {
             )
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(botHasWebAppColors: Boolean): String? = if (botHasWebAppColors) " · custom bot web app colors" else null
+    fun metaSuffix(botHasWebAppColors: Boolean): UiText? =
+        if (botHasWebAppColors) {
+            UiText.resource(R.string.label_bot_web_app_colors_custom_bot_web_app_colors)
+        } else {
+            null
+        }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(botHasWebAppColors: Boolean): String? = if (botHasWebAppColors) "custom bot web app colors" else null
+    fun contentDescription(botHasWebAppColors: Boolean): UiText? =
+        if (botHasWebAppColors) {
+            UiText.resource(R.string.label_bot_web_app_colors_custom_bot_web_app_colors_2)
+        } else {
+            null
+        }
 }

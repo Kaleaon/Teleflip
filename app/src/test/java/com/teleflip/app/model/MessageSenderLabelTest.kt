@@ -9,11 +9,11 @@ class MessageSenderLabelTest {
     fun sendAsChoiceIsMarked() {
         assertEquals(
             " · send as",
-            MessageSenderLabel.metaSuffix(true),
+            MessageSenderLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "send-as identity set",
-            MessageSenderLabel.contentDescription(true),
+            MessageSenderLabel.contentDescription(true).resolveForTest(),
         )
     }
 
@@ -29,19 +29,19 @@ class MessageSenderLabelTest {
     fun activeSenderNameAppearsInSuffixAndContentDescription() {
         assertEquals(
             " · send as FlipPhone Daily",
-            MessageSenderLabel.metaSuffix(true, "FlipPhone Daily"),
+            MessageSenderLabel.metaSuffix(true, "FlipPhone Daily").resolveForTest(),
         )
         assertEquals(
             "sending as FlipPhone Daily",
-            MessageSenderLabel.contentDescription(true, "FlipPhone Daily"),
+            MessageSenderLabel.contentDescription(true, "FlipPhone Daily").resolveForTest(),
         )
         assertEquals(
             " · send as",
-            MessageSenderLabel.metaSuffix(true, "   "),
+            MessageSenderLabel.metaSuffix(true, "   ").resolveForTest(),
         )
         assertEquals(
             "send-as identity set",
-            MessageSenderLabel.contentDescription(true, "   "),
+            MessageSenderLabel.contentDescription(true, "   ").resolveForTest(),
         )
     }
 }

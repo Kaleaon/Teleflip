@@ -25,7 +25,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Link Desktop Device"
+            android:text="@string/layout_dialog_qr_scanner_link_desktop_device"
             android:textColor="?attr/tfFocusGold"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -40,7 +40,7 @@
             android:paddingTop="2dp"
             android:paddingEnd="6dp"
             android:paddingBottom="2dp"
-            android:text="SCANNER"
+            android:text="@string/layout_dialog_qr_scanner_scanner"
             android:textColor="?attr/tfFocus"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -79,7 +79,7 @@
                     android:id="@+id/sv_qr_scanner_preview"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:contentDescription="QR scanner camera preview" />
+                    android:contentDescription="@string/layout_dialog_qr_scanner_qr_scanner_camera_preview" />
 
                 <com.teleflip.app.ui.QrViewfinderOverlayView
                     android:id="@+id/view_qr_viewfinder"
@@ -92,10 +92,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
+                android:accessibilityLiveRegion="polite"
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="2"
-                android:text="Point rear camera at desktop QR code"
+                android:text="@string/layout_dialog_qr_scanner_point_rear_camera_at_desktop"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -108,7 +109,7 @@
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="2"
-                android:text="Or press Left softkey to paste a tg://login link"
+                android:text="@string/layout_dialog_qr_scanner_or_press_left_softkey_to"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp" />
         </LinearLayout>

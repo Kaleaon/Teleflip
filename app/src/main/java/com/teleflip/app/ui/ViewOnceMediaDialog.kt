@@ -17,6 +17,8 @@ import coil.dispose
 import coil.load
 import coil.request.CachePolicy
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.report.CoroutineFailureHandler
@@ -66,7 +68,7 @@ class ViewOnceMediaDialog(
             context = context,
             onTransientLoss = { pauseVideoPlayback() },
             onFullLoss = { stopVideoForFocusLoss() },
-            onAnnounce = { text -> window?.decorView?.announceForAccessibility(text) },
+            onAnnounce = { text -> AccessibilityAnnouncer.announce(window?.decorView, text) },
         )
 
     private var tvSender: TextView? = null
@@ -462,12 +464,12 @@ class ViewOnceMediaDialog(
         if (totalMs <= 0) {
             pb.max = 100
             pb.progress = 0
-            tv.text = "0:00 / 0:00"
+            tv.setText(R.string.ui_mediaviewerdialog_v_0_00_0_00)
         } else {
             pb.max = totalMs
             val safeCurrent = currentMs.coerceIn(0, totalMs)
             pb.progress = safeCurrent
-            tv.text = "${formatTimeMs(safeCurrent)} / ${formatTimeMs(totalMs)}"
+            tv.text = tv.context.getString(R.string.ui_mediaviewerdialog_text_2, formatTimeMs(safeCurrent), formatTimeMs(totalMs))
         }
     }
 
@@ -556,21 +558,28 @@ class ViewOnceMediaDialog(
         dialogJob.cancelChildren()
     }
 
-    private fun isHandledMediaKey(keyCode: Int): Boolean = if (isVideoMedia) keyCode in VIDEO_HANDLED_KEYS else keyCode in PHOTO_HANDLED_KEYS
+    private fun isHandledMediaKey(
+        keyCode: Int,
+        shortcutsEnabled: Boolean,
+    ): Boolean {
+        val allowed = if (isVideoMedia) VIDEO_HANDLED_KEYS else PHOTO_HANDLED_KEYS
+        return keyCode in allowed && KeypadShortcutPolicy.allowsShortcutKey(keyCode, shortcutsEnabled)
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (softkeyManager?.handleKeyEvent(event.keyCode, event) == true) return true
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
         val handled =
             when (event.action) {
                 KeyEvent.ACTION_DOWN -> {
                     val isInitialDown = event.repeatCount == 0
                     if (isVideoMedia) {
-                        handleMediaViewerVideoKey(event.keyCode, isInitialDown, videoKeyActions)
+                        handleMediaViewerVideoKey(event.keyCode, isInitialDown, videoKeyActions, shortcutsEnabled)
                     } else {
-                        handleMediaViewerPhotoKey(event.keyCode, isInitialDown, photoKeyActions)
+                        handleMediaViewerPhotoKey(event.keyCode, isInitialDown, photoKeyActions, shortcutsEnabled)
                     }
                 }
-                KeyEvent.ACTION_UP -> isHandledMediaKey(event.keyCode)
+                KeyEvent.ACTION_UP -> isHandledMediaKey(event.keyCode, shortcutsEnabled)
                 else -> false
             }
         return if (handled) true else super.dispatchKeyEvent(event)

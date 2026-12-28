@@ -10,19 +10,19 @@ import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 class SymbolsDialog(
     context: Context,
+    private val onOpenEmojiPicker: (() -> Unit)? = null,
     private val onSymbolSelected: (String) -> Unit,
 ) : BaseDialog(context) {
     private val symbols =
-        listOf(
-            "?", "!", "@", "#", "$", "%", "&", "*",
-            "(", ")", "-", "+", "=", "/", ":", ";",
-            "\"", "'", "<", ">", ",", ".", "~", "_",
-            "[", "]", "{", "}", "\\", "|", "^", "`",
-            "😊", "😂", "👍", "❤️", "🔥", "🎉", "👏", "🙏",
-        )
+        if (onOpenEmojiPicker != null) {
+            PUNCTUATION_SYMBOLS
+        } else {
+            PUNCTUATION_SYMBOLS + LEGACY_QUICK_EMOJIS
+        }
 
     internal var currentPage: Int = 0
         internal set
@@ -52,11 +52,19 @@ class SymbolsDialog(
         rvGrid?.layoutManager = GridLayoutManager(context, COLUMNS)
         rvGrid?.adapter = adapter
 
+        val openEmojis = onOpenEmojiPicker
         setupSoftkeys(
-            left = "Page",
+            left = if (openEmojis != null) "Emojis" else "Page",
             center = "Select",
             right = "Back",
-            onLeft = { nextPage() },
+            onLeft = {
+                if (openEmojis != null) {
+                    dismiss()
+                    openEmojis.invoke()
+                } else {
+                    nextPage()
+                }
+            },
             onCenter = { selectCurrentFocusedSymbol() },
             onRight = { dismiss() },
         )
@@ -72,7 +80,7 @@ class SymbolsDialog(
 
     private fun updatePageUI() {
         val currentSymbols = getCurrentPageSymbols()
-        tvHeader?.text = "Page ${currentPage + 1}/$totalPages (1-${currentSymbols.size})"
+        tvHeader?.let { it.text = it.context.getString(R.string.ui_symbolsdialog_page_1, currentPage + 1, totalPages, currentSymbols.size) }
         adapter?.notifyDataSetChanged()
         rvGrid?.scrollToPosition(0)
         rvGrid?.post {
@@ -118,7 +126,8 @@ class SymbolsDialog(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context)
+        if (shortcutsEnabled && keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {
             if (event.repeatCount > 0) return true
             val index = keyCode - KeyEvent.KEYCODE_1
             val currentSymbols = getCurrentPageSymbols()
@@ -128,14 +137,14 @@ class SymbolsDialog(
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_STAR) {
+        if (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_STAR) {
             if (event.repeatCount == 0) {
                 previousPage()
             }
             return true
         }
 
-        if (keyCode == KeyEvent.KEYCODE_POUND) {
+        if (shortcutsEnabled && keyCode == KeyEvent.KEYCODE_POUND) {
             if (event.repeatCount == 0) {
                 nextPage()
             }
@@ -191,5 +200,13 @@ class SymbolsDialog(
     companion object {
         const val PAGE_SIZE = 9
         const val COLUMNS = 3
+        private val PUNCTUATION_SYMBOLS =
+            listOf(
+                "?", "!", "@", "#", "$", "%", "&", "*",
+                "(", ")", "-", "+", "=", "/", ":", ";",
+                "\"", "'", "<", ">", ",", ".", "~", "_",
+                "[", "]", "{", "}", "\\", "|", "^", "`",
+            )
+        private val LEGACY_QUICK_EMOJIS = listOf("😊", "😂", "👍", "❤️", "🔥", "🎉", "👏", "🙏")
     }
 }

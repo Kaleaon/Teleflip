@@ -12,13 +12,13 @@
     android:visibility="gone"
     android:clickable="true"
     android:focusable="true"
-    android:contentDescription="Audio Mini-Player Bar">
+    android:contentDescription="@string/layout_view_audio_mini_player_audio_mini_player_bar">
 
     <TextView
         android:id="@+id/tv_audio_mini_icon"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="▶"
+        android:text="@string/layout_view_audio_mini_player_symbol"
         android:textColor="?attr/tfTextAccent"
         android:textSize="12sp"
         android:textStyle="bold"
@@ -29,7 +29,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:text="Voice note"
+        android:text="@string/layout_view_audio_mini_player_voice_note"
         android:textColor="?attr/tfTextPrimary"
         android:textSize="12sp"
         android:textStyle="bold"
@@ -41,7 +41,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
-        android:text="0:00"
+        android:text="@string/layout_view_audio_mini_player_0_00"
         android:textColor="?attr/tfTextAccent"
         android:textSize="12sp"
         android:textStyle="bold"

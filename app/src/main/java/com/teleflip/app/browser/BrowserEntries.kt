@@ -15,14 +15,40 @@ data class BrowserEntry(
  * is the thin Android wrapper around it.
  *
  * Identity is the normalised URL: entries compare equal when their URLs
- * normalise to the same address, ignoring a trailing slash on the bare host
- * (so `example.com` and `https://example.com/` are the same entry).
+ * normalise to the same address, ignoring the root slash on the bare host
+ * (so `example.com`, `https://example.com/` and `https://example.com/?q=1`
+ * vs `https://example.com?q=1` are the same entry). A slash ending a real
+ * path is part of that path: `/page/` and `/page` are different entries.
  * Most-recent-first ordering; re-visiting / re-bookmarking moves the entry
  * to the front and refreshes its title.
  */
 object BrowserEntries {
-    /** Normalised URL for comparison: [BrowserUrl.normalize] + no trailing slash. */
-    private fun canonical(url: String): String? = BrowserUrl.normalize(url)?.removeSuffix("/")
+    /**
+     * Normalised URL for comparison: [BrowserUrl.normalize] with the
+     * root slash dropped when it is the whole path — alone, or before
+     * a query/fragment. Any other trailing slash stays: it ends a
+     * real path, and that path is a different page without it.
+     */
+    private fun canonical(url: String): String? {
+        val normalized = BrowserUrl.normalize(url) ?: return null
+        val schemeEnd = normalized.indexOf("://")
+        if (schemeEnd < 0) return normalized
+        // The path starts at the first `/` after the authority;
+        // a `?` or `#` first means there is no path at all, and
+        // a slash inside the query/fragment is content.
+        val authorityEnd =
+            normalized.substring(schemeEnd + 3)
+                .indexOfFirst { it == '/' || it == '?' || it == '#' }
+        val pathStart =
+            (schemeEnd + 3 + authorityEnd)
+                .takeIf { authorityEnd >= 0 && normalized[it] == '/' } ?: return normalized
+        val afterRoot = normalized.getOrNull(pathStart + 1)
+        return if (afterRoot == null || afterRoot == '?' || afterRoot == '#') {
+            normalized.removeRange(pathStart, pathStart + 1)
+        } else {
+            normalized
+        }
+    }
 
     /** Insert at front, deduping by normalised URL; cap the list at [maxSize]. */
     fun upsert(

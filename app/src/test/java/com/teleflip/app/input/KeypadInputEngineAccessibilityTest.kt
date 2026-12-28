@@ -2,6 +2,7 @@ package com.teleflip.app.input
 
 import android.text.SpannableStringBuilder
 import android.view.KeyEvent
+import android.view.View
 import android.widget.EditText
 import android.widget.TextView
 import org.junit.Assert.assertEquals
@@ -20,25 +21,28 @@ class KeypadInputEngineAccessibilityTest {
 
         val engine = KeypadInputEngine(mockEditText, mockModeIndicator)
 
+        // Mode indicator must be configured as a polite live region
+        verify(mockModeIndicator).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+
         // Initially in CAP_FIRST ("Abc")
         assertEquals(InputMode.CAP_FIRST, engine.currentMode)
-        verify(mockModeIndicator).announceForAccessibility("Input mode Abc")
+        verify(mockModeIndicator).contentDescription = "Input mode Abc"
 
         // Press # key to cycle to LOWER ("abc")
         val poundDown = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_POUND)
         engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, poundDown)
 
         assertEquals(InputMode.LOWER, engine.currentMode)
-        verify(mockModeIndicator).announceForAccessibility("Input mode abc")
+        verify(mockModeIndicator).contentDescription = "Input mode abc"
 
         // Press # key again to cycle to UPPER ("ABC")
         engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, poundDown)
         assertEquals(InputMode.UPPER, engine.currentMode)
-        verify(mockModeIndicator).announceForAccessibility("Input mode ABC")
+        verify(mockModeIndicator).contentDescription = "Input mode ABC"
 
         // Press # key again to cycle to NUMERIC ("123")
         engine.handleKeyEvent(KeyEvent.KEYCODE_POUND, poundDown)
         assertEquals(InputMode.NUMERIC, engine.currentMode)
-        verify(mockModeIndicator).announceForAccessibility("Input mode 123")
+        verify(mockModeIndicator).contentDescription = "Input mode 123"
     }
 }

@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 
 /**
  * Handles 5-way D-pad, 12-key multi-tap, and softkey routing for [SearchDialog].
@@ -34,9 +35,11 @@ internal class SearchDialogKeyRouter(
         isKeypadKey: Boolean,
     ): KeypadInputEngine? {
         val engine = dialog.keypadEngine
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(dialog.context)
         return when {
             engine == null -> null
             dialog.etSearchInput.hasFocus() -> engine
+            !shortcutsEnabled -> null
             isResultShortcutKey(event.keyCode) && isFocusInsideResults() -> null
             !isKeypadKey -> null
             else -> {
@@ -288,7 +291,7 @@ internal class SearchDialogKeyRouter(
         keyCode: Int,
         superCall: () -> Boolean,
     ): Boolean {
-        if (isResultShortcutKey(keyCode) && isFocusInsideResults()) {
+        if (KeypadShortcutPolicy.isEnabled(dialog.context) && isResultShortcutKey(keyCode) && isFocusInsideResults()) {
             val index = keyCode - KeyEvent.KEYCODE_1
             if (dialog.openResultAt(index)) {
                 return true

@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ContactModel
+import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.telegram.AccountSecurityFlow
 import com.teleflip.app.telegram.TelegramManager
@@ -69,10 +70,26 @@ class ContactsProfileDialogsTest {
         }.`when`(telegramManager).loadContacts(anyKotlin())
 
         doAnswer { invocation ->
+            val callback = invocation.getArgument<(ListLoadOutcome<List<ContactModel>>) -> Unit>(0)
+            callback(ListLoadOutcome.Success(sampleContacts))
+            null
+        }.`when`(telegramManager).loadContactsOutcome(anyKotlin())
+
+        doAnswer { invocation ->
             val callback = invocation.getArgument<(AccountSecurityFlow.ActiveSessionsResult) -> Unit>(0)
             callback(AccountSecurityFlow.ActiveSessionsResult(sessions = sampleSessions, inactiveSessionTtlDays = 180))
             null
         }.`when`(telegramManager).loadActiveSessionsWithTtl(anyKotlin())
+
+        doAnswer { invocation ->
+            val callback = invocation.getArgument<(ListLoadOutcome<AccountSecurityFlow.ActiveSessionsResult>) -> Unit>(0)
+            callback(
+                ListLoadOutcome.Success(
+                    AccountSecurityFlow.ActiveSessionsResult(sessions = sampleSessions, inactiveSessionTtlDays = 180),
+                ),
+            )
+            null
+        }.`when`(telegramManager).loadActiveSessionsWithTtlOutcome(anyKotlin())
 
         dialogs =
             ContactsProfileDialogs(
@@ -105,31 +122,33 @@ class ContactsProfileDialogsTest {
         dialogs.showContactsMenu()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        val contactsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals("👥 Contacts (2)", titleOf(contactsDialog))
+        val contactsDialog = ShadowDialog.getLatestDialog() as ContactsDialog
+        assertEquals("Contacts (2)", contactsDialog.headerTitleForTesting())
 
-        // Select Alice (row index 1, after "Add New Contact")
-        clickOptionAt(contactsDialog, 1)
+        // Select Alice (row index 0 in ContactsDialog)
+        assertTrue(contactsDialog.openContactAt(0))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val actionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals("👤 Alice Smith", titleOf(actionsDialog))
 
         // Back key returns to Contacts list
         actionsDialog.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val returnedContacts = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val returnedContacts = ShadowDialog.getLatestDialog() as ContactsDialog
         assertTrue(returnedContacts.isShowing)
-        assertEquals("👥 Contacts (2)", titleOf(returnedContacts))
+        assertEquals("Contacts (2)", returnedContacts.headerTitleForTesting())
 
-        // Select Bob (row index 2) and cancel via Right Softkey
-        clickOptionAt(returnedContacts, 2)
+        // Select Bob (row index 1) and cancel via Right Softkey
+        assertTrue(returnedContacts.openContactAt(1))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val bobActions = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals("👤 Bob Jones", titleOf(bobActions))
 
         bobActions.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val returnedContactsAgain = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val returnedContactsAgain = ShadowDialog.getLatestDialog() as ContactsDialog
         assertTrue(returnedContactsAgain.isShowing)
-        assertEquals("👥 Contacts (2)", titleOf(returnedContactsAgain))
+        assertEquals("Contacts (2)", returnedContactsAgain.headerTitleForTesting())
     }
 
     @Test

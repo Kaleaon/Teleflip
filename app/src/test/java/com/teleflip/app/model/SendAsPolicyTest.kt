@@ -15,8 +15,11 @@ class SendAsPolicyTest {
             unreadCount = 0,
             chatType = ChatType.GROUP,
             avatarLetters = "TN",
-            hasMessageSenderChoice = true,
-            messageSenderInfo = ChatMessageSenderInfo(chatId = -2002L, displayName = "FlipPhone Daily"),
+            secondaryMetadata =
+                ChatSecondaryMetadata(
+                    hasMessageSenderChoice = true,
+                    messageSenderInfo = ChatMessageSenderInfo(chatId = -2002L, displayName = "FlipPhone Daily"),
+                ),
         )
 
     private val personal =
@@ -54,7 +57,10 @@ class SendAsPolicyTest {
     @Test
     fun menuLabelShowsActiveSenderOrFallback() {
         assertEquals("Send As: FlipPhone Daily", SendAsPolicy.menuLabel(groupChat))
-        assertEquals("Send As", SendAsPolicy.menuLabel(groupChat.copy(messageSenderInfo = null)))
+        assertEquals(
+            "Send As",
+            SendAsPolicy.menuLabel(groupChat.withSecondaryMetadata { it.copy(messageSenderInfo = null) }),
+        )
     }
 
     @Test
@@ -65,13 +71,19 @@ class SendAsPolicyTest {
         assertEquals(1, SendAsPolicy.activeIndex(groupChat, senders))
         assertEquals("Current: FlipPhone Daily (Channel)", SendAsPolicy.bannerText(groupChat, senders))
 
-        val asPersonal = groupChat.copy(messageSenderInfo = ChatMessageSenderInfo(userId = 42L, displayName = "Alex Mercer"))
+        val asPersonal =
+            groupChat.withSecondaryMetadata {
+                it.copy(messageSenderInfo = ChatMessageSenderInfo(userId = 42L, displayName = "Alex Mercer"))
+            }
         assertEquals("Current: Alex Mercer (Personal)", SendAsPolicy.bannerText(asPersonal, senders))
 
-        val asAnon = groupChat.copy(messageSenderInfo = ChatMessageSenderInfo(chatId = -1001L, displayName = "Tech News Discussion"))
+        val asAnon =
+            groupChat.withSecondaryMetadata {
+                it.copy(messageSenderInfo = ChatMessageSenderInfo(chatId = -1001L, displayName = "Tech News Discussion"))
+            }
         assertEquals("Current: Tech News Discussion (Anonymous admin)", SendAsPolicy.bannerText(asAnon, senders))
 
-        val unresolved = groupChat.copy(messageSenderInfo = null)
+        val unresolved = groupChat.withSecondaryMetadata { it.copy(messageSenderInfo = null) }
         assertEquals("Current: Default", SendAsPolicy.bannerText(unresolved, senders))
     }
 

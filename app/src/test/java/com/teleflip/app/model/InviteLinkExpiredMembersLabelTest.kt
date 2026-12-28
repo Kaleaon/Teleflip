@@ -14,8 +14,8 @@ class InviteLinkExpiredMembersLabelTest {
                 expiredMemberCount = 3
             }
         assertEquals(3, InviteLinkExpiredMembersLabel.countOf(link))
-        assertEquals(" · 3 expired invite members", InviteLinkExpiredMembersLabel.metaSuffix(3))
-        assertEquals("1 expired invite member", InviteLinkExpiredMembersLabel.contentDescription(1))
+        assertEquals(" · 3 expired invite members", InviteLinkExpiredMembersLabel.metaSuffix(3).resolveForTest())
+        assertEquals("1 expired invite member", InviteLinkExpiredMembersLabel.contentDescription(1).resolveForTest())
     }
 
     @Test
@@ -37,7 +37,7 @@ class InviteLinkExpiredMembersLabelTest {
                 },
             ),
         )
-        assertNull(InviteLinkExpiredMembersLabel.metaSuffix(0))
-        assertNull(InviteLinkExpiredMembersLabel.contentDescription(-1))
+        assertNull(InviteLinkExpiredMembersLabel.metaSuffix(0).resolveForTest())
+        assertNull(InviteLinkExpiredMembersLabel.contentDescription(-1).resolveForTest())
     }
 }

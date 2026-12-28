@@ -212,6 +212,6 @@ class MainActivityStarsRecoveryTest {
 
         val latestDialog = ShadowAlertDialog.getLatestDialog() as PromptDialog
         assertFalse("Non-balance errors should not open a recovery dialog", latestDialog.isShowing)
-        assertEquals("INTERNAL_SERVER_ERROR", StatusMessageDispatcher.latestDispatchedMessageForTesting())
+        assertEquals("Something went wrong. Please try again.", StatusMessageDispatcher.latestDispatchedMessageForTesting())
     }
 }

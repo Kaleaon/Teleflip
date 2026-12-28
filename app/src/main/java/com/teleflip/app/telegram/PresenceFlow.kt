@@ -9,6 +9,7 @@ import com.teleflip.app.model.BotVerificationIconLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatAdminPinRights
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.InviteLinkExpiredMembersLabel
@@ -60,7 +61,7 @@ class PresenceFlow(
     private val userCache: BoundedCache<Long, TdApi.User>,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val updateUserCache: (TdApi.User) -> Unit,
-    private val scheduleChatListFlush: () -> Unit,
+    private val scheduleChatListFlush: (needsSort: Boolean) -> Unit,
     private val tag: String,
     // Basic-group id map (slice 349), mirroring
     // supergroupToChatIdMap; the default keeps
@@ -146,7 +147,7 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status), isMemberStatus(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
@@ -178,17 +179,18 @@ class PresenceFlow(
                 supergroup.boostLevel.coerceAtLeast(0),
                 supergroup.memberCount.coerceAtLeast(0),
                 supergroup.date.coerceAtLeast(0),
-                myRoleState, MemberUntilLabel.untilOf(supergroup.status),
+                myRoleState, MemberUntilLabel.untilOf(supergroup.status), isMemberStatus(supergroup.status),
                 publicUsername,
                 hasCollectibleUsername,
                 hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
                 activeStoryState,
             )
         if (changedPending || changedLive) {
-            scheduleChatListFlush()
+            scheduleChatListFlush(false)
         }
     }
 
+    @Suppress("LongParameterList")
     private fun applySupergroupStateTo(
         chatsById: MutableMap<Long, ChatModel>,
         chatId: Long,
@@ -216,6 +218,7 @@ class PresenceFlow(
         supergroupCreatedDate: Int,
         myRoleState: Int,
         myMemberUntilDate: Int,
+        isMember: Boolean,
         publicUsername: String,
         hasCollectibleUsername: Boolean,
         hasDisabledUsername: Boolean,
@@ -225,38 +228,70 @@ class PresenceFlow(
     ): Boolean {
         var changed = false
         synchronized(chatsById) {
-            chatsById[chatId]?.let {
-                val updated =
-                    it.copy(
-                        isForum = isForum,
-                        verificationWarningState = verificationWarningState,
-                        isVerified = isVerified,
-                        restrictionState = restrictionState,
-                        paidMessageStarCount = paidMessageStarCount,
-                        hasAutomaticTranslation = hasAutomaticTranslation,
-                        hasLinkedChat = hasLinkedChat,
-                        joinByRequest = joinByRequest,
-                        joinToSendMessages = joinToSendMessages,
-                        hasLocation = hasLocation,
-                        isDirectMessagesGroup = isDirectMessagesGroup,
-                        isBroadcastGroup = isBroadcastGroup,
-                        hasDirectMessagesGroup = hasDirectMessagesGroup,
-                        hasForumTabs = hasForumTabs,
-                        isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
-                        signMessages = signMessages,
-                        showMessageSender = showMessageSender,
-                        hasForumSidebar = hasForumSidebar,
-                        isSlowModeEnabled = isSlowModeEnabled,
-                        boostLevel = boostLevel,
-                        memberCount = memberCount,
-                        supergroupCreatedDate = supergroupCreatedDate,
-                        myRoleState = myRoleState, myMemberUntilDate = myMemberUntilDate,
-                        publicUsername = publicUsername, hasCollectibleUsername = hasCollectibleUsername,
-                        hasDisabledUsername = hasDisabledUsername, hasSecondaryUsername = hasSecondaryUsername,
-                        hasBotVerificationIcon = hasBotVerificationIcon, activeStoryState = activeStoryState,
-                    )
-                if (updated != it) {
-                    chatsById[chatId] = updated
+            chatsById[chatId]?.let { existing ->
+                val coreChanged =
+                    existing.isForum != isForum ||
+                        existing.verificationWarningState != verificationWarningState ||
+                        existing.restrictionState != restrictionState ||
+                        existing.paidMessageStarCount != paidMessageStarCount
+                val membershipChanged = existing.isMember != isMember
+                val meta = existing.secondaryMetadata ?: ChatSecondaryMetadata.EMPTY
+                val secondaryChanged =
+                    hasSupergroupFlagChange(
+                        meta, isVerified, hasAutomaticTranslation, hasLinkedChat, joinByRequest,
+                        joinToSendMessages, hasLocation, isDirectMessagesGroup, isBroadcastGroup,
+                        hasDirectMessagesGroup, hasForumTabs, isAdministeredDirectMessagesGroup,
+                        signMessages, showMessageSender, hasForumSidebar, isSlowModeEnabled,
+                    ) ||
+                        hasSupergroupMetaChange(
+                            meta, boostLevel, memberCount, supergroupCreatedDate, myRoleState,
+                            myMemberUntilDate, publicUsername, hasCollectibleUsername,
+                            hasDisabledUsername, hasSecondaryUsername, hasBotVerificationIcon,
+                            activeStoryState,
+                        )
+                if (coreChanged || membershipChanged || secondaryChanged) {
+                    val nextSecondary =
+                        if (secondaryChanged) {
+                            meta.copy(
+                                isVerified = isVerified,
+                                hasAutomaticTranslation = hasAutomaticTranslation,
+                                hasLinkedChat = hasLinkedChat,
+                                joinByRequest = joinByRequest,
+                                joinToSendMessages = joinToSendMessages,
+                                hasLocation = hasLocation,
+                                isDirectMessagesGroup = isDirectMessagesGroup,
+                                isBroadcastGroup = isBroadcastGroup,
+                                hasDirectMessagesGroup = hasDirectMessagesGroup,
+                                hasForumTabs = hasForumTabs,
+                                isAdministeredDirectMessagesGroup = isAdministeredDirectMessagesGroup,
+                                signMessages = signMessages,
+                                showMessageSender = showMessageSender,
+                                hasForumSidebar = hasForumSidebar,
+                                isSlowModeEnabled = isSlowModeEnabled,
+                                boostLevel = boostLevel,
+                                memberCount = memberCount,
+                                supergroupCreatedDate = supergroupCreatedDate,
+                                myRoleState = myRoleState,
+                                myMemberUntilDate = myMemberUntilDate,
+                                publicUsername = publicUsername,
+                                hasCollectibleUsername = hasCollectibleUsername,
+                                hasDisabledUsername = hasDisabledUsername,
+                                hasSecondaryUsername = hasSecondaryUsername,
+                                hasBotVerificationIcon = hasBotVerificationIcon,
+                                activeStoryState = activeStoryState,
+                            ).orNullIfEmpty()
+                        } else {
+                            existing.secondaryMetadata
+                        }
+                    chatsById[chatId] =
+                        existing.copy(
+                            isForum = isForum,
+                            verificationWarningState = verificationWarningState,
+                            restrictionState = restrictionState,
+                            paidMessageStarCount = paidMessageStarCount,
+                            isMember = isMember,
+                            secondaryMetadata = nextSecondary,
+                        )
                     changed = true
                 }
             }
@@ -285,18 +320,20 @@ class PresenceFlow(
                 isCreator = basicGroup.status is TdApi.ChatMemberStatusCreator,
                 isAdministrator = basicGroup.status is TdApi.ChatMemberStatusAdministrator,
             )
+        val isMember = isMemberStatus(basicGroup.status)
         onChatAdminPinRights(chatId, extractAdminPinRights(basicGroup.status))
         val basicGroupState =
             BasicGroupStateLabel.stateOf(
                 isActive = basicGroup.isActive,
                 upgradedToSupergroupId = basicGroup.upgradedToSupergroupId,
             )
+        val myMemberUntilDate = MemberUntilLabel.untilOf(basicGroup.status)
         val changedPending =
-            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
+            applyBasicGroupStateTo(pendingChats, chatId, memberCount, myRoleState, isMember, basicGroupState, myMemberUntilDate)
         val changedLive =
-            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, basicGroupState, MemberUntilLabel.untilOf(basicGroup.status))
+            applyBasicGroupStateTo(chatMap, chatId, memberCount, myRoleState, isMember, basicGroupState, myMemberUntilDate)
         if (changedPending || changedLive) {
-            scheduleChatListFlush()
+            scheduleChatListFlush(false)
         }
     }
 
@@ -317,32 +354,12 @@ class PresenceFlow(
             else -> ChatAdminPinRights()
         }
 
-    private fun applyBasicGroupStateTo(
-        chatsById: MutableMap<Long, ChatModel>,
-        chatId: Long,
-        memberCount: Int,
-        myRoleState: Int,
-        basicGroupState: Int,
-        myMemberUntilDate: Int,
-    ): Boolean {
-        var changed = false
-        synchronized(chatsById) {
-            chatsById[chatId]?.let {
-                val updated =
-                    it.copy(
-                        memberCount = memberCount,
-                        myRoleState = myRoleState,
-                        myMemberUntilDate = myMemberUntilDate,
-                        basicGroupState = basicGroupState,
-                    )
-                if (updated != it) {
-                    chatsById[chatId] = updated
-                    changed = true
-                }
-            }
+    private fun isMemberStatus(status: TdApi.ChatMemberStatus?): Boolean =
+        when (status) {
+            is TdApi.ChatMemberStatusLeft -> false
+            is TdApi.ChatMemberStatusRestricted -> status.isMember
+            else -> true
         }
-        return changed
-    }
 
     /**
      * Record a basic group's hide-members and
@@ -368,6 +385,10 @@ class PresenceFlow(
         val chatId = basicGroupToChatIdMap[basicGroupId] ?: return
         val botCommandCount = BotCommandCountLabel.groupCount(info.botCommands)
         val createdByYou = BasicGroupCreatorLabel.isCreator(info.creatorUserId, currentUserId())
+        val hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(info.inviteLink)
+        val hasPaidInviteLink = PaidInviteLinkLabel.isPaid(info.inviteLink)
+        val inviteLinkExpirationDate = InviteLinkExpiryLabel.expiryOf(info.inviteLink)
+        val inviteLinkExpiredMemberCount = InviteLinkExpiredMembersLabel.countOf(info.inviteLink)
         val changedPending =
             applyBasicGroupFullInfoTo(
                 pendingChats,
@@ -375,7 +396,10 @@ class PresenceFlow(
                 info.canHideMembers,
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
-                info.inviteLink,
+                hasPrimaryInviteLink,
+                hasPaidInviteLink,
+                inviteLinkExpirationDate,
+                inviteLinkExpiredMemberCount,
                 createdByYou,
             )
         val changedLive =
@@ -385,44 +409,15 @@ class PresenceFlow(
                 info.canHideMembers,
                 info.canToggleAggressiveAntiSpam,
                 botCommandCount,
-                info.inviteLink,
+                hasPrimaryInviteLink,
+                hasPaidInviteLink,
+                inviteLinkExpirationDate,
+                inviteLinkExpiredMemberCount,
                 createdByYou,
             )
         if (changedPending || changedLive) {
-            scheduleChatListFlush()
+            scheduleChatListFlush(false)
         }
-    }
-
-    private fun applyBasicGroupFullInfoTo(
-        chatsById: MutableMap<Long, ChatModel>,
-        chatId: Long,
-        canHideMembers: Boolean,
-        canToggleAggressiveAntiSpam: Boolean,
-        botCommandCount: Int,
-        inviteLink: TdApi.ChatInviteLink?,
-        createdByYou: Boolean,
-    ): Boolean {
-        var changed = false
-        synchronized(chatsById) {
-            chatsById[chatId]?.let {
-                val updated =
-                    it.copy(
-                        canHideMembers = canHideMembers,
-                        canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
-                        botCommandCount = botCommandCount,
-                        hasPrimaryInviteLink = PrimaryInviteLinkLabel.present(inviteLink),
-                        hasPaidInviteLink = PaidInviteLinkLabel.isPaid(inviteLink),
-                        inviteLinkExpirationDate = InviteLinkExpiryLabel.expiryOf(inviteLink),
-                        inviteLinkExpiredMemberCount = InviteLinkExpiredMembersLabel.countOf(inviteLink),
-                        basicGroupCreatedByYou = createdByYou,
-                    )
-                if (updated != it) {
-                    chatsById[chatId] = updated
-                    changed = true
-                }
-            }
-        }
-        return changed
     }
 
     /**
@@ -447,32 +442,8 @@ class PresenceFlow(
         val changedPending = applySecretChatStateTo(pendingChats, secretChat.id, state, origin, layer)
         val changedLive = applySecretChatStateTo(chatMap, secretChat.id, state, origin, layer)
         if (changedPending || changedLive) {
-            scheduleChatListFlush()
+            scheduleChatListFlush(false)
         }
-    }
-
-    private fun applySecretChatStateTo(
-        chatsById: MutableMap<Long, ChatModel>,
-        secretChatId: Int,
-        state: Int,
-        origin: Int,
-        layer: Int,
-    ): Boolean {
-        var changed = false
-        synchronized(chatsById) {
-            val entry =
-                chatsById.entries.firstOrNull {
-                    it.value.isSecretChat && it.value.secretChatId == secretChatId
-                }
-            entry?.let {
-                val updated = it.value.copy(secretChatState = state, secretChatOrigin = origin, secretChatLayer = layer)
-                if (updated != it.value) {
-                    chatsById[it.key] = updated
-                    changed = true
-                }
-            }
-        }
-        return changed
     }
 
     private val _slowModeStates = MutableStateFlow<Map<Long, SlowModeState>>(emptyMap())
@@ -752,3 +723,263 @@ class PresenceFlow(
         }
     }
 }
+
+@Suppress("LongParameterList")
+private fun applyBasicGroupStateTo(
+    chatsById: MutableMap<Long, ChatModel>,
+    chatId: Long,
+    memberCount: Int,
+    myRoleState: Int,
+    isMember: Boolean,
+    basicGroupState: Int,
+    myMemberUntilDate: Int,
+): Boolean {
+    var changed = false
+    synchronized(chatsById) {
+        chatsById[chatId]?.let { existing ->
+            val secondaryChanged = hasBasicGroupStateChange(existing, memberCount, myRoleState, myMemberUntilDate, basicGroupState)
+            val membershipChanged = existing.isMember != isMember
+            if (secondaryChanged || membershipChanged) {
+                val updated =
+                    if (secondaryChanged) {
+                        existing.withSecondaryMetadata {
+                            it.copy(
+                                memberCount = memberCount,
+                                myRoleState = myRoleState,
+                                myMemberUntilDate = myMemberUntilDate,
+                                basicGroupState = basicGroupState,
+                            )
+                        }
+                    } else {
+                        existing
+                    }
+                chatsById[chatId] = if (membershipChanged) updated.copy(isMember = isMember) else updated
+                changed = true
+            }
+        }
+    }
+    return changed
+}
+
+private fun hasBasicGroupStateChange(
+    existing: ChatModel,
+    memberCount: Int,
+    myRoleState: Int,
+    myMemberUntilDate: Int,
+    basicGroupState: Int,
+): Boolean =
+    existing.memberCount != memberCount ||
+        existing.myRoleState != myRoleState ||
+        existing.myMemberUntilDate != myMemberUntilDate ||
+        existing.basicGroupState != basicGroupState
+
+@Suppress("LongParameterList")
+private fun applyBasicGroupFullInfoTo(
+    chatsById: MutableMap<Long, ChatModel>,
+    chatId: Long,
+    canHideMembers: Boolean,
+    canToggleAggressiveAntiSpam: Boolean,
+    botCommandCount: Int,
+    hasPrimaryInviteLink: Boolean,
+    hasPaidInviteLink: Boolean,
+    inviteLinkExpirationDate: Int,
+    inviteLinkExpiredMemberCount: Int,
+    createdByYou: Boolean,
+): Boolean {
+    var changed = false
+    synchronized(chatsById) {
+        chatsById[chatId]?.let { existing ->
+            if (hasBasicGroupFullInfoChange(
+                    existing,
+                    canHideMembers,
+                    canToggleAggressiveAntiSpam,
+                    botCommandCount,
+                    hasPrimaryInviteLink,
+                    hasPaidInviteLink,
+                    inviteLinkExpirationDate,
+                    inviteLinkExpiredMemberCount,
+                    createdByYou,
+                )
+            ) {
+                chatsById[chatId] =
+                    existing.withSecondaryMetadata {
+                        it.copy(
+                            canHideMembers = canHideMembers,
+                            canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
+                            botCommandCount = botCommandCount,
+                            hasPrimaryInviteLink = hasPrimaryInviteLink,
+                            hasPaidInviteLink = hasPaidInviteLink,
+                            inviteLinkExpirationDate = inviteLinkExpirationDate,
+                            inviteLinkExpiredMemberCount = inviteLinkExpiredMemberCount,
+                            basicGroupCreatedByYou = createdByYou,
+                        )
+                    }
+                changed = true
+            }
+        }
+    }
+    return changed
+}
+
+@Suppress("LongParameterList")
+private fun hasBasicGroupFullInfoChange(
+    existing: ChatModel,
+    canHideMembers: Boolean,
+    canToggleAggressiveAntiSpam: Boolean,
+    botCommandCount: Int,
+    hasPrimaryInviteLink: Boolean,
+    hasPaidInviteLink: Boolean,
+    inviteLinkExpirationDate: Int,
+    inviteLinkExpiredMemberCount: Int,
+    createdByYou: Boolean,
+): Boolean =
+    existing.canHideMembers != canHideMembers ||
+        existing.canToggleAggressiveAntiSpam != canToggleAggressiveAntiSpam ||
+        existing.botCommandCount != botCommandCount ||
+        existing.hasPrimaryInviteLink != hasPrimaryInviteLink ||
+        existing.hasPaidInviteLink != hasPaidInviteLink ||
+        existing.inviteLinkExpirationDate != inviteLinkExpirationDate ||
+        existing.inviteLinkExpiredMemberCount != inviteLinkExpiredMemberCount ||
+        existing.basicGroupCreatedByYou != createdByYou
+
+private fun applySecretChatStateTo(
+    chatsById: MutableMap<Long, ChatModel>,
+    secretChatId: Int,
+    state: Int,
+    origin: Int,
+    layer: Int,
+): Boolean {
+    var changed = false
+    synchronized(chatsById) {
+        val entry =
+            chatsById.entries.firstOrNull {
+                it.value.isSecretChat && it.value.secretChatId == secretChatId
+            }
+        entry?.let {
+            val existing = it.value
+            if (existing.secretChatState != state ||
+                existing.secretChatOrigin != origin ||
+                existing.secretChatLayer != layer
+            ) {
+                chatsById[it.key] =
+                    existing.withSecondaryMetadata { meta ->
+                        meta.copy(
+                            secretChatState = state,
+                            secretChatOrigin = origin,
+                            secretChatLayer = layer,
+                        )
+                    }
+                changed = true
+            }
+        }
+    }
+    return changed
+}
+
+@Suppress("LongParameterList")
+private fun hasSupergroupFlagChange(
+    meta: ChatSecondaryMetadata,
+    isVerified: Boolean,
+    hasAutomaticTranslation: Boolean,
+    hasLinkedChat: Boolean,
+    joinByRequest: Boolean,
+    joinToSendMessages: Boolean,
+    hasLocation: Boolean,
+    isDirectMessagesGroup: Boolean,
+    isBroadcastGroup: Boolean,
+    hasDirectMessagesGroup: Boolean,
+    hasForumTabs: Boolean,
+    isAdministeredDirectMessagesGroup: Boolean,
+    signMessages: Boolean,
+    showMessageSender: Boolean,
+    hasForumSidebar: Boolean,
+    isSlowModeEnabled: Boolean,
+): Boolean =
+    hasSupergroupCoreFlagChange(
+        meta,
+        isVerified,
+        hasAutomaticTranslation,
+        hasLinkedChat,
+        joinByRequest,
+        joinToSendMessages,
+        hasLocation,
+        isDirectMessagesGroup,
+        isBroadcastGroup,
+    ) ||
+        hasSupergroupUiFlagChange(
+            meta,
+            hasDirectMessagesGroup,
+            hasForumTabs,
+            isAdministeredDirectMessagesGroup,
+            signMessages,
+            showMessageSender,
+            hasForumSidebar,
+            isSlowModeEnabled,
+        )
+
+@Suppress("LongParameterList")
+private fun hasSupergroupCoreFlagChange(
+    meta: ChatSecondaryMetadata,
+    isVerified: Boolean,
+    hasAutomaticTranslation: Boolean,
+    hasLinkedChat: Boolean,
+    joinByRequest: Boolean,
+    joinToSendMessages: Boolean,
+    hasLocation: Boolean,
+    isDirectMessagesGroup: Boolean,
+    isBroadcastGroup: Boolean,
+): Boolean =
+    meta.isVerified != isVerified ||
+        meta.hasAutomaticTranslation != hasAutomaticTranslation ||
+        meta.hasLinkedChat != hasLinkedChat ||
+        meta.joinByRequest != joinByRequest ||
+        meta.joinToSendMessages != joinToSendMessages ||
+        meta.hasLocation != hasLocation ||
+        meta.isDirectMessagesGroup != isDirectMessagesGroup ||
+        meta.isBroadcastGroup != isBroadcastGroup
+
+@Suppress("LongParameterList")
+private fun hasSupergroupUiFlagChange(
+    meta: ChatSecondaryMetadata,
+    hasDirectMessagesGroup: Boolean,
+    hasForumTabs: Boolean,
+    isAdministeredDirectMessagesGroup: Boolean,
+    signMessages: Boolean,
+    showMessageSender: Boolean,
+    hasForumSidebar: Boolean,
+    isSlowModeEnabled: Boolean,
+): Boolean =
+    meta.hasDirectMessagesGroup != hasDirectMessagesGroup ||
+        meta.hasForumTabs != hasForumTabs ||
+        meta.isAdministeredDirectMessagesGroup != isAdministeredDirectMessagesGroup ||
+        meta.signMessages != signMessages ||
+        meta.showMessageSender != showMessageSender ||
+        meta.hasForumSidebar != hasForumSidebar ||
+        meta.isSlowModeEnabled != isSlowModeEnabled
+
+@Suppress("LongParameterList")
+private fun hasSupergroupMetaChange(
+    meta: ChatSecondaryMetadata,
+    boostLevel: Int,
+    memberCount: Int,
+    supergroupCreatedDate: Int,
+    myRoleState: Int,
+    myMemberUntilDate: Int,
+    publicUsername: String,
+    hasCollectibleUsername: Boolean,
+    hasDisabledUsername: Boolean,
+    hasSecondaryUsername: Boolean,
+    hasBotVerificationIcon: Boolean,
+    activeStoryState: Int,
+): Boolean =
+    meta.boostLevel != boostLevel ||
+        meta.memberCount != memberCount ||
+        meta.supergroupCreatedDate != supergroupCreatedDate ||
+        meta.myRoleState != myRoleState ||
+        meta.myMemberUntilDate != myMemberUntilDate ||
+        meta.publicUsername != publicUsername ||
+        meta.hasCollectibleUsername != hasCollectibleUsername ||
+        meta.hasDisabledUsername != hasDisabledUsername ||
+        meta.hasSecondaryUsername != hasSecondaryUsername ||
+        meta.hasBotVerificationIcon != hasBotVerificationIcon ||
+        meta.activeStoryState != activeStoryState

@@ -9,6 +9,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.mcp.HttpUrlConnectionTransport
 import com.teleflip.app.mcp.McpClient
@@ -239,8 +241,8 @@ class DictationFlow(
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
         views.layoutVoiceRecording()?.requestFocus()
         views.layoutCompose()?.visibility = View.GONE
-        views.tvRecordTimer()?.text = "00:00"
-        views.tvRecordStatus()?.text = "Starting recording…"
+        views.tvRecordTimer()?.setText(R.string.ui_dictationflow_v_00_00)
+        views.tvRecordStatus()?.setText(R.string.ui_recording_starting)
         softkeyManager().update(
             left = "Cancel",
             center = "",
@@ -301,8 +303,8 @@ class DictationFlow(
         }
         dictationEngine = engine
         dictationConfig = if (engine == DictationEnginePolicy.Engine.MCP_SERVER) config else null
-        views.tvRecordStatus()?.text = "Recording… (Press OK to Transcribe)"
-        views.layoutVoiceRecording()?.announceForAccessibility("Recording for dictation started")
+        views.tvRecordStatus()?.setText(R.string.ui_dictationflow_recording_press_ok_to_transcribe)
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Recording for dictation started")
         updateDictationSoftkeys(chat)
     }
 
@@ -324,7 +326,7 @@ class DictationFlow(
         if (engine == DictationEnginePolicy.Engine.GOOGLE_BUILTIN) {
             // The recognizer delivers its result asynchronously; the
             // recording screen stays up until finishGoogleDictation.
-            views.tvRecordStatus()?.text = "Transcribing…"
+            views.tvRecordStatus()?.setText(R.string.ui_dictationflow_transcribing)
             googleStt?.stop()
             return
         }
@@ -425,7 +427,7 @@ class DictationFlow(
                 val plan = McpVoiceInputHelper.planInsert(existing, start, end, transcript)
                 engine.insertText(plan.text)
                 composeInput?.setSelection(plan.cursorOffset.coerceIn(0, composeInput?.text?.length ?: plan.cursorOffset))
-                composeInput?.announceForAccessibility(transcript)
+                AccessibilityAnnouncer.announce(composeInput, transcript)
                 notify("Dictation inserted", false)
             }
             is TranscribeOutcome.Failure -> {
@@ -443,13 +445,13 @@ class DictationFlow(
     private fun startGoogleDictation(chat: ChatModel) {
         views.layoutCompose()?.visibility = View.GONE
         views.layoutVoiceRecording()?.visibility = View.VISIBLE
-        views.tvRecordTimer()?.text = "00:00"
-        views.tvRecordStatus()?.text = "Listening… (Press OK when done)"
+        views.tvRecordTimer()?.setText(R.string.ui_dictationflow_v_00_00)
+        views.tvRecordStatus()?.setText(R.string.ui_dictationflow_listening_press_ok_when_done)
         val recognizer = googleStt ?: GoogleStt(activity).also { googleStt = it }
         val started =
             recognizer.start(
                 onPartial = { partial ->
-                    views.tvRecordStatus()?.text = "Listening… $partial"
+                    views.tvRecordStatus()?.let { it.text = it.context.getString(R.string.ui_dictationflow_listening, partial) }
                 },
                 onResult = { transcript ->
                     finishGoogleDictation(transcript, null)
@@ -472,7 +474,7 @@ class DictationFlow(
         dictationEngine = DictationEnginePolicy.Engine.GOOGLE_BUILTIN
         dictationConfig = null
         dictationChat = chat
-        views.layoutVoiceRecording()?.announceForAccessibility("Listening for dictation started")
+        AccessibilityAnnouncer.announce(views.layoutVoiceRecording(), "Listening for dictation started")
         softkeyManager().update(
             left = "Cancel",
             center = "Stop & Transcribe",

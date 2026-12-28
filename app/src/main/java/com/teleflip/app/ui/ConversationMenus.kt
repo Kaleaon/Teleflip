@@ -2,16 +2,24 @@ package com.teleflip.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.teleflip.app.R
+import com.teleflip.app.media.MediaStoreMediaScanner
+import com.teleflip.app.media.PickedMediaItem
 import com.teleflip.app.media.RecentAttachmentScanner
+import com.teleflip.app.media.stagePickedMediaPath
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.StickerItem
+import com.teleflip.app.model.UiText
 import com.teleflip.app.model.ViewCountLabel
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.storage.LegacyPublicStorage
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +60,7 @@ interface ConversationMenusHost {
  */
 class ConversationMenusViews(
     val etComposeInput: () -> EditText?,
+    val onInsertComposerEmoji: (String, StickerItem?) -> Unit = { _, _ -> },
 )
 
 /**
@@ -73,8 +82,23 @@ class ConversationMenus(
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
 ) {
-    internal var scanRecentAttachments: suspend (List<File?>, Set<String>?) -> List<File> = { dirs, allowedExts ->
+    private val defaultLegacyAttachmentScanner: suspend (List<File?>, Set<String>?) -> List<File> = { dirs, allowedExts ->
         RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
+    }
+
+    internal var scanRecentAttachments: suspend (List<File?>, Set<String>?) -> List<File> =
+        defaultLegacyAttachmentScanner
+
+    internal var scanRecentMediaStoreAttachments: suspend (Boolean, Set<String>?) -> List<PickedMediaItem> = { isPhoto, allowedExts ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (isPhoto) {
+                MediaStoreMediaScanner.scanRecentImages(activity, allowedExts)
+            } else {
+                MediaStoreMediaScanner.scanRecentDocuments(activity, allowedExts)
+            }
+        } else {
+            emptyList()
+        }
     }
 
     private val paidReactionMenus by lazy {
@@ -105,28 +129,11 @@ class ConversationMenus(
     }
 
     fun showSelfDestructTimerMenu(chat: ChatModel) {
-        val presets =
-            if (chat.isSecretChat) {
-                listOf(
-                    0 to "Off (Keep Messages)",
-                    5 to "5 Seconds",
-                    15 to "15 Seconds",
-                    30 to "30 Seconds",
-                    60 to "1 Minute",
-                    3600 to "1 Hour",
-                )
-            } else {
-                listOf(
-                    0 to "Off (Keep Messages)",
-                    86400 to "24 Hours",
-                    604800 to "7 Days",
-                    2592000 to "30 Days",
-                )
-            }
+        val presets = autoDeleteTimerPresets(chat.isSecretChat)
         val options =
             presets.mapIndexed { idx, (sec, label) ->
                 val prefix = if (chat.selfDestructTimerSec == sec) "✓ " else ""
-                MenuOption(idx + 1, "$prefix⏱️ $label") {
+                MenuOption(idx + 1, UiText.resource(R.string.menu_conversation_menus_option, prefix, label)) {
                     telegramManager.setSelfDestructTimer(chat.id, sec) { success, err, appliedSec ->
                         if (success) {
                             val updated = chat.copy(selfDestructTimerSec = appliedSec)
@@ -170,7 +177,7 @@ class ConversationMenus(
                 // Downloads pictures get previews too.
                 scanEntries = { ImageBrowserDialog.scanDeviceImages(activity) },
                 onPickImage = { entry ->
-                    showPhotoSendOptions(chat, entry.path, entry.name, caption)
+                    showPhotoSendOptions(chat, PickedMediaItem.fromImageEntry(entry), caption)
                 },
                 onBrowseSystem = {
                     try {
@@ -182,32 +189,20 @@ class ConversationMenus(
             ).show()
             return
         }
-        val searchDirs =
-            if (isPhoto) {
-                listOf(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM),
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                )
-            } else {
-                listOf(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
-                )
-            }
         val allowedExts = if (isPhoto) setOf("jpg", "jpeg", "png", "webp", "gif") else null
         val browseOption = buildBrowseSystemOption(isPhoto, isSticker)
         val caption = views.etComposeInput()?.text?.toString()?.trim().orEmpty()
         val title = if (isPhoto) "Send Photo / Image" else "Send File / Document"
-        val loadingOption = MenuOption(2, "⏳ Loading recent files...") {}
+        val loadingOption = MenuOption(2, UiText.resource(R.string.menu_conversation_menus_loading_recent_files)) {}
         val dialog = OptionsMenuDialog(activity, title, listOf(browseOption, loadingOption))
         var scanJob: Job? = null
         dialog.setOnDismissListener { scanJob?.cancel() }
         dialog.show()
         scanJob =
             activity.lifecycleScope.launch(CoroutineFailureHandler.handler("ConversationMenus")) {
-                val recentFiles =
+                val recentItems =
                     withContext(Dispatchers.IO) {
-                        scanRecentAttachments(searchDirs, allowedExts)
+                        loadRecentAttachments(isPhoto, allowedExts)
                     }
                 if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@launch
                 val updated =
@@ -217,10 +212,20 @@ class ConversationMenus(
                         isSticker = isSticker,
                         caption = caption,
                         browseOption = browseOption,
-                        recentFiles = recentFiles,
+                        recentItems = recentItems,
                     )
                 dialog.updateOptions(updated, preserveFocus = true)
             }
+    }
+
+    private suspend fun loadRecentAttachments(
+        isPhoto: Boolean,
+        allowedExts: Set<String>?,
+    ): List<PickedMediaItem> {
+        if (scanRecentAttachments === defaultLegacyAttachmentScanner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return scanRecentMediaStoreAttachments(isPhoto, allowedExts)
+        }
+        return scanRecentAttachments(legacyAttachmentDirs(isPhoto), allowedExts).map(PickedMediaItem::fromFile)
     }
 
     private fun buildBrowseSystemOption(
@@ -246,30 +251,32 @@ class ConversationMenus(
         isSticker: Boolean,
         caption: String,
         browseOption: MenuOption,
-        recentFiles: List<File>,
+        recentItems: List<PickedMediaItem>,
     ): List<MenuOption> {
         val options = mutableListOf(browseOption)
-        recentFiles.forEach { file ->
-            val label = if (isPhoto) "📷 ${file.name}" else "📄 ${file.name}"
+        recentItems.forEach { item ->
+            val label = if (isPhoto) "📷 ${item.name}" else "📄 ${item.name}"
             options.add(
                 MenuOption(options.size + 1, label) {
                     if (isSticker) {
                         confirmPaidSend(chat) { paidStarCount ->
-                            telegramManager.sendLocalSticker(
-                                chat.id,
-                                file.absolutePath,
-                                host.activeReplyMessageId(),
-                                paidMessageStarCount = paidStarCount,
-                            )
-                            if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                            if (caption.isNotEmpty()) {
-                                views.etComposeInput()?.setText("")
+                            stagePickedMediaPath(activity, "ConversationMenus", item, notify) { localPath ->
+                                telegramManager.sendLocalSticker(
+                                    chat.id,
+                                    localPath,
+                                    host.activeReplyMessageId(),
+                                    paidMessageStarCount = paidStarCount,
+                                )
+                                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                                if (caption.isNotEmpty()) {
+                                    views.etComposeInput()?.setText("")
+                                }
                             }
                         }
                     } else if (isPhoto) {
-                        showPhotoSendOptions(chat, file.absolutePath, file.name, caption)
+                        showPhotoSendOptions(chat, item, caption)
                     } else {
-                        showDocumentSendOptions(chat, file.absolutePath, file.name, caption)
+                        showDocumentSendOptions(chat, item, caption)
                     }
                 },
             )
@@ -279,28 +286,29 @@ class ConversationMenus(
 
     private fun showPhotoSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         caption: String,
     ) {
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                telegramManager.sendPhoto(
-                    chat.id,
-                    filePath,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    hasSpoiler = selection.hasSpoiler,
-                    replyToMessageId = host.activeReplyMessageId(),
-                    isViewOnce = selection.isViewOnce,
-                    paidMessageStarCount = paidStarCount,
-                    showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                )
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                notify(formatMediaDeliveryToast("photo", fileName, selection), false)
-                if (caption.isNotEmpty()) {
-                    views.etComposeInput()?.setText("")
+                stagePickedMediaPath(activity, "ConversationMenus", item, notify) { filePath ->
+                    telegramManager.sendPhoto(
+                        chat.id,
+                        filePath,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        hasSpoiler = selection.hasSpoiler,
+                        replyToMessageId = host.activeReplyMessageId(),
+                        isViewOnce = selection.isViewOnce,
+                        paidMessageStarCount = paidStarCount,
+                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                    )
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    notify(formatMediaDeliveryToast("photo", item.name, selection), false)
+                    if (caption.isNotEmpty()) {
+                        views.etComposeInput()?.setText("")
+                    }
                 }
             }
         }
@@ -319,10 +327,20 @@ class ConversationMenus(
         } else {
             val sendOptions =
                 buildList {
-                    add(MenuOption(1, "📷 Send Photo") { dispatch(MediaDeliverySelection()) })
-                    add(MenuOption(2, "🙈 Send as Spoiler") { dispatch(MediaDeliverySelection(hasSpoiler = true)) })
+                    add(MenuOption(1, UiText.resource(R.string.menu_conversation_menus_send_photo)) { dispatch(MediaDeliverySelection()) })
+                    add(
+                        MenuOption(
+                            2,
+                            UiText.resource(R.string.menu_conversation_menus_send_as_spoiler),
+                        ) { dispatch(MediaDeliverySelection(hasSpoiler = true)) },
+                    )
                     if (chat.chatType == ChatType.DIRECT && !chat.isSecretChat) {
-                        add(MenuOption(3, "1️⃣ Send View Once") { dispatch(MediaDeliverySelection(isViewOnce = true)) })
+                        add(
+                            MenuOption(
+                                3,
+                                UiText.resource(R.string.menu_conversation_menus_1_send_view_once),
+                            ) { dispatch(MediaDeliverySelection(isViewOnce = true)) },
+                        )
                     }
                 }
             OptionsMenuDialog(activity, "Send Photo", sendOptions).show()
@@ -331,25 +349,26 @@ class ConversationMenus(
 
     private fun showDocumentSendOptions(
         chat: ChatModel,
-        filePath: String,
-        fileName: String,
+        item: PickedMediaItem,
         caption: String,
     ) {
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             confirmPaidSend(chat) { paidStarCount ->
-                telegramManager.sendDocument(
-                    chat.id,
-                    filePath,
-                    caption,
-                    disableNotification = selection.disableNotification,
-                    schedulingState = selection.schedulingState,
-                    replyToMessageId = host.activeReplyMessageId(),
-                    paidMessageStarCount = paidStarCount,
-                )
-                if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
-                notify(formatMediaDeliveryToast("document", fileName, selection), false)
-                if (caption.isNotEmpty()) {
-                    views.etComposeInput()?.setText("")
+                stagePickedMediaPath(activity, "ConversationMenus", item, notify) { filePath ->
+                    telegramManager.sendDocument(
+                        chat.id,
+                        filePath,
+                        caption,
+                        disableNotification = selection.disableNotification,
+                        schedulingState = selection.schedulingState,
+                        replyToMessageId = host.activeReplyMessageId(),
+                        paidMessageStarCount = paidStarCount,
+                    )
+                    if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
+                    notify(formatMediaDeliveryToast("document", item.name, selection), false)
+                    if (caption.isNotEmpty()) {
+                        views.etComposeInput()?.setText("")
+                    }
                 }
             }
         }
@@ -390,18 +409,31 @@ class ConversationMenus(
     }
 
     internal fun showStickerPickerMenu(chat: ChatModel) {
-        val picker =
-            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
-                host.clearReplyOrEditMode()
-            }
-        picker.show(activity.supportFragmentManager, "media_picker")
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_STICKERS)
     }
 
     internal fun showGifPickerMenu(chat: ChatModel) {
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_GIFS)
+    }
+
+    fun showEmojiPickerMenu(chat: ChatModel) {
+        commitInputEngines()
+        showMediaPickerBottomSheet(chat, MediaPickerBottomSheetDialog.TAB_EMOJIS)
+    }
+
+    private fun showMediaPickerBottomSheet(
+        chat: ChatModel,
+        initialTab: Int,
+    ) {
         val picker =
-            MediaPickerBottomSheetDialog.newInstance(chat.id, host.activeReplyMessageId()) {
-                host.clearReplyOrEditMode()
-            }
+            MediaPickerBottomSheetDialog.newInstance(
+                chatId = chat.id,
+                replyToMessageId = host.activeReplyMessageId(),
+                initialTab = initialTab,
+                onInsertEmoji = { emoji -> views.onInsertComposerEmoji(emoji, null) },
+                onInsertCustomEmoji = { item -> views.onInsertComposerEmoji(item.emoji, item) },
+                onReplyConsumed = { host.clearReplyOrEditMode() },
+            )
         picker.show(activity.supportFragmentManager, "media_picker")
     }
 
@@ -447,10 +479,6 @@ class ConversationMenus(
         }
     }
 
-    private fun hasUserSentPaidReaction(msg: MessageModel): Boolean =
-        msg.reactions.any { it.key == ReactionMapper.PAID_KEY && it.isChosen } ||
-            msg.paidReactors.any { it.isMe }
-
     private fun buildViewOnlyReactionOptions(
         currentMsg: MessageModel,
         canViewReactors: Boolean,
@@ -460,31 +488,27 @@ class ConversationMenus(
         val options = mutableListOf<MenuOption>()
         if (canViewReactors) {
             options.add(
-                MenuOption(options.size + 1, "👥 View reactions") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_view_reactions)) {
                     showMessageReactorsDialog(currentMsg)
                 },
             )
         }
         if (hasPaidReactors) {
             options.add(
-                MenuOption(options.size + 1, "🏆 Top Star supporters (${currentMsg.paidReactors.size})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_top_star_supporters, currentMsg.paidReactors.size)) {
                     paidReactionMenus.showLeaderboardDialog(currentMsg)
                 },
             )
         }
         if (hasSentPaidReaction) {
             options.add(
-                MenuOption(options.size + 1, "🔒 Change Star reaction privacy") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_change_star_reaction_privacy)) {
                     paidReactionMenus.showPrivacyPicker(currentMsg)
                 },
             )
         }
         return options
     }
-
-    private fun canViewMessageReactors(msg: MessageModel): Boolean =
-        msg.reactions.isNotEmpty() &&
-            (msg.canGetAddedReactions || msg.reactions.any { it.recentSenderIds.isNotEmpty() })
 
     private fun buildReactionPickerOptions(
         currentMsg: MessageModel,
@@ -497,7 +521,7 @@ class ConversationMenus(
         if (canViewReactors) {
             val totalCount = currentMsg.reactions.sumOf { it.totalCount.coerceAtLeast(1) }
             options.add(
-                MenuOption(options.size + 1, "👥 View reactions (${ViewCountLabel.compact(totalCount)})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_view_reactions_2, ViewCountLabel.compact(totalCount))) {
                     showMessageReactorsDialog(currentMsg)
                 },
             )
@@ -506,21 +530,21 @@ class ConversationMenus(
             val paidSummary = currentMsg.reactions.find { it.key == ReactionMapper.PAID_KEY }
             val countSuffix = paidSummary?.let { " (${ViewCountLabel.compact(it.totalCount)})" } ?: ""
             options.add(
-                MenuOption(options.size + 1, "⭐ Send Star reaction$countSuffix...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_send_star_reaction, countSuffix)) {
                     paidReactionMenus.showAmountPicker(currentMsg)
                 },
             )
         }
         if (hasPaidReactors) {
             options.add(
-                MenuOption(options.size + 1, "🏆 Top Star supporters (${currentMsg.paidReactors.size})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_top_star_supporters, currentMsg.paidReactors.size)) {
                     paidReactionMenus.showLeaderboardDialog(currentMsg)
                 },
             )
         }
         if (hasSentPaidReaction) {
             options.add(
-                MenuOption(options.size + 1, "🔒 Change Star reaction privacy") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_change_star_reaction_privacy)) {
                     paidReactionMenus.showPrivacyPicker(currentMsg)
                 },
             )
@@ -531,7 +555,7 @@ class ConversationMenus(
             val prefix = if (isChosen) "✓ " else ""
             val countSuffix = existing?.let { " (${ViewCountLabel.compact(it.totalCount)})" } ?: ""
             options.add(
-                MenuOption(options.size + 1, "$prefix${choice.label}$countSuffix") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_option_2, prefix, choice.label, countSuffix)) {
                     telegramManager.toggleMessageReaction(currentMsg.chatId, currentMsg.id, choice.key)
                     val actionMsg =
                         if (isChosen) "Removed ${choice.label} reaction" else "Reacted with ${choice.label}"
@@ -541,7 +565,7 @@ class ConversationMenus(
         }
         if (available.allowCustomEmoji || available.fromFallback) {
             options.add(
-                MenuOption(options.size + 1, "✨ Custom Emoji...") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_custom_emoji)) {
                     showCustomEmojiPickerDialog(currentMsg)
                 },
             )
@@ -577,7 +601,7 @@ class ConversationMenus(
             }
             if (page.nextOffset.isNotBlank()) {
                 options.add(
-                    MenuOption(options.size + 1, "➡️ Load more...") {
+                    MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_load_more)) {
                         showMessageReactorsDialog(msg, page.nextOffset)
                     },
                 )
@@ -622,7 +646,7 @@ class ConversationMenus(
 
         if (!phoneNumber.isNullOrBlank()) {
             options.add(
-                MenuOption(options.size + 1, "📞 Phone Call ($phoneNumber)") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_phone_call, phoneNumber)) {
                     val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
                     try {
                         activity.startActivity(dialIntent)
@@ -636,7 +660,7 @@ class ConversationMenus(
             )
         } else {
             options.add(
-                MenuOption(options.size + 1, "📞 Cellular Dialer") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_cellular_dialer)) {
                     val dialIntent = Intent(Intent.ACTION_DIAL)
                     try {
                         activity.startActivity(dialIntent)
@@ -651,7 +675,7 @@ class ConversationMenus(
         }
 
         options.add(
-            MenuOption(options.size + 1, "📱 Telegram Voice Call") {
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_telegram_voice_call)) {
                 notify("Connecting Telegram Voice Call to ${chat.title}...", false)
                 host.initiateAudioCall(userId) { success, msg ->
                     if (success) {
@@ -669,3 +693,37 @@ class ConversationMenus(
         OptionsMenuDialog(activity, "Call ${chat.title}", options).show()
     }
 }
+
+private fun autoDeleteTimerPresets(isSecretChat: Boolean): List<Pair<Int, String>> =
+    if (isSecretChat) {
+        listOf(
+            0 to "Off (Keep Messages)",
+            5 to "5 Seconds",
+            15 to "15 Seconds",
+            30 to "30 Seconds",
+            60 to "1 Minute",
+            3600 to "1 Hour",
+        )
+    } else {
+        listOf(
+            0 to "Off (Keep Messages)",
+            86400 to "24 Hours",
+            604800 to "7 Days",
+            2592000 to "30 Days",
+        )
+    }
+
+private fun hasUserSentPaidReaction(msg: MessageModel): Boolean =
+    msg.reactions.any { it.key == ReactionMapper.PAID_KEY && it.isChosen } ||
+        msg.paidReactors.any { it.isMe }
+
+private fun canViewMessageReactors(msg: MessageModel): Boolean =
+    msg.reactions.isNotEmpty() &&
+        (msg.canGetAddedReactions || msg.reactions.any { it.recentSenderIds.isNotEmpty() })
+
+private fun legacyAttachmentDirs(isPhoto: Boolean): List<File?> =
+    if (isPhoto) {
+        LegacyPublicStorage.publicDirectories(Environment.DIRECTORY_DCIM, Environment.DIRECTORY_PICTURES)
+    } else {
+        LegacyPublicStorage.publicDirectories(Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_DOCUMENTS)
+    }

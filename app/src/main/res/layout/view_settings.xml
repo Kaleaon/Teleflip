@@ -25,7 +25,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Settings"
+                android:text="@string/layout_view_settings_settings"
                 android:textColor="?attr/tfAccent"
                 android:textSize="18sp"
                 android:textStyle="bold" />
@@ -34,7 +34,7 @@
                 android:id="@+id/tv_settings_hint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Keys 1-7"
+                android:text="@string/layout_view_settings_keys_1_7"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -43,7 +43,7 @@
                 android:id="@+id/tv_settings_input_mode"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="[#] 123"
+                android:text="@string/layout_view_settings_123"
                 android:textColor="?attr/tfFocusGold"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -83,7 +83,7 @@
                     android:id="@+id/tv_settings_user"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Account: Not logged in"
+                    android:text="@string/layout_view_settings_account_not_logged_in"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -92,7 +92,7 @@
                     android:id="@+id/tv_settings_status"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Status: Disconnected"
+                    android:text="@string/layout_view_settings_status_disconnected"
                     android:textColor="?attr/tfTextSecondary"
                     android:textSize="12sp"
                     android:layout_marginTop="2dp" />
@@ -127,12 +127,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="1"
+                    android:text="@string/layout_view_settings_1"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -145,7 +146,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Account &amp; Profile"
+                        android:text="@string/layout_view_settings_account_profile"
                         android:textColor="?attr/tfTextPrimary"
                         android:textSize="14sp"
                         android:textStyle="bold"
@@ -155,7 +156,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Photo, Phone, Accounts, Folders"
+                        android:text="@string/layout_view_settings_photo_phone_accounts_folders"
                         android:textColor="?attr/tfTextSecondary"
                         android:textSize="12sp"
                         android:singleLine="true"
@@ -165,11 +166,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 2. Notifications & Contacts -->
@@ -201,12 +203,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="2"
+                    android:text="@string/layout_view_settings_2"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -214,7 +217,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="6dp"
-                    android:text="Notifications &amp; Contacts"
+                    android:text="@string/layout_view_settings_notifications_contacts"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -224,11 +227,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 3. Privacy & Security -->
@@ -260,12 +264,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="3"
+                    android:text="@string/layout_view_settings_3"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -273,7 +278,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="6dp"
-                    android:text="Privacy &amp; Security"
+                    android:text="@string/layout_view_settings_privacy_security"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -283,11 +288,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 4. Appearance & Keypad -->
@@ -319,12 +325,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="4"
+                    android:text="@string/layout_view_settings_4"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -332,7 +339,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="6dp"
-                    android:text="Appearance &amp; Keypad"
+                    android:text="@string/layout_view_settings_appearance_keypad"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -342,11 +349,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 5. Storage & Media -->
@@ -378,12 +386,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="5"
+                    android:text="@string/layout_view_settings_5"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -391,7 +400,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="6dp"
-                    android:text="Storage &amp; Media"
+                    android:text="@string/layout_view_settings_storage_media"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -401,11 +410,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 6. Backup & Support -->
@@ -437,12 +447,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="6"
+                    android:text="@string/layout_view_settings_6"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -450,7 +461,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="6dp"
-                    android:text="Backup &amp; Support"
+                    android:text="@string/layout_view_settings_backup_support"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -460,11 +471,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- 7. Developer & API -->
@@ -496,12 +508,13 @@
                     android:paddingTop="2dp"
                     android:paddingBottom="2dp"
                     android:gravity="center"
-                    android:text="7"
+                    android:text="@string/layout_view_settings_7"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_badge_text"
                     android:background="@drawable/bg_settings_badge_selector"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -509,7 +522,7 @@
                     android:layout_weight="1"
                     android:layout_marginStart="10dp"
                     android:layout_marginEnd="6dp"
-                    android:text="Developer &amp; API"
+                    android:text="@string/layout_view_settings_developer_api"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="14sp"
                     android:textStyle="bold"
@@ -519,11 +532,12 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="›"
+                    android:text="@string/layout_view_settings_symbol"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:textColor="@color/color_settings_chevron"
-                    android:duplicateParentState="true" />
+                    android:duplicateParentState="true"
+                    android:importantForAccessibility="no" />
             </LinearLayout>
 
             <!-- Log Out Button -->
@@ -532,7 +546,7 @@
                 style="@style/Widget.TeleFlip.Button.Action42"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Log Out"
+                android:text="@string/layout_view_settings_log_out"
                 android:textColor="?attr/tfTextError"
                 android:textSize="13sp"
                 android:textStyle="bold"

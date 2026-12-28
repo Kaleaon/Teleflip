@@ -71,11 +71,11 @@ class ChatListTabFilter(
         val tvTitle = activity.findViewById<TextView>(R.id.tv_empty_title)
         val tvSubtitle = activity.findViewById<TextView>(R.id.tv_empty_subtitle)
         if (isUnreadTabSelected) {
-            tvTitle?.text = "All caught up"
-            tvSubtitle?.text = "No unread chats right now"
+            tvTitle?.setText(R.string.ui_chatlisttabfilter_all_caught_up)
+            tvSubtitle?.setText(R.string.ui_chatlisttabfilter_no_unread_chats_right_now)
         } else {
-            tvTitle?.text = "No chats found"
-            tvSubtitle?.text = "Press [Options] to start a new chat"
+            tvTitle?.setText(R.string.ui_chatlisttabfilter_no_chats_found)
+            tvSubtitle?.setText(R.string.ui_chatlisttabfilter_press_options_to_start_a_new_chat)
         }
     }
 
@@ -283,6 +283,7 @@ class ChatListTabFilter(
             archivedMode,
         )
         updateDynamicFolderTabSelections(foldersMode)
+        ChatFolderTabs.applyTabSemantics(activity.findViewById(R.id.layout_tabs))
     }
 
     private fun updateDynamicFolderTabSelections(foldersMode: Boolean) {
@@ -303,7 +304,9 @@ class ChatListTabFilter(
                 }
             }
         }
-        tabFolders?.text = if (!activeFolderFilter.isNullOrBlank()) "📁 $activeFolderFilter" else "📁 Folders"
+        val activeFilterLabel = activeFolderFilter?.takeIf { it.isNotBlank() }
+        tabFolders?.text = if (activeFilterLabel != null) "📁 $activeFilterLabel" else "📁 Folders"
+        tabFolders?.contentDescription = activeFilterLabel ?: "Folders"
     }
 
     private fun scrollSelectedTabIntoView() {

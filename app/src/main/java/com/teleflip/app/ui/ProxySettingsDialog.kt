@@ -112,6 +112,9 @@ class ProxySettingsDialog(
             engines[field.id] = engine
             registerKeypadInput(field, engine)
         }
+        listOfNotNull(etServer, etUsername, etSecret).forEach { field ->
+            engines[field.id]?.setMode(InputMode.LOWER)
+        }
         etPort?.id?.let { portId ->
             engines[portId]?.apply {
                 isModeSwitchingEnabled = false
@@ -164,7 +167,7 @@ class ProxySettingsDialog(
 
         if (initialProxyItem != null) {
             etServer?.setText(initialProxyItem.server)
-            etPort?.setText(initialProxyItem.port.toString())
+            etPort?.setText(context.getString(R.string.ui_number_format, initialProxyItem.port))
             if (initialProxyItem.type == ProxyType.SOCKS5) {
                 etUsername?.setText(initialProxyItem.username)
                 etPassword?.setText(initialProxyItem.password)
@@ -184,9 +187,15 @@ class ProxySettingsDialog(
             val emptyFallback = btnAutoFailoverToggle ?: btnDisable ?: btnClose
 
             if (active != null) {
-                tvStatus?.text = "Status: Active Proxy [${active.type.name}] ${active.server}:${active.port}"
+                tvStatus?.let {
+                    it.text =
+                        it.context.getString(
+                            R.string.ui_proxysettingsdialog_status_active_proxy, active.type.name, active.server,
+                            active.port,
+                        )
+                }
             } else {
-                tvStatus?.text = "Status: Proxy Disabled (Direct Connection)"
+                tvStatus?.setText(R.string.ui_proxysettingsdialog_status_proxy_disabled_direct_connection)
             }
 
             val prevAboveId = btnAutoFailoverToggle?.id ?: R.id.btn_proxy_disable
@@ -200,7 +209,7 @@ class ProxySettingsDialog(
                 btnClose?.nextFocusUpId = prevAboveId
                 val emptyTv =
                     TextView(context).apply {
-                        text = "No proxy servers configured."
+                        setText(R.string.ui_proxysettingsdialog_no_proxy_servers_configured)
                         setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextHint))
                         textSize = 12f
                         setPadding(0, 8, 0, 8)
@@ -237,7 +246,7 @@ class ProxySettingsDialog(
                 val titleTv =
                     TextView(context).apply {
                         val statusText = if (proxy.isEnabled) " [ACTIVE]" else ""
-                        text = "• [${proxy.type.name}] ${proxy.server}:${proxy.port}$statusText"
+                        text = context.getString(R.string.ui_proxysettingsdialog_text, proxy.type.name, proxy.server, proxy.port, statusText)
                         setTextColor(
                             ThemeApplier.resolveColor(
                                 context,
@@ -251,7 +260,11 @@ class ProxySettingsDialog(
                 telegramManager.pingProxy(proxy) { latencyMs ->
                     val statusText = if (proxy.isEnabled) " [ACTIVE]" else ""
                     val pingText = if (latencyMs != null) " • $latencyMs ms" else " • Offline"
-                    titleTv.text = "• [${proxy.type.name}] ${proxy.server}:${proxy.port}$statusText$pingText"
+                    titleTv.text =
+                        titleTv.context.getString(
+                            R.string.ui_proxysettingsdialog_text_2, proxy.type.name, proxy.server, proxy.port, statusText,
+                            pingText,
+                        )
                 }
 
                 val buttonLayout =
@@ -266,10 +279,22 @@ class ProxySettingsDialog(
                         layoutParams = lp
                     }
 
+                val proxyLabel = formatProxyAccessibilityLabel(proxy, index)
+                val actionLabel =
+                    context.getString(
+                        if (proxy.isEnabled) {
+                            R.string.ui_proxysettingsdialog_disable
+                        } else {
+                            R.string.ui_proxysettingsdialog_enable
+                        },
+                    )
+
                 val btnToggle =
                     Button(context).apply {
                         id = View.generateViewId()
-                        text = if (proxy.isEnabled) "Disable" else "Enable"
+                        text = actionLabel
+                        contentDescription =
+                            context.getString(R.string.ui_proxysettingsdialog_action_cd, actionLabel, proxyLabel)
                         textSize = 11f
                         setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextPrimary))
                         setBackgroundResource(if (proxy.isEnabled) R.drawable.bg_item_selector else R.drawable.bg_button_selector)
@@ -304,7 +329,8 @@ class ProxySettingsDialog(
                 val btnDel =
                     Button(context).apply {
                         id = View.generateViewId()
-                        text = "Delete"
+                        setText(R.string.ui_proxysettingsdialog_delete)
+                        contentDescription = context.getString(R.string.ui_proxysettingsdialog_delete_cd, proxyLabel)
                         textSize = 11f
                         setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
                         setBackgroundResource(R.drawable.bg_item_selector)
@@ -317,10 +343,21 @@ class ProxySettingsDialog(
                             minHeightDp = ScalableControls.COMPACT_36_MIN_HEIGHT_DP,
                         )
                         setOnClickListener {
-                            telegramManager.deleteProxy(proxy.id) { _, _ ->
-                                refreshSavedProxiesList(focusRowIndex = index)
-                                onProxyChanged?.invoke()
-                            }
+                            showDestructiveConfirmation(
+                                context = context,
+                                title = "Delete Proxy?",
+                                message = "Delete saved proxy ${proxy.server}:${proxy.port}?",
+                                confirmLabel = "Delete Proxy",
+                                onConfirm = {
+                                    telegramManager.deleteProxy(proxy.id) { _, _ ->
+                                        refreshSavedProxiesList(focusRowIndex = index)
+                                        onProxyChanged?.invoke()
+                                    }
+                                },
+                                onCancel = {
+                                    requestFocus()
+                                },
+                            )
                         }
                     }
 
@@ -428,6 +465,18 @@ class ProxySettingsDialog(
         btnClose?.setOnClickListener {
             commitAllKeypadEngines()
             dismiss()
+        }
+    }
+
+    private fun formatProxyAccessibilityLabel(
+        proxy: ProxyItem,
+        index: Int,
+    ): String {
+        val host = proxy.server.trim()
+        return if (host.isNotEmpty()) {
+            "${proxy.type.name} $host:${proxy.port}"
+        } else {
+            "${proxy.type.name} proxy ${index + 1}"
         }
     }
 

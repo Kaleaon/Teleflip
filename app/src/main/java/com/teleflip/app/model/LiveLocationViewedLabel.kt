@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for an outgoing live location that
  * someone has viewed. `UpdateMessageLiveLocationViewed`
@@ -12,7 +14,7 @@ package com.teleflip.app.model
  */
 object LiveLocationViewedLabel {
     /** Row suffix after the live-location label, or null. */
-    fun metaSuffix(viewed: Boolean): String? = if (viewed) " \u00b7 viewed" else null
+    fun metaSuffix(viewed: Boolean): UiText? = if (viewed) UiText.resource(R.string.label_live_location_viewed_viewed) else null
 
     /**
      * Spoken form for accessibility: the base row label
@@ -22,9 +24,9 @@ object LiveLocationViewedLabel {
     fun contentDescription(
         viewed: Boolean,
         baseLabel: String,
-    ): String? =
+    ): UiText? =
         if (viewed) {
-            "$baseLabel, live location viewed"
+            UiText.resource(R.string.label_live_location_viewed_live_location_viewed, baseLabel)
         } else {
             null
         }

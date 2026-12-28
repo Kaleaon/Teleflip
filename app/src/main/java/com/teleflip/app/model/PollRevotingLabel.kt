@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Revoting label for a poll (slice 574).
  * TdApi.Poll.allowsRevoting was dropped in
@@ -27,15 +29,15 @@ object PollRevotingLabel {
     fun badgeSuffix(
         allowsRevoting: Boolean,
         isClosed: Boolean,
-    ): String? = if (allowsRevoting && !isClosed) " · Can change vote" else null
+    ): UiText? = if (allowsRevoting && !isClosed) UiText.resource(R.string.label_poll_revoting_can_change_vote) else null
 
     /** Spoken form for accessibility, or null if none. */
     fun contentDescription(
         allowsRevoting: Boolean,
         isClosed: Boolean,
-    ): String? =
+    ): UiText? =
         if (allowsRevoting && !isClosed) {
-            "vote can be changed"
+            UiText.resource(R.string.label_poll_revoting_vote_can_be_changed)
         } else {
             null
         }

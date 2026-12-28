@@ -30,7 +30,7 @@
                 android:clickable="true"
                 android:nextFocusUp="@id/layout_profile_avatar_container"
                 android:nextFocusDown="@id/layout_profile_phone_row"
-                android:contentDescription="View profile photo"
+                android:contentDescription="@string/layout_view_profile_view_profile_photo"
                 android:layout_marginBottom="10dp">
 
                 <ImageView
@@ -39,7 +39,7 @@
                     android:layout_height="80dp"
                     android:scaleType="centerCrop"
                     android:src="@drawable/ic_teleflip_logo"
-                    android:contentDescription="Profile Picture" />
+                    android:contentDescription="@string/layout_view_profile_profile_picture" />
 
                 <TextView
                     android:id="@+id/tv_profile_avatar"
@@ -62,7 +62,7 @@
                     android:id="@+id/tv_profile_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Contact Name"
+                    android:text="@string/layout_view_profile_contact_name"
                     android:textColor="?attr/tfTextPrimary"
                     android:textSize="18sp"
                     android:textStyle="bold"
@@ -74,7 +74,7 @@
                     android:id="@+id/tv_profile_premium"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text=" ★"
+                    android:text="@string/layout_view_profile_symbol"
                     android:textColor="?attr/tfAccent"
                     android:textSize="16sp"
                     android:visibility="gone" />
@@ -84,9 +84,19 @@
                 android:id="@+id/tv_profile_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="online"
+                android:text="@string/layout_view_profile_online"
                 android:textColor="?attr/tfTextSecondary"
                 android:textSize="13sp"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:id="@+id/tv_profile_highlights"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/tfAccent"
+                android:textSize="12sp"
+                android:gravity="center"
+                android:visibility="gone"
                 android:layout_marginTop="4dp" />
         </LinearLayout>
 
@@ -107,7 +117,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Phone Number"
+                android:text="@string/layout_view_profile_phone_number"
                 android:textColor="?attr/tfAccent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -116,7 +126,7 @@
                 android:id="@+id/tv_profile_phone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="+1 234 567 890"
+                android:text="@string/layout_view_profile_1_234_567_890"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:layout_marginTop="2dp" />
@@ -138,7 +148,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Username"
+                android:text="@string/layout_view_profile_username"
                 android:textColor="?attr/tfAccent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -147,7 +157,7 @@
                 android:id="@+id/tv_profile_username"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@username"
+                android:text="@string/layout_view_profile_username_2"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:layout_marginTop="2dp" />
@@ -170,7 +180,7 @@
                 android:id="@+id/tv_profile_bio_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Bio / Description"
+                android:text="@string/layout_view_profile_bio_description"
                 android:textColor="?attr/tfAccent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -179,49 +189,17 @@
                 android:id="@+id/tv_profile_bio"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="No bio provided."
+                android:text="@string/layout_view_profile_no_bio_provided"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="13sp"
                 android:layout_marginTop="2dp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/layout_profile_metadata_row"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:background="@drawable/bg_item_selector"
-            android:padding="10dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/layout_profile_bio_row"
-            android:nextFocusDown="@id/btn_profile_tg_call"
-            android:visibility="gone"
-            android:layout_marginBottom="12dp">
-
-            <TextView
-                android:id="@+id/tv_profile_metadata_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Chat Metadata"
-                android:textColor="?attr/tfAccent"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_profile_metadata"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="?attr/tfTextPrimary"
-                android:textSize="13sp"
-                android:layout_marginTop="4dp" />
         </LinearLayout>
 
         <!-- Actions Divider -->
         <com.teleflip.app.ui.SectionHeaderView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Actions"
+            android:text="@string/layout_view_profile_actions"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -232,7 +210,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="📞 Call via Telegram"
+            android:text="@string/layout_view_profile_call_via_telegram"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -247,7 +225,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="📱 Call Cellular Phone"
+            android:text="@string/layout_view_profile_call_cellular_phone"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -262,7 +240,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔒 Start Encrypted Secret Chat"
+            android:text="@string/layout_view_profile_start_encrypted_secret_chat"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -277,7 +255,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔑 Encryption Key"
+            android:text="@string/layout_view_profile_encryption_key"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -293,7 +271,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="⏱️ Self-Destruct Timer: Off"
+            android:text="@string/layout_view_profile_self_destruct_timer_off"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -308,7 +286,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="👥 Group Members &amp; Admins"
+            android:text="@string/layout_view_profile_group_members_admins"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -324,7 +302,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🧵 Forum Topics / Threads"
+            android:text="@string/layout_view_profile_forum_topics_threads"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -340,14 +318,30 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="💬 Open Conversation"
+            android:text="@string/layout_view_profile_open_conversation"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@id/btn_profile_forum_topics"
+            android:nextFocusDown="@id/btn_profile_privacy_policy"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_privacy_policy"
+            style="@style/Widget.TeleFlip.Button.Action44"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/layout_view_profile_privacy_policy"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_send_msg"
             android:nextFocusDown="@id/btn_profile_toggle_mute"
+            android:visibility="gone"
             android:layout_marginBottom="6dp" />
 
         <Button
@@ -355,13 +349,13 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔔 Notifications: Sound"
+            android:text="@string/layout_view_profile_notifications_sound"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/btn_profile_send_msg"
+            android:nextFocusUp="@id/btn_profile_privacy_policy"
             android:nextFocusDown="@id/btn_profile_add_contact"
             android:layout_marginBottom="6dp" />
 
@@ -370,7 +364,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="➕ Add to Contacts"
+            android:text="@string/layout_view_profile_add_to_contacts"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -386,7 +380,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="✏️ Edit Contact"
+            android:text="@string/layout_view_profile_edit_contact"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -402,7 +396,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🗑️ Delete Contact"
+            android:text="@string/layout_view_profile_delete_contact"
             android:textColor="?attr/tfTextError"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -418,15 +412,30 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🚫 Block User"
+            android:text="@string/layout_view_profile_block_user"
             android:textColor="?attr/tfTextError"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@id/btn_profile_delete_contact"
-            android:nextFocusDown="@id/btn_profile_media_photos_videos"
+            android:nextFocusDown="@id/btn_profile_posted_stories"
             android:visibility="gone"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_posted_stories"
+            style="@style/Widget.TeleFlip.Button.Action44"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/layout_view_profile_posted_stories"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_block_user"
+            android:nextFocusDown="@id/btn_profile_media_photos_videos"
             android:layout_marginBottom="6dp" />
 
         <!-- Shared Media Section -->
@@ -434,7 +443,7 @@
             android:id="@+id/tv_profile_shared_media_header"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Shared Media"
+            android:text="@string/layout_view_profile_shared_media"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -446,13 +455,13 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🖼️ Photos &amp; Videos"
+            android:text="@string/layout_view_profile_photos_videos"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            android:nextFocusUp="@id/btn_profile_block_user"
+            android:nextFocusUp="@id/btn_profile_posted_stories"
             android:nextFocusDown="@id/btn_profile_media_files"
             android:layout_marginBottom="6dp" />
 
@@ -461,7 +470,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="📄 Files"
+            android:text="@string/layout_view_profile_files"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -476,7 +485,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔗 Links"
+            android:text="@string/layout_view_profile_links"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -491,7 +500,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🎵 Music"
+            android:text="@string/layout_view_profile_music"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -506,7 +515,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🎤 Voice Notes"
+            android:text="@string/layout_view_profile_voice_notes"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -521,7 +530,7 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="🔍 Search Messages"
+            android:text="@string/layout_view_profile_search_messages"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
@@ -536,14 +545,29 @@
             style="@style/Widget.TeleFlip.Button.Action44"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="📥 Export Chat History"
+            android:text="@string/layout_view_profile_export_chat_history"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="13sp"
             android:background="@drawable/bg_button_selector"
             android:focusable="true"
             android:focusableInTouchMode="true"
             android:nextFocusUp="@id/btn_profile_search"
-            android:nextFocusDown="@id/btn_profile_export_history"
+            android:nextFocusDown="@id/btn_profile_more_details"
+            android:layout_marginBottom="6dp" />
+
+        <Button
+            android:id="@+id/btn_profile_more_details"
+            style="@style/Widget.TeleFlip.Button.Action44"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/layout_view_profile_more_chat_details"
+            android:textColor="?attr/tfTextPrimary"
+            android:textSize="13sp"
+            android:background="@drawable/bg_button_selector"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusUp="@id/btn_profile_export_history"
+            android:nextFocusDown="@id/btn_profile_more_details"
             android:layout_marginBottom="12dp" />
 
     </LinearLayout>

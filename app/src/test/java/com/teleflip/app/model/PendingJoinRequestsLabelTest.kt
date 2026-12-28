@@ -7,21 +7,21 @@ import org.junit.Test
 class PendingJoinRequestsLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(PendingJoinRequestsLabel.metaSuffix(0))
-        assertNull(PendingJoinRequestsLabel.contentDescription(0))
-        assertNull(PendingJoinRequestsLabel.metaSuffix(-1))
-        assertNull(PendingJoinRequestsLabel.contentDescription(-3))
+        assertNull(PendingJoinRequestsLabel.metaSuffix(0).resolveForTest())
+        assertNull(PendingJoinRequestsLabel.contentDescription(0).resolveForTest())
+        assertNull(PendingJoinRequestsLabel.metaSuffix(-1).resolveForTest())
+        assertNull(PendingJoinRequestsLabel.contentDescription(-3).resolveForTest())
     }
 
     @Test
     fun oneRendersSingularSuffixAndSpokenForm() {
         assertEquals(
             " · 1 join request",
-            PendingJoinRequestsLabel.metaSuffix(1),
+            PendingJoinRequestsLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "1 pending join request",
-            PendingJoinRequestsLabel.contentDescription(1),
+            PendingJoinRequestsLabel.contentDescription(1).resolveForTest(),
         )
     }
 
@@ -29,11 +29,11 @@ class PendingJoinRequestsLabelTest {
     fun manyRendersPluralSuffixAndSpokenForm() {
         assertEquals(
             " · 7 join requests",
-            PendingJoinRequestsLabel.metaSuffix(7),
+            PendingJoinRequestsLabel.metaSuffix(7).resolveForTest(),
         )
         assertEquals(
             "7 pending join requests",
-            PendingJoinRequestsLabel.contentDescription(7),
+            PendingJoinRequestsLabel.contentDescription(7).resolveForTest(),
         )
     }
 }

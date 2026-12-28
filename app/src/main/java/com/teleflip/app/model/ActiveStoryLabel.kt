@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's active-story state.
  * `TdApi.Supergroup.activeStoryState` was not read
@@ -50,18 +52,18 @@ object ActiveStoryLabel {
         }
 
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(activeStoryState: Int): String? =
+    fun metaSuffix(activeStoryState: Int): UiText? =
         when (activeStoryState) {
-            UNREAD -> " \u00b7 active story"
-            LIVE -> " \u00b7 live story"
+            UNREAD -> UiText.resource(R.string.label_active_story_active_story)
+            LIVE -> UiText.resource(R.string.label_active_story_live_story)
             else -> null
         }
 
     /** Spoken form for accessibility, or null when silent. */
-    fun contentDescription(activeStoryState: Int): String? =
+    fun contentDescription(activeStoryState: Int): UiText? =
         when (activeStoryState) {
-            UNREAD -> "unread active story"
-            LIVE -> "live story"
+            UNREAD -> UiText.resource(R.string.label_active_story_unread_active_story)
+            LIVE -> UiText.resource(R.string.label_active_story_live_story_2)
             else -> null
         }
 }

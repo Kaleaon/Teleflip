@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a chat's AI text-composition
  * settings. `TdApi.Chat.textCompositionParameters`
@@ -29,22 +31,47 @@ package com.teleflip.app.model
  */
 object TextCompositionLabel {
     /** Meta-line suffix after the chat-list time, or null. */
-    fun metaSuffix(hasTextComposition: Boolean): String? = if (hasTextComposition) " · AI compose" else null
+    fun metaSuffix(hasTextComposition: Boolean): UiText? = if (hasTextComposition) UiText.resource(R.string.label_text_composition_ai_compose) else null
 
     /** Spoken form for accessibility, or null when none. */
-    fun contentDescription(hasTextComposition: Boolean): String? = if (hasTextComposition) "AI text composition on" else null
+    fun contentDescription(hasTextComposition: Boolean): UiText? =
+        if (hasTextComposition) {
+            UiText.resource(R.string.label_text_composition_ai_text_composition_on)
+        } else {
+            null
+        }
 
     /** Chat-list meta suffix for fix-text, or null. */
-    fun fixTextMetaSuffix(textCompositionFixText: Boolean): String? = if (textCompositionFixText) " · AI fixes text" else null
+    fun fixTextMetaSuffix(textCompositionFixText: Boolean): UiText? =
+        if (textCompositionFixText) {
+            UiText.resource(R.string.label_text_composition_ai_fixes_text)
+        } else {
+            null
+        }
 
     /** Spoken form for fix-text, or null when none. */
-    fun fixTextContentDescription(textCompositionFixText: Boolean): String? = if (textCompositionFixText) "AI composition fixes text" else null
+    fun fixTextContentDescription(textCompositionFixText: Boolean): UiText? =
+        if (textCompositionFixText) {
+            UiText.resource(R.string.label_text_composition_ai_composition_fixes_text)
+        } else {
+            null
+        }
 
     /** Chat-list meta suffix for add-emojis, or null. */
-    fun addEmojisMetaSuffix(textCompositionAddEmojis: Boolean): String? = if (textCompositionAddEmojis) " · AI adds emojis" else null
+    fun addEmojisMetaSuffix(textCompositionAddEmojis: Boolean): UiText? =
+        if (textCompositionAddEmojis) {
+            UiText.resource(R.string.label_text_composition_ai_adds_emojis)
+        } else {
+            null
+        }
 
     /** Spoken form for add-emojis, or null when none. */
-    fun addEmojisContentDescription(textCompositionAddEmojis: Boolean): String? = if (textCompositionAddEmojis) "AI composition adds emojis" else null
+    fun addEmojisContentDescription(textCompositionAddEmojis: Boolean): UiText? =
+        if (textCompositionAddEmojis) {
+            UiText.resource(R.string.label_text_composition_ai_composition_adds_emojis)
+        } else {
+            null
+        }
 
     /** Safe language code, or empty when unusable. */
     fun normalizeLanguage(code: String?): String {
@@ -53,18 +80,18 @@ object TextCompositionLabel {
     }
 
     /** Chat-list meta suffix for translate-to, or null. */
-    fun translateMetaSuffix(language: String): String? {
-        return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { " \u00b7 AI translates to $it" }
+    fun translateMetaSuffix(language: String): UiText? {
+        return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { UiText.resource(R.string.label_text_composition_ai_translates_to, it) }
     }
 
     /** Spoken form for translate-to, or null when none. */
-    fun translateContentDescription(language: String): String? {
-        return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { "AI composition translates to $it" }
+    fun translateContentDescription(language: String): UiText? {
+        return normalizeLanguage(language).takeIf { it.isNotEmpty() }?.let { UiText.resource(R.string.label_text_composition_ai_composition_translates_to, it) }
     }
 
     /** Chat-list meta suffix for style, or null. */
-    fun styleMetaSuffix(styleName: String): String? {
-        return normalizeAiStyleName(styleName).takeIf { it.isNotEmpty() }?.let { " · AI style: $it" }
+    fun styleMetaSuffix(styleName: String): UiText? {
+        return normalizeAiStyleName(styleName).takeIf { it.isNotEmpty() }?.let { UiText.resource(R.string.label_text_composition_ai_style, it) }
     }
 }
 

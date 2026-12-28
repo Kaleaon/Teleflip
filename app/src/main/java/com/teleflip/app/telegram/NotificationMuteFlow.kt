@@ -15,6 +15,7 @@ import com.teleflip.app.model.PinnedNotificationsLabel
 import com.teleflip.app.model.PreviewHiddenLabel
 import com.teleflip.app.model.StoryPosterHiddenLabel
 import com.teleflip.app.notifications.NotificationHelper
+import com.teleflip.app.notifications.deleteAllCustomChannels
 import com.teleflip.app.storage.AccountSlots
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,46 @@ private fun hasCustomNotificationSound(
     settings: TdApi.ChatNotificationSettings?,
 ): Boolean = !soundUri.isNullOrBlank() || (settings != null && !settings.useDefaultSound && settings.soundId != 0L)
 
+private fun copyScopeSettings(source: TdApi.ScopeNotificationSettings): TdApi.ScopeNotificationSettings =
+    TdApi.ScopeNotificationSettings(
+        source.muteFor,
+        source.soundId,
+        source.showPreview,
+        source.useDefaultMuteStories,
+        source.muteStories,
+        source.storySoundId,
+        source.showStoryPoster,
+        source.disablePinnedMessageNotifications,
+        source.disableMentionNotifications,
+    )
+
+private fun buildUpdatedScopeSettings(
+    previousEffective: TdApi.ScopeNotificationSettings,
+    muteFor: Int,
+    showPreview: Boolean,
+    disablePinnedMessageNotifications: Boolean?,
+    disableMentionNotifications: Boolean?,
+    isSoundMuted: Boolean?,
+): TdApi.ScopeNotificationSettings {
+    val resolvedSoundId =
+        when (isSoundMuted) {
+            true -> 0L
+            false -> if (previousEffective.soundId != 0L) previousEffective.soundId else 1L
+            null -> previousEffective.soundId
+        }
+    return TdApi.ScopeNotificationSettings(
+        muteFor,
+        resolvedSoundId,
+        showPreview,
+        previousEffective.useDefaultMuteStories,
+        previousEffective.muteStories,
+        previousEffective.storySoundId,
+        previousEffective.showStoryPoster,
+        disablePinnedMessageNotifications ?: previousEffective.disablePinnedMessageNotifications,
+        disableMentionNotifications ?: previousEffective.disableMentionNotifications,
+    )
+}
+
 /**
  * Chat notification mute/sound persistence and scope settings,
  * extracted verbatim from TelegramManager (CODE-01 slice 75).
@@ -74,8 +115,8 @@ class NotificationMuteFlow(
     private val prefs: SharedPreferences,
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
-    private val chatMap: MutableMap<Long, ChatModel>,
-    private val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
+    internal val chatMap: MutableMap<Long, ChatModel>,
+    internal val chatNotificationSettingsCache: BoundedCache<Long, TdApi.ChatNotificationSettings>,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val mutateAllChats: ((ChatModel) -> ChatModel) -> Boolean,
     private val reportOperationError: (String) -> Unit,
@@ -88,7 +129,7 @@ class NotificationMuteFlow(
     private val pendingChats: MutableMap<Long, ChatModel>? = null,
     private val maxConcurrentChatFetches: Int = ChatHydration.DEFAULT_MAX_CONCURRENCY,
 ) {
-    private val store =
+    internal val store =
         NotificationMuteStore(
             context = context,
             legacyPrefs = prefs,
@@ -98,6 +139,8 @@ class NotificationMuteFlow(
             ioDispatcher = ioDispatcher,
             flushDebounceMs = flushDebounceMs,
         )
+
+    internal val extraPrefs = NotificationExtraPrefsStore(context, mutePrefsProvider, activeSlotProvider)
 
     var scopePrivateChatsMuted: Boolean
         get() = store.scopePrivateChatsMuted
@@ -135,32 +178,20 @@ class NotificationMuteFlow(
             store.scopeChannelChatsShowPreview = value
         }
 
-    private val scopeSettingsCache = ConcurrentHashMap<Int, TdApi.ScopeNotificationSettings>()
+    internal val scopeSettingsCache = ConcurrentHashMap<Int, TdApi.ScopeNotificationSettings>()
 
     fun flushPendingWrites() = store.flushPendingWrites()
 
     fun onAccountSlotSwitched(newSlot: Int) {
         scopeSettingsCache.clear()
         store.switchToSlot(newSlot)
+        extraPrefs.switchToSlot(newSlot)
     }
 
     fun clearSlotOnLogout(loggedOutSlot: Int) {
         scopeSettingsCache.clear()
         store.clearSlotOnLogout(loggedOutSlot)
     }
-
-    private fun copyScopeSettings(source: TdApi.ScopeNotificationSettings): TdApi.ScopeNotificationSettings =
-        TdApi.ScopeNotificationSettings(
-            source.muteFor,
-            source.soundId,
-            source.showPreview,
-            source.useDefaultMuteStories,
-            source.muteStories,
-            source.storySoundId,
-            source.showStoryPoster,
-            source.disablePinnedMessageNotifications,
-            source.disableMentionNotifications,
-        )
 
     fun isScopeMuted(scopeType: TdApi.NotificationSettingsScope): Boolean =
         when (scopeType.constructor) {
@@ -192,7 +223,10 @@ class NotificationMuteFlow(
         }
         return TdApi.ScopeNotificationSettings().apply {
             muteFor = if (isScopeMuted(scopeType)) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
+            soundId = if (extraPrefs.isScopeSoundMuted(scopeType)) 0L else 1L
             showPreview = isScopeShowPreview(scopeType)
+            disablePinnedMessageNotifications = extraPrefs.isScopeDisablePinnedMessages(scopeType)
+            disableMentionNotifications = extraPrefs.isScopeDisableMentions(scopeType)
         }
     }
 
@@ -289,20 +323,73 @@ class NotificationMuteFlow(
         if (isMuted) {
             NotificationHelper.cancelMessageNotification(context, chatId)
         }
+        val mentionAlertsOff = MentionNotificationsLabel.isOff(notificationSettings)
+        val pinnedAlertsOff = PinnedNotificationsLabel.isOff(notificationSettings)
+        val storiesMuted = MutedStoriesLabel.isMuted(notificationSettings)
+        val previewHidden = PreviewHiddenLabel.isHidden(notificationSettings)
+        val storyPosterHidden = StoryPosterHiddenLabel.isHidden(notificationSettings)
+        val hasCustomStorySound = CustomStorySoundLabel.isCustom(notificationSettings)
+        val hasCustomSound = CustomSoundLabel.isCustom(notificationSettings)
+        val muteUntilEpochSeconds = MuteDurationLabel.untilEpochSeconds(notificationSettings)
         mutateChat(chatId) {
-            it.copy(
-                isMuted = isMuted,
-                mentionAlertsOff = MentionNotificationsLabel.isOff(notificationSettings),
-                pinnedAlertsOff = PinnedNotificationsLabel.isOff(notificationSettings),
-                storiesMuted = MutedStoriesLabel.isMuted(notificationSettings),
-                previewHidden = PreviewHiddenLabel.isHidden(notificationSettings),
-                storyPosterHidden = StoryPosterHiddenLabel.isHidden(notificationSettings),
-                hasCustomStorySound = CustomStorySoundLabel.isCustom(notificationSettings),
-                hasCustomSound = CustomSoundLabel.isCustom(notificationSettings),
-                muteUntilEpochSeconds = MuteDurationLabel.untilEpochSeconds(notificationSettings),
-            )
+            val secondaryChanged =
+                hasNotificationSecondaryChange(
+                    it,
+                    mentionAlertsOff,
+                    pinnedAlertsOff,
+                    storiesMuted,
+                    previewHidden,
+                    storyPosterHidden,
+                    hasCustomStorySound,
+                    hasCustomSound,
+                    muteUntilEpochSeconds,
+                )
+            if (it.isMuted == isMuted && !secondaryChanged) {
+                it
+            } else {
+                val updatedSecondary =
+                    if (secondaryChanged) {
+                        (it.secondaryMetadata ?: com.teleflip.app.model.ChatSecondaryMetadata.EMPTY).copy(
+                            mentionAlertsOff = mentionAlertsOff,
+                            pinnedAlertsOff = pinnedAlertsOff,
+                            storiesMuted = storiesMuted,
+                            previewHidden = previewHidden,
+                            storyPosterHidden = storyPosterHidden,
+                            hasCustomStorySound = hasCustomStorySound,
+                            hasCustomSound = hasCustomSound,
+                            muteUntilEpochSeconds = muteUntilEpochSeconds,
+                        ).orNullIfEmpty()
+                    } else {
+                        it.secondaryMetadata
+                    }
+                it.copy(
+                    isMuted = isMuted,
+                    secondaryMetadata = updatedSecondary,
+                )
+            }
         }
     }
+
+    @Suppress("LongParameterList")
+    private fun hasNotificationSecondaryChange(
+        chat: ChatModel,
+        mentionAlertsOff: Boolean,
+        pinnedAlertsOff: Boolean,
+        storiesMuted: Boolean,
+        previewHidden: Boolean,
+        storyPosterHidden: Boolean,
+        hasCustomStorySound: Boolean,
+        hasCustomSound: Boolean,
+        muteUntilEpochSeconds: Long,
+    ): Boolean =
+        chat.mentionAlertsOff != mentionAlertsOff ||
+            chat.pinnedAlertsOff != pinnedAlertsOff ||
+            chat.storiesMuted != storiesMuted ||
+            chat.previewHidden != previewHidden ||
+            chat.storyPosterHidden != storyPosterHidden ||
+            chat.hasCustomStorySound != hasCustomStorySound ||
+            chat.hasCustomSound != hasCustomSound ||
+            chat.muteUntilEpochSeconds != muteUntilEpochSeconds
 
     private fun applyScopeNotificationSettings(
         scopeType: TdApi.NotificationSettingsScope,
@@ -318,6 +405,12 @@ class NotificationMuteFlow(
         val isScopeMuted = notificationSettings.muteFor > 0
         val showPreview = notificationSettings.showPreview
         store.setScopeFlags(scopeType, isScopeMuted, showPreview, immediate = false)
+        if (notificationSettings.disablePinnedMessageNotifications != extraPrefs.isScopeDisablePinnedMessages(scopeType)) {
+            extraPrefs.setScopeDisablePinnedMessages(scopeType, notificationSettings.disablePinnedMessageNotifications)
+        }
+        if (notificationSettings.disableMentionNotifications != extraPrefs.isScopeDisableMentions(scopeType)) {
+            extraPrefs.setScopeDisableMentions(scopeType, notificationSettings.disableMentionNotifications)
+        }
         mutateAllChats { chat ->
             if (!matchesScope(scopeType, chat.chatType)) {
                 return@mutateAllChats chat
@@ -354,42 +447,44 @@ class NotificationMuteFlow(
         scopeType: TdApi.NotificationSettingsScope,
         muteFor: Int,
         showPreview: Boolean,
+        disablePinnedMessageNotifications: Boolean? = null,
+        disableMentionNotifications: Boolean? = null,
+        isSoundMuted: Boolean? = null,
         onResult: ((Boolean, String?) -> Unit)? = null,
     ) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult?.invoke(false, errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("NotificationMuteFlow.setScopeNotificationSettings"))
             return
         }
         val previousCached = scopeSettingsCache[scopeType.constructor]?.let { copyScopeSettings(it) }
         val previousEffective = previousCached ?: getScopeNotificationSettings(scopeType)
+        val previousSoundMuted = extraPrefs.isScopeSoundMuted(scopeType)
         val newSettings =
-            TdApi.ScopeNotificationSettings(
-                muteFor,
-                previousEffective.soundId,
-                showPreview,
-                previousEffective.useDefaultMuteStories,
-                previousEffective.muteStories,
-                previousEffective.storySoundId,
-                previousEffective.showStoryPoster,
-                previousEffective.disablePinnedMessageNotifications,
-                previousEffective.disableMentionNotifications,
+            buildUpdatedScopeSettings(
+                previousEffective = previousEffective,
+                muteFor = muteFor,
+                showPreview = showPreview,
+                disablePinnedMessageNotifications = disablePinnedMessageNotifications,
+                disableMentionNotifications = disableMentionNotifications,
+                isSoundMuted = isSoundMuted,
             )
+        if (isSoundMuted != null) {
+            extraPrefs.setScopeSoundMuted(scopeType, isSoundMuted)
+        }
         applyScopeNotificationSettings(scopeType, newSettings, immediate = true)
         val req = TdApi.SetScopeNotificationSettings(scopeType, newSettings)
         client.send(req) { obj ->
             if (obj is TdApi.Ok) {
-                if (onResult != null) {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(true, null)
-                    }
-                }
+                onResult?.let { cb -> scope.launch(Dispatchers.Main) { cb(true, null) } }
             } else {
                 val errMsg =
                     (obj as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
                         ?: "Failed to update notification settings"
+                if (isSoundMuted != null) {
+                    extraPrefs.setScopeSoundMuted(scopeType, previousSoundMuted)
+                }
                 applyScopeNotificationSettings(
                     scopeType = scopeType,
                     notificationSettings = previousEffective,
@@ -397,11 +492,7 @@ class NotificationMuteFlow(
                     immediate = true,
                 )
                 reportOperationError(errMsg)
-                if (onResult != null) {
-                    scope.launch(Dispatchers.Main) {
-                        onResult(false, errMsg)
-                    }
-                }
+                onResult?.let { cb -> scope.launch(Dispatchers.Main) { cb(false, errMsg) } }
             }
         }
     }
@@ -432,9 +523,8 @@ class NotificationMuteFlow(
     ) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult(emptyList(), errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult(emptyList(), TelegramCallbackErrors.notInitialized("NotificationMuteFlow.getChatNotificationSettingsExceptions"))
             return
         }
         client.send(TdApi.GetChatNotificationSettingsExceptions(scopeType, compareSound)) { obj ->
@@ -550,9 +640,8 @@ class NotificationMuteFlow(
     fun resetAllNotificationSettings(onResult: ((Boolean, String?) -> Unit)? = null) {
         val client = tdClient()
         if (client == null) {
-            val errMsg = "TDLib is not initialized"
-            reportOperationError(errMsg)
-            onResult?.invoke(false, errMsg)
+            reportOperationError("TDLib is not initialized")
+            onResult?.invoke(false, TelegramCallbackErrors.notInitialized("NotificationMuteFlow.resetAllNotificationSettings"))
             return
         }
         client.send(TdApi.ResetAllNotificationSettings()) { obj ->
@@ -574,6 +663,7 @@ class NotificationMuteFlow(
         chatNotificationSettingsCache.clear()
         scopeSettingsCache.clear()
         store.clearActiveSlotPreferences()
+        NotificationHelper.deleteAllCustomChannels(context)
         mutateAllChats { chat -> if (chat.isMuted) chat.copy(isMuted = false) else chat }
     }
 
@@ -582,13 +672,11 @@ class NotificationMuteFlow(
         currentMuted: Boolean,
         onResult: ((Boolean) -> Unit)? = null,
     ) {
-        val client = tdClient()
-        if (client == null) {
+        if (tdClient() == null) {
             onResult?.invoke(currentMuted)
             return
         }
-        val newMuted = !currentMuted
-        val muteFor = if (newMuted) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
+        val muteFor = if (!currentMuted) TelegramManager.DEFAULT_MUTE_DURATION_SECONDS else 0
         setChatNotificationMute(chatId, muteFor, onResult)
     }
 
@@ -596,43 +684,19 @@ class NotificationMuteFlow(
         chatId: Long,
         muteForSeconds: Int,
         onResult: ((Boolean) -> Unit)? = null,
-    ) {
-        setChatNotificationSettings(
-            chatId = chatId,
-            muteForSeconds = muteForSeconds,
-            isSoundMuted = isChatSoundMuted(chatId),
-            customSoundUri = getChatSoundUri(chatId),
-            onResult = onResult,
-        )
-    }
+    ) = setChatNotificationSettings(
+        chatId = chatId,
+        muteForSeconds = muteForSeconds,
+        isSoundMuted = isChatSoundMuted(chatId),
+        customSoundUri = getChatSoundUri(chatId),
+        onResult = onResult,
+    )
 
     fun setChatsNotificationMute(
         chatIds: Collection<Long>,
         muteForSeconds: Int,
         onResult: ((succeeded: Int, failed: Int) -> Unit)? = null,
-    ) {
-        val uniqueIds = chatIds.distinct()
-        if (uniqueIds.isEmpty()) {
-            onResult?.invoke(0, 0)
-            return
-        }
-        val targetMuted = muteForSeconds > 0
-        val remaining = java.util.concurrent.atomic.AtomicInteger(uniqueIds.size)
-        val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
-        val failed = java.util.concurrent.atomic.AtomicInteger(0)
-        uniqueIds.forEach { chatId ->
-            setChatNotificationMute(chatId, muteForSeconds) { isNowMuted ->
-                if (isNowMuted == targetMuted) {
-                    succeeded.incrementAndGet()
-                } else {
-                    failed.incrementAndGet()
-                }
-                if (remaining.decrementAndGet() == 0) {
-                    onResult?.invoke(succeeded.get(), failed.get())
-                }
-            }
-        }
-    }
+    ) = applyBatchChatMute(chatIds, muteForSeconds, ::setChatNotificationMute, onResult)
 
     fun setChatNotificationSettings(
         chatId: Long,
@@ -659,58 +723,121 @@ class NotificationMuteFlow(
             NotificationHelper.cancelMessageNotification(context, chatId)
         }
         mutateChat(chatId) { it.copy(isMuted = isMuted) }
-        val currentSettings = chatNotificationSettingsCache[chatId]
         val settings =
-            TdApi.ChatNotificationSettings().apply {
-                if (currentSettings != null) {
-                    this.useDefaultShowPreview = currentSettings.useDefaultShowPreview
-                    this.showPreview = currentSettings.showPreview
-                    this.useDefaultMuteStories = currentSettings.useDefaultMuteStories
-                    this.muteStories = currentSettings.muteStories
-                    this.useDefaultStorySound = currentSettings.useDefaultStorySound
-                    this.storySoundId = currentSettings.storySoundId
-                    this.useDefaultShowStoryPoster = currentSettings.useDefaultShowStoryPoster
-                    this.showStoryPoster = currentSettings.showStoryPoster
-                    this.useDefaultDisablePinnedMessageNotifications = currentSettings.useDefaultDisablePinnedMessageNotifications
-                    this.disablePinnedMessageNotifications = currentSettings.disablePinnedMessageNotifications
-                    this.useDefaultDisableMentionNotifications = currentSettings.useDefaultDisableMentionNotifications
-                    this.disableMentionNotifications = currentSettings.disableMentionNotifications
-                } else {
-                    this.useDefaultSound = true
-                    this.useDefaultShowPreview = true
-                    this.useDefaultMuteStories = true
-                    this.useDefaultStorySound = true
-                    this.useDefaultShowStoryPoster = true
-                    this.useDefaultDisablePinnedMessageNotifications = true
-                    this.useDefaultDisableMentionNotifications = true
-                }
-                this.useDefaultMuteFor = false
-                this.muteFor = muteForSeconds
-
-                if (isSoundMuted) {
-                    this.useDefaultSound = false
-                    this.soundId = 0L
-                } else {
-                    this.useDefaultSound = (soundId == 0L && currentSettings?.useDefaultSound != false && customSoundUri == null)
-                    this.soundId = if (soundId != 0L) soundId else (currentSettings?.soundId ?: 1L)
-                }
-            }
+            buildUpdatedChatNotificationSettings(
+                currentSettings = chatNotificationSettingsCache[chatId],
+                muteForSeconds = muteForSeconds,
+                isSoundMuted = isSoundMuted,
+                customSoundUri = customSoundUri,
+                soundId = soundId,
+            )
         chatNotificationSettingsCache[chatId] = settings
         val req = TdApi.SetChatNotificationSettings(chatId, settings)
         client.send(req) { obj ->
-            val success = obj is TdApi.Ok
-            if (!success) {
-                val revertedMuted = previousMuted
-                store.persistChatMuted(chatId, revertedMuted, immediate = true)
-                scope.launch(Dispatchers.Main) {
-                    mutateChat(chatId) { it.copy(isMuted = revertedMuted) }
-                    onResult?.invoke(revertedMuted)
-                }
+            handleNotificationSettingsResult(
+                success = obj is TdApi.Ok,
+                chatId = chatId,
+                isMuted = isMuted,
+                previousMuted = previousMuted,
+                store = store,
+                scope = scope,
+                mutateChat = mutateChat,
+                onResult = onResult,
+            )
+        }
+    }
+}
+
+private fun applyBatchChatMute(
+    chatIds: Collection<Long>,
+    muteForSeconds: Int,
+    setChatMute: (Long, Int, ((Boolean) -> Unit)?) -> Unit,
+    onResult: ((succeeded: Int, failed: Int) -> Unit)?,
+) {
+    val uniqueIds = chatIds.distinct()
+    if (uniqueIds.isEmpty()) {
+        onResult?.invoke(0, 0)
+        return
+    }
+    val targetMuted = muteForSeconds > 0
+    val remaining = java.util.concurrent.atomic.AtomicInteger(uniqueIds.size)
+    val succeeded = java.util.concurrent.atomic.AtomicInteger(0)
+    val failed = java.util.concurrent.atomic.AtomicInteger(0)
+    uniqueIds.forEach { chatId ->
+        setChatMute(chatId, muteForSeconds) { isNowMuted ->
+            if (isNowMuted == targetMuted) {
+                succeeded.incrementAndGet()
             } else {
-                scope.launch(Dispatchers.Main) {
-                    onResult?.invoke(isMuted)
-                }
+                failed.incrementAndGet()
+            }
+            if (remaining.decrementAndGet() == 0) {
+                onResult?.invoke(succeeded.get(), failed.get())
             }
         }
     }
 }
+
+@Suppress("LongParameterList")
+private fun handleNotificationSettingsResult(
+    success: Boolean,
+    chatId: Long,
+    isMuted: Boolean,
+    previousMuted: Boolean,
+    store: NotificationMuteStore,
+    scope: CoroutineScope,
+    mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
+    onResult: ((Boolean) -> Unit)?,
+) {
+    if (!success) {
+        store.persistChatMuted(chatId, previousMuted, immediate = true)
+        scope.launch(Dispatchers.Main) {
+            mutateChat(chatId) { it.copy(isMuted = previousMuted) }
+            onResult?.invoke(previousMuted)
+        }
+    } else {
+        scope.launch(Dispatchers.Main) {
+            onResult?.invoke(isMuted)
+        }
+    }
+}
+
+private fun buildUpdatedChatNotificationSettings(
+    currentSettings: TdApi.ChatNotificationSettings?,
+    muteForSeconds: Int,
+    isSoundMuted: Boolean,
+    customSoundUri: String?,
+    soundId: Long,
+): TdApi.ChatNotificationSettings =
+    TdApi.ChatNotificationSettings().apply {
+        if (currentSettings != null) {
+            this.useDefaultShowPreview = currentSettings.useDefaultShowPreview
+            this.showPreview = currentSettings.showPreview
+            this.useDefaultMuteStories = currentSettings.useDefaultMuteStories
+            this.muteStories = currentSettings.muteStories
+            this.useDefaultStorySound = currentSettings.useDefaultStorySound
+            this.storySoundId = currentSettings.storySoundId
+            this.useDefaultShowStoryPoster = currentSettings.useDefaultShowStoryPoster
+            this.showStoryPoster = currentSettings.showStoryPoster
+            this.useDefaultDisablePinnedMessageNotifications = currentSettings.useDefaultDisablePinnedMessageNotifications
+            this.disablePinnedMessageNotifications = currentSettings.disablePinnedMessageNotifications
+            this.useDefaultDisableMentionNotifications = currentSettings.useDefaultDisableMentionNotifications
+            this.disableMentionNotifications = currentSettings.disableMentionNotifications
+        } else {
+            this.useDefaultSound = true
+            this.useDefaultShowPreview = true
+            this.useDefaultMuteStories = true
+            this.useDefaultStorySound = true
+            this.useDefaultShowStoryPoster = true
+            this.useDefaultDisablePinnedMessageNotifications = true
+            this.useDefaultDisableMentionNotifications = true
+        }
+        this.useDefaultMuteFor = false
+        this.muteFor = muteForSeconds
+        if (isSoundMuted) {
+            this.useDefaultSound = false
+            this.soundId = 0L
+        } else {
+            this.useDefaultSound = (soundId == 0L && currentSettings?.useDefaultSound != false && customSoundUri == null)
+            this.soundId = if (soundId != 0L) soundId else (currentSettings?.soundId ?: 1L)
+        }
+    }

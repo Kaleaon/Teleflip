@@ -101,7 +101,7 @@ class ThemeSettingsLayoutTest {
             node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
         )
         val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
-        assertTrue("btn_theme label must name the theme (\"🎨 Theme: …\")", text.startsWith("🎨 Theme: "))
+        assertEquals("btn_theme label must name the theme", "@string/layout_view_settings_theme_teleflip_dark", text)
     }
 
     @Test
@@ -127,7 +127,7 @@ class ThemeSettingsLayoutTest {
             node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
         )
         val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
-        assertTrue("btn_night_mode label must name the mode", text.startsWith("🌙 Night Mode: "))
+        assertEquals("btn_night_mode label must name the mode", "@string/layout_view_settings_night_mode_off", text)
         assertEquals(
             "btn_night_mode focus up must be the theme button",
             "@id/btn_theme",
