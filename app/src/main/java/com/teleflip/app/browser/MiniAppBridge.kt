@@ -5,6 +5,9 @@ package com.teleflip.app.browser
 import com.teleflip.app.model.MiniAppPolicy
 import org.json.JSONException
 import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Current state of the Telegram Mini App MainButton. */
 data class MiniAppMainButtonState(
@@ -144,6 +147,9 @@ object MiniAppBridge {
 
     const val MAX_WEB_APP_DATA_BYTES = 4096
 
+    /** Minimum normal-text contrast ratio required by WCAG 2.2 SC 1.4.3 (Level AA) / Technique G18. */
+    const val WCAG_AA_NORMAL_TEXT_CONTRAST = 4.5
+
     private const val MAX_POPUP_BUTTONS = 3
 
     /** Rejects non-HTTPS or malformed origins per [MiniAppPolicy]. */
@@ -229,7 +235,7 @@ object MiniAppBridge {
             .put("is_expanded", isExpanded)
             .toString()
 
-    /** Formats `theme_changed` payload JSON from resolved hex colors. */
+    /** Formats `theme_changed` payload JSON from resolved hex colors, enforcing WCAG 2.2 AA contrast. */
     fun buildThemePayload(
         bgColor: String,
         textColor: String,
@@ -238,18 +244,136 @@ object MiniAppBridge {
         buttonColor: String,
         buttonTextColor: String,
     ): String {
+        val safeTextColor = ensureMinimumContrast(textColor, bgColor)
+        val safeHintColor = ensureMinimumContrast(hintColor, bgColor)
+        val safeLinkColor = ensureMinimumContrast(linkColor, bgColor)
+        val safeButtonTextColor = ensureMinimumContrast(buttonTextColor, buttonColor)
         val params =
             JSONObject()
                 .put("bg_color", bgColor)
                 .put("secondary_bg_color", bgColor)
-                .put("text_color", textColor)
-                .put("hint_color", hintColor)
-                .put("link_color", linkColor)
+                .put("text_color", safeTextColor)
+                .put("hint_color", safeHintColor)
+                .put("link_color", safeLinkColor)
                 .put("button_color", buttonColor)
-                .put("button_text_color", buttonTextColor)
+                .put("button_text_color", safeButtonTextColor)
         return JSONObject().put("theme_params", params).toString()
     }
 }
+
+/**
+ * Computes the WCAG 2.2 relative-luminance contrast ratio between two `#RRGGBB` hex colors,
+ * or returns null if either input is not a valid 6-digit hex color.
+ */
+fun contrastRatio(
+    foregroundHex: String,
+    backgroundHex: String,
+): Double? {
+    val fg = parseRgbHex(foregroundHex) ?: return null
+    val bg = parseRgbHex(backgroundHex) ?: return null
+    return rgbContrastRatio(fg, bg)
+}
+
+/**
+ * Ensures [foregroundHex] meets at least [minRatio] contrast against [backgroundHex] per
+ * WCAG 2.2 SC 1.4.3 / Technique G18. Passing colors and malformed hex inputs are returned
+ * unchanged; failing colors are blended toward `#FFFFFF` or `#000000` (whichever yields
+ * higher contrast) until the ratio reaches [minRatio].
+ */
+fun ensureMinimumContrast(
+    foregroundHex: String,
+    backgroundHex: String,
+    minRatio: Double = MiniAppBridge.WCAG_AA_NORMAL_TEXT_CONTRAST,
+): String {
+    val fg = parseRgbHex(foregroundHex) ?: return foregroundHex
+    val bg = parseRgbHex(backgroundHex) ?: return foregroundHex
+    if (rgbContrastRatio(fg, bg) >= minRatio) return foregroundHex
+
+    val whiteContrast = rgbContrastRatio(RGB_WHITE, bg)
+    val blackContrast = rgbContrastRatio(RGB_BLACK, bg)
+    val target = if (whiteContrast >= blackContrast) RGB_WHITE else RGB_BLACK
+
+    var low = 0.0
+    var high = 1.0
+    var best = target
+    repeat(CONTRAST_BLEND_ITERATIONS) {
+        val mid = (low + high) / 2.0
+        val candidate = blendRgb(fg, target, mid)
+        if (rgbContrastRatio(candidate, bg) >= minRatio) {
+            best = candidate
+            high = mid
+        } else {
+            low = mid
+        }
+    }
+    return formatRgbHex(best)
+}
+
+private data class RgbColor(
+    val r: Int,
+    val g: Int,
+    val b: Int,
+)
+
+private val RGB_BLACK = RgbColor(0, 0, 0)
+private val RGB_WHITE = RgbColor(255, 255, 255)
+private val HEX_6_COLOR_PATTERN = Regex("^#[0-9A-Fa-f]{6}$")
+private const val CONTRAST_BLEND_ITERATIONS = 16
+private const val SRGB_LINEAR_THRESHOLD = 0.04045
+private const val SRGB_LINEAR_DIVISOR = 12.92
+private const val SRGB_GAMMA_OFFSET = 0.055
+private const val SRGB_GAMMA_SCALE = 1.055
+private const val SRGB_GAMMA_EXPONENT = 2.4
+private const val LUMINANCE_RED_WEIGHT = 0.2126
+private const val LUMINANCE_GREEN_WEIGHT = 0.7152
+private const val LUMINANCE_BLUE_WEIGHT = 0.0722
+private const val CONTRAST_LUMINANCE_OFFSET = 0.05
+
+private fun parseRgbHex(raw: String): RgbColor? {
+    if (!HEX_6_COLOR_PATTERN.matches(raw)) return null
+    val r = raw.substring(1, 3).toInt(16)
+    val g = raw.substring(3, 5).toInt(16)
+    val b = raw.substring(5, 7).toInt(16)
+    return RgbColor(r, g, b)
+}
+
+private fun formatRgbHex(color: RgbColor): String = String.format(Locale.US, "#%02X%02X%02X", color.r, color.g, color.b)
+
+private fun linearizeSrgbChannel(channel: Int): Double {
+    val srgb = channel / 255.0
+    return if (srgb <= SRGB_LINEAR_THRESHOLD) {
+        srgb / SRGB_LINEAR_DIVISOR
+    } else {
+        ((srgb + SRGB_GAMMA_OFFSET) / SRGB_GAMMA_SCALE).pow(SRGB_GAMMA_EXPONENT)
+    }
+}
+
+private fun relativeLuminance(color: RgbColor): Double =
+    LUMINANCE_RED_WEIGHT * linearizeSrgbChannel(color.r) +
+        LUMINANCE_GREEN_WEIGHT * linearizeSrgbChannel(color.g) +
+        LUMINANCE_BLUE_WEIGHT * linearizeSrgbChannel(color.b)
+
+private fun rgbContrastRatio(
+    a: RgbColor,
+    b: RgbColor,
+): Double {
+    val l1 = relativeLuminance(a)
+    val l2 = relativeLuminance(b)
+    val lighter = maxOf(l1, l2)
+    val darker = minOf(l1, l2)
+    return (lighter + CONTRAST_LUMINANCE_OFFSET) / (darker + CONTRAST_LUMINANCE_OFFSET)
+}
+
+private fun blendRgb(
+    from: RgbColor,
+    to: RgbColor,
+    fraction: Double,
+): RgbColor =
+    RgbColor(
+        r = (from.r + (to.r - from.r) * fraction).roundToInt().coerceIn(0, 255),
+        g = (from.g + (to.g - from.g) * fraction).roundToInt().coerceIn(0, 255),
+        b = (from.b + (to.b - from.b) * fraction).roundToInt().coerceIn(0, 255),
+    )
 
 private fun parseJsonObject(raw: String?): JSONObject? {
     val trimmed = raw?.trim().orEmpty()
