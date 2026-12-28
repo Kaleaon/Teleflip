@@ -4,7 +4,6 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.drinkless.tdlib.Client
@@ -23,7 +22,7 @@ import org.drinkless.tdlib.TdApi
 class SecretChatFlow(
     private val scope: CoroutineScope,
     private val tdClient: () -> Client?,
-    private val chats: StateFlow<List<ChatModel>>,
+    private val findChatById: (Long) -> ChatModel?,
     private val mutateChat: (Long, (ChatModel) -> ChatModel) -> Boolean,
     private val sendQuery: suspend (TdApi.Function<*>) -> TdApi.Object,
     private val cacheCreatedChat: (TdApi.Chat) -> ChatModel,
@@ -35,7 +34,7 @@ class SecretChatFlow(
         onResult: (ChatModel?, String?) -> Unit,
     ) {
         if (tdClient() == null) {
-            onResult(null, "TDLib is not initialized")
+            onResult(null, TelegramCallbackErrors.notInitialized("SecretChatFlow"))
             return
         }
         scope.launch {
@@ -62,7 +61,7 @@ class SecretChatFlow(
     ) {
         val preflightError =
             when {
-                tdClient() == null -> "TDLib is not initialized"
+                tdClient() == null -> TelegramCallbackErrors.notInitialized("SecretChatFlow")
                 secretChatId == 0 -> "Secret chat is not available"
                 else -> null
             }
@@ -107,7 +106,7 @@ class SecretChatFlow(
         scope.launch {
             try {
                 val validSeconds = seconds.coerceAtLeast(0)
-                val targetChat = chats.value.find { it.id == chatId }
+                val targetChat = findChatById(chatId)
                 if (targetChat != null && (targetChat.chatType == ChatType.GROUP || targetChat.chatType == ChatType.CHANNEL)) {
                     val me = sendQuery(TdApi.GetMe()) as? TdApi.User
                     if (me != null) {

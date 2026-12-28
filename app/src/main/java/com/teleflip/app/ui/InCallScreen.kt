@@ -195,25 +195,25 @@ class InCallScreen(
                 stopCallTimer()
             }
             CallState.EXCHANGING_KEYS -> {
-                tvStatus.text = "Exchanging encryption keys..."
+                tvStatus.setText(R.string.ui_incallscreen_exchanging_encryption_keys)
             }
             CallState.CONNECTING -> {
-                tvStatus.text = "Connecting audio..."
+                tvStatus.setText(R.string.ui_incallscreen_connecting_audio)
             }
             CallState.READY -> {
                 tvStatus.text =
                     CallLabels.inCallStatus(call.isVideo, formatCallDuration(call.durationSec))
             }
             CallState.HANGING_UP -> {
-                tvStatus.text = "Hanging up..."
+                tvStatus.setText(R.string.ui_incallscreen_hanging_up)
                 stopCallTimer()
             }
             CallState.DISCARDED -> {
-                tvStatus.text = "Call Ended (${formatCallDuration(hosts.state.callDurationSec())})"
+                tvStatus.text = tvStatus.context.getString(R.string.ui_incallscreen_call_ended, formatCallDuration(hosts.state.callDurationSec()))
                 stopCallTimer()
             }
             CallState.ERROR -> {
-                tvStatus.text = "Call Failed"
+                tvStatus.setText(R.string.ui_incallscreen_call_failed)
                 stopCallTimer()
             }
         }

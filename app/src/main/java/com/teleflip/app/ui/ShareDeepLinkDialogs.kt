@@ -9,10 +9,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.browser.DeepLinkDestination
 import com.teleflip.app.browser.DeepLinkRouter
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ProxyItem
+import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
@@ -160,7 +162,7 @@ class ShareDeepLinkDialogs(
                                 val summary = QrLoginLinkValidator.formatLinkedDeviceSummary(session)
                                 notify("Linked $summary", false)
                             } else {
-                                notify("Error: ${err ?: "Failed to link device"}", true)
+                                notify(UserErrorFormatter.formatCallbackError(err, "Failed to link device"), true)
                             }
                         }
                     },
@@ -269,7 +271,7 @@ class ShareDeepLinkDialogs(
                 val firstLine = parsed.text.substringBefore("\n").trim()
                 openShareChatPicker(parsed, emptyList(), firstLine.take(60))
                 if (parsed.wasTrimmed) {
-                    activity.window?.decorView?.announceForAccessibility(activity.getString(R.string.share_text_trimmed))
+                    AccessibilityAnnouncer.announce(activity.window?.decorView, activity.getString(R.string.share_text_trimmed))
                 }
             }
             is ShareIntentParser.ParsedShare.SingleFileShare -> {
@@ -419,7 +421,7 @@ class ShareDeepLinkDialogs(
                 onCancel = { files.forEach { it.delete() } },
             ),
         )
-        activity.window?.decorView?.announceForAccessibility(activity.getString(R.string.share_choose_chat))
+        AccessibilityAnnouncer.announce(activity.window?.decorView, activity.getString(R.string.share_choose_chat))
     }
 
     fun showChatPickerDialog(config: ChatPickerConfig) {

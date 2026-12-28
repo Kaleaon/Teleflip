@@ -14,7 +14,7 @@
         android:layout_height="match_parent"
         android:layout_margin="4dp"
         android:scaleType="fitCenter"
-        android:contentDescription="Sticker thumbnail" />
+        android:contentDescription="@string/layout_item_sticker_grid_sticker_thumbnail" />
 
     <TextView
         android:id="@+id/tv_sticker_emoji_fallback"

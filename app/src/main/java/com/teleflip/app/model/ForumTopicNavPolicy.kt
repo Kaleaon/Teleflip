@@ -200,31 +200,27 @@ object ForumTopicNavPolicy {
     fun topicLabel(
         topic: ForumTopicModel,
         activeTopicId: Long,
-    ): String {
+    ): UiText {
         val activeMark = if (topic.topicId == activeTopicId) "✓ " else ""
         val pinBadge = if (topic.isPinned) "📌 " else ""
         val unread = if (topic.unreadCount > 0) " (${topic.unreadCount} unread)" else ""
-        // Slices 518-519: unread mention / reaction /
-        // poll-vote counts share the chat-level spoken
-        // wording, parenthesized as one segment.
         val counts =
             ChatUnreadCountsLabel.contentDescription(
                 topic.unreadMentionCount,
                 topic.unreadReactionCount,
                 topic.unreadPollVoteCount,
             )
-                ?.let { " ($it)" } ?: ""
         val closed = if (topic.isClosed) " 🔒" else ""
         val autoNamed = if (topic.isNameImplicit) " (auto-named)" else ""
-        // Slice 520: an unsent draft in this topic,
-        // presence only, right after the name so it
-        // is heard before the unread counts.
         val draft = if (topic.hasDraft) " (draft)" else ""
-        // Slice 522: a muted topic says so right after
-        // the name, before the unread counts it will
-        // never alert about.
         val muted = if (topic.isMuted) " (muted)" else ""
-        return "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$muted$draft$unread$counts$closed"
+        val head = "$activeMark$pinBadge${topic.iconEmoji} ${topic.name}$autoNamed$muted$draft$unread"
+        return if (counts == null) {
+            UiText.of("$head$closed")
+        } else {
+            val parts = mutableListOf(UiText.of("$head ("), counts, UiText.of(")$closed"))
+            UiText.joined(parts, UiText.of(""))
+        }
     }
 
     /** Row wording for the flattened all-topics escape hatch. */

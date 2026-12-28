@@ -89,7 +89,7 @@ class ChatNotificationSettingsDialogTest {
         val btnToggleSound = dialog.findViewById<Button>(R.id.btn_toggle_sound_mute)
 
         // Initial button focus
-        assertEquals("Save", tvLeft.text.toString())
+        assertEquals("", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
         assertEquals("Cancel", tvRight.text.toString())
 
@@ -101,13 +101,13 @@ class ChatNotificationSettingsDialogTest {
 
         // Focus a button again
         btnToggleSound.requestFocus()
-        assertEquals("Save", tvLeft.text.toString())
+        assertEquals("", tvLeft.text.toString())
         assertEquals("Select", tvCenter.text.toString())
         assertEquals("Cancel", tvRight.text.toString())
     }
 
     @Test
-    fun testSoftkeyLeftOnButtonTriggersSave() {
+    fun testSoftkeyLeftOnButtonDoesNotSaveAndSaveButtonSavesViaCenter() {
         val dialog = ChatNotificationSettingsDialog(context, mockTelegramManager, 101L, "Test Chat")
         dialog.show()
 
@@ -118,8 +118,14 @@ class ChatNotificationSettingsDialogTest {
         val event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)
         val handled = dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, event)
 
-        assertTrue("Left softkey should be handled on button focus", handled)
-        assertFalse("Dialog should dismiss after saving via left softkey", dialog.isShowing)
+        assertTrue("Left softkey should be consumed as a no-op on button focus", handled)
+        assertTrue("Dialog should remain open when left softkey is pressed on button focus", dialog.isShowing)
+
+        val btnSave = dialog.findViewById<Button>(R.id.btn_save_notification_settings)
+        btnSave.requestFocus()
+        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+
+        assertFalse("Dialog should dismiss after saving via Save button", dialog.isShowing)
         verify(mockTelegramManager).setChatNotificationSettings(
             eq(101L),
             eq(3600),
@@ -325,5 +331,22 @@ class ChatNotificationSettingsDialogTest {
         dialog.dismiss()
         assertFalse(dialog.isShowing)
         assertFalse("dismiss() must commit pending input", engine.hasPendingInput)
+    }
+
+    @Test
+    fun testSelectRingtoneButton_opensNotificationTonePickerDialog() {
+        val dialog = ChatNotificationSettingsDialog(context, mockTelegramManager, 101L, "Test Chat")
+        dialog.show()
+
+        val btnSelectTone = dialog.findViewById<Button>(R.id.btn_select_ringtone)
+        btnSelectTone.performClick()
+
+        val latest = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(
+            "Clicking Ringtone should open NotificationTonePickerDialog",
+            latest is NotificationTonePickerDialog,
+        )
+        latest.dismiss()
+        dialog.dismiss()
     }
 }

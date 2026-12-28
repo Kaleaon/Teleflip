@@ -9,18 +9,18 @@ class GiftCountLabelTest {
     fun profileGiftsShowSuffixAndSpokenHint() {
         assertEquals(
             " · 1 profile gift",
-            GiftCountLabel.metaSuffix(1),
+            GiftCountLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "4 profile gifts",
-            GiftCountLabel.contentDescription(4),
+            GiftCountLabel.contentDescription(4).resolveForTest(),
         )
     }
 
     @Test
     fun noProfileGiftsRendersNothing() {
-        assertNull(GiftCountLabel.metaSuffix(0))
-        assertNull(GiftCountLabel.contentDescription(0))
-        assertNull(GiftCountLabel.metaSuffix(-1))
+        assertNull(GiftCountLabel.metaSuffix(0).resolveForTest())
+        assertNull(GiftCountLabel.contentDescription(0).resolveForTest())
+        assertNull(GiftCountLabel.metaSuffix(-1).resolveForTest())
     }
 }

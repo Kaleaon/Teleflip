@@ -24,7 +24,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="View Once"
+            android:text="@string/layout_dialog_view_once_media_view_once"
             android:textColor="?attr/tfTextPrimary"
             android:textSize="16sp"
             android:textStyle="bold"
@@ -41,7 +41,7 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:background="@drawable/bg_inbound_bubble"
-            android:text="1x View once"
+            android:text="@string/layout_dialog_view_once_media_1x_view_once"
             android:textColor="?attr/tfFocusGold"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -51,7 +51,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="🔒 Protected"
+            android:text="@string/layout_dialog_view_once_media_protected"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp" />
 
@@ -97,7 +97,7 @@
                 android:id="@+id/tv_view_once_status"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Loading view-once media…"
+                android:text="@string/layout_dialog_view_once_media_loading_view_once_media"
                 android:textColor="?attr/tfTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold"
@@ -178,7 +178,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:text="0:00 / 0:00"
+            android:text="@string/layout_dialog_view_once_media_0_00_0_00"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp" />
 
@@ -200,7 +200,7 @@
             android:id="@+id/tv_view_once_note"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Closes after viewing"
+            android:text="@string/layout_dialog_view_once_media_closes_after_viewing"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp" />
 

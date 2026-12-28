@@ -1,6 +1,5 @@
 package com.teleflip.app.ui
 
-import android.text.format.DateFormat
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
@@ -11,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DirectMessagesPolicy
 import com.teleflip.app.model.ForumTopicNavPolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.SavedMessagesPolicy
@@ -72,8 +72,9 @@ class ConversationPresenceReadFlow(
      */
     fun conversationStatusText(chat: ChatModel): String {
         if (chat.chatType != ChatType.DIRECT) return ""
-        val userId = telegramManager().getDirectChatUserId(chat.id) ?: return ""
-        return telegramManager().getUserStatus(userId)?.let { userStatusText(it, is24Hour = DateFormat.is24HourFormat(activity)) } ?: ""
+        val manager = telegramManager()
+        val userId = manager.getDirectChatUserId(chat.id) ?: return ""
+        return manager.getUserStatus(userId)?.let { userStatusText(it, is24Hour = manager.is24HourClock()) } ?: ""
     }
 
     /**
@@ -88,6 +89,8 @@ class ConversationPresenceReadFlow(
             chat.isSavedMessages || telegramManager().isSavedMessagesChat(chat.id) -> {
                 SavedMessagesPolicy.conversationSubtitle(telegramManager().activeSavedMessagesFilter.value)
             }
+            chat.isAdministeredDirectMessagesGroup && chat.activeTopicName.isNotBlank() ->
+                "💬 Direct Message: ${chat.activeTopicName}"
             chat.isForum && chat.activeTopicName.isNotBlank() -> "🧵 Topic: ${chat.activeTopicName}"
             chat.chatType == ChatType.CHANNEL -> "Channel"
             chat.chatType == ChatType.GROUP -> "Group"
@@ -188,6 +191,8 @@ class ConversationPresenceReadFlow(
                 telegramManager().activeSavedMessagesFilter.value.isActive
         return when {
             isSavedScoped -> telegramManager().savedMessagesScopedMessages.value
+            chat.isAdministeredDirectMessagesGroup && chat.activeTopicId != 0L ->
+                rawList.filter { DirectMessagesPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
             chat.isForum && chat.activeTopicId != 0L ->
                 rawList.filter { ForumTopicNavPolicy.belongsToTopic(it.messageThreadId, chat.activeTopicId) }
             else -> rawList

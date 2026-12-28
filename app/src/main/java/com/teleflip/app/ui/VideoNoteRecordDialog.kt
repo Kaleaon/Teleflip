@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.teleflip.app.R
@@ -62,7 +63,7 @@ class VideoNoteRecordDialog(
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
 
-        findViewById<TextView>(R.id.tv_video_note_title)?.text = "⭕ Video note to $chatTitle"
+        findViewById<TextView>(R.id.tv_video_note_title)?.let { it.text = it.context.getString(R.string.ui_videonoterecorddialog_video_note_to, chatTitle) }
         val preview = findViewById<SurfaceView>(R.id.sv_video_note_preview)
         previewSurfaceView = preview
         val callback =
@@ -92,6 +93,7 @@ class VideoNoteRecordDialog(
         timerLabel = findViewById(R.id.tv_video_note_timer)
         timerLabel.text = timerText(0)
         statusLabel = findViewById(R.id.tv_video_note_status)
+        statusLabel.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         statusLabel.text = idleStatusText()
         updateSoftkeys(recording = false)
         setCanceledOnTouchOutside(false)
@@ -106,8 +108,7 @@ class VideoNoteRecordDialog(
         return super.dispatchKeyEvent(event)
     }
 
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
+    override fun handleBackPress() {
         cancelAndClose()
     }
 
@@ -197,7 +198,7 @@ class VideoNoteRecordDialog(
         onChatAction(TdApi.ChatActionRecordingVideoNote())
         statusLabel.text = recordingStatusText()
         updateSoftkeys(recording = true)
-        statusLabel.announceForAccessibility("Video note recording started")
+        statusLabel.contentDescription = "Video note recording started"
     }
 
     private fun stopRecording() {
@@ -212,7 +213,7 @@ class VideoNoteRecordDialog(
         val isRecording = state == RecordingState.RECORDING || recorder.isRecording()
         statusLabel.text = if (isRecording) recordingStatusText() else idleStatusText()
         updateSoftkeys(recording = isRecording)
-        statusLabel.announceForAccessibility(if (isViewOnce) "View once enabled" else "View once disabled")
+        statusLabel.contentDescription = if (isViewOnce) "View once enabled" else "View once disabled"
     }
 
     private fun updateSoftkeys(recording: Boolean) {

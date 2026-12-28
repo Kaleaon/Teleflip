@@ -11,19 +11,19 @@ class VerificationWarningLabelTest {
         assertEquals(2, VerificationWarningLabel.stateOf(isScam = false, isFake = true))
         assertEquals(
             " · scam warning",
-            VerificationWarningLabel.metaSuffix(1),
+            VerificationWarningLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "warning, Telegram marked this chat as a scam",
-            VerificationWarningLabel.contentDescription(1),
+            VerificationWarningLabel.contentDescription(1).resolveForTest(),
         )
         assertEquals(
             " · fake warning",
-            VerificationWarningLabel.metaSuffix(2),
+            VerificationWarningLabel.metaSuffix(2).resolveForTest(),
         )
         assertEquals(
             "warning, Telegram marked this chat as fake",
-            VerificationWarningLabel.contentDescription(2),
+            VerificationWarningLabel.contentDescription(2).resolveForTest(),
         )
     }
 
@@ -31,9 +31,9 @@ class VerificationWarningLabelTest {
     fun unmarkedRendersNothingAndScamWins() {
         assertEquals(0, VerificationWarningLabel.stateOf(isScam = false, isFake = false))
         assertEquals(1, VerificationWarningLabel.stateOf(isScam = true, isFake = true))
-        assertNull(VerificationWarningLabel.metaSuffix(0))
-        assertNull(VerificationWarningLabel.contentDescription(0))
-        assertNull(VerificationWarningLabel.metaSuffix(3))
-        assertNull(VerificationWarningLabel.contentDescription(3))
+        assertNull(VerificationWarningLabel.metaSuffix(0).resolveForTest())
+        assertNull(VerificationWarningLabel.contentDescription(0).resolveForTest())
+        assertNull(VerificationWarningLabel.metaSuffix(3).resolveForTest())
+        assertNull(VerificationWarningLabel.contentDescription(3).resolveForTest())
     }
 }

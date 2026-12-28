@@ -7,49 +7,49 @@ import org.junit.Test
 class ViewCountLabelTest {
     @Test
     fun zeroCountsRenderNothing() {
-        assertNull(ViewCountLabel.metaSuffix(0, 0))
-        assertNull(ViewCountLabel.contentDescription(0, 0))
-        assertNull(ViewCountLabel.metaSuffix(-1, -2))
+        assertNull(ViewCountLabel.metaSuffix(0, 0).resolveForTest())
+        assertNull(ViewCountLabel.contentDescription(0, 0).resolveForTest())
+        assertNull(ViewCountLabel.metaSuffix(-1, -2).resolveForTest())
     }
 
     @Test
     fun viewsOnly() {
-        assertEquals(" 👁️ 42", ViewCountLabel.metaSuffix(42, 0))
-        assertEquals("42 views", ViewCountLabel.contentDescription(42, 0))
+        assertEquals(" 👁️ 42", ViewCountLabel.metaSuffix(42, 0).resolveForTest())
+        assertEquals("42 views", ViewCountLabel.contentDescription(42, 0).resolveForTest())
     }
 
     @Test
     fun viewsAndForwards() {
-        assertEquals(" 👁️ 1.2K ↗️ 34", ViewCountLabel.metaSuffix(1234, 34))
+        assertEquals(" 👁️ 1.2K ↗️ 34", ViewCountLabel.metaSuffix(1234, 34).resolveForTest())
         assertEquals(
             "1234 views, forwarded 34 times",
-            ViewCountLabel.contentDescription(1234, 34),
+            ViewCountLabel.contentDescription(1234, 34).resolveForTest(),
         )
     }
 
     @Test
     fun forwardsOnly() {
-        assertEquals(" ↗️ 7", ViewCountLabel.metaSuffix(0, 7))
-        assertEquals("forwarded 7 times", ViewCountLabel.contentDescription(0, 7))
+        assertEquals(" ↗️ 7", ViewCountLabel.metaSuffix(0, 7).resolveForTest())
+        assertEquals("forwarded 7 times", ViewCountLabel.contentDescription(0, 7).resolveForTest())
     }
 
     @Test
     fun repliesOnly() {
-        assertEquals(" 💬 5", ViewCountLabel.metaSuffix(0, 0, 5))
-        assertEquals("5 replies", ViewCountLabel.contentDescription(0, 0, 5))
-        assertEquals("1 reply", ViewCountLabel.contentDescription(0, 0, 1))
-        assertNull(ViewCountLabel.metaSuffix(0, 0, -3))
+        assertEquals(" 💬 5", ViewCountLabel.metaSuffix(0, 0, 5).resolveForTest())
+        assertEquals("5 replies", ViewCountLabel.contentDescription(0, 0, 5).resolveForTest())
+        assertEquals("1 reply", ViewCountLabel.contentDescription(0, 0, 1).resolveForTest())
+        assertNull(ViewCountLabel.metaSuffix(0, 0, -3).resolveForTest())
     }
 
     @Test
     fun viewsForwardsAndReplies() {
         assertEquals(
             " 👁️ 1.2K ↗️ 34 💬 1.5K",
-            ViewCountLabel.metaSuffix(1234, 34, 1500),
+            ViewCountLabel.metaSuffix(1234, 34, 1500).resolveForTest(),
         )
         assertEquals(
             "1234 views, forwarded 34 times, 1500 replies",
-            ViewCountLabel.contentDescription(1234, 34, 1500),
+            ViewCountLabel.contentDescription(1234, 34, 1500).resolveForTest(),
         )
     }
 
@@ -57,7 +57,7 @@ class ViewCountLabelTest {
     fun singularSpokenForms() {
         assertEquals(
             "1 view, forwarded once, 1 reply",
-            ViewCountLabel.contentDescription(1, 1, 1),
+            ViewCountLabel.contentDescription(1, 1, 1).resolveForTest(),
         )
     }
 

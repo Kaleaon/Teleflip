@@ -1,5 +1,7 @@
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /**
  * Display label for a members-only poll. TDLib carries
  * this in `Poll.membersOnly`; the flag was dropped
@@ -13,12 +15,12 @@ object PollMembersOnlyLabel {
      * Poll-badge suffix, e.g. " \u00b7 Members only"
      * \u2014 or null for an ordinary poll.
      */
-    fun badgeSuffix(membersOnly: Boolean): String? = if (membersOnly) " \u00b7 Members only" else null
+    fun badgeSuffix(membersOnly: Boolean): UiText? = if (membersOnly) UiText.resource(R.string.label_poll_members_only_members_only) else null
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(membersOnly: Boolean): String? =
+    fun contentDescription(membersOnly: Boolean): UiText? =
         if (membersOnly) {
-            "members-only poll"
+            UiText.resource(R.string.label_poll_members_only_members_only_poll)
         } else {
             null
         }

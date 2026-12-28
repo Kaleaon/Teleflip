@@ -166,6 +166,7 @@ class KeypadReferenceTest {
 
         val chatList = text.substringAfter("IN CHAT LIST").substringBefore("IN CONVERSATION")
         assertTrue("Chat List must map Key 0 to Settings", chatList.contains("Key 0 — Open Settings"))
+        assertTrue("Chat List must map Key * to global search", chatList.contains("Key * — Open global search"))
         assertTrue("Chat List must map Key # to next unread", chatList.contains("Key # — Jump to next unread chat"))
         assertTrue("Chat List must map Call / Green Button to Calls", chatList.contains("Call / Green Button — Open Calls"))
 
@@ -261,10 +262,10 @@ class KeypadReferenceTest {
 
     @Test
     fun settingsButtonIsKeypadOperable() {
-        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val file = repoFile("app/src/main/res/layout/view_settings_cat_appearance.xml")
         val doc = parseXml(file)
         val node = findNodeById(doc, "@+id/btn_keypad")
-        assertNotNull("btn_keypad should exist in view_settings.xml", node)
+        assertNotNull("btn_keypad should exist in view_settings_cat_appearance.xml", node)
         assertEquals("btn_keypad must be a Button", "Button", node?.nodeName)
         assertEquals(
             "btn_keypad must be focusable for D-pad navigation",
@@ -282,7 +283,7 @@ class KeypadReferenceTest {
             node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
         )
         val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
-        assertTrue("btn_keypad label must name the keypad (\"⌨️ Keypad\")", text.startsWith("⌨️ Keypad"))
+        assertEquals("btn_keypad label must name the keypad", "@string/layout_view_settings_keypad_reference", text)
     }
 
     @Test

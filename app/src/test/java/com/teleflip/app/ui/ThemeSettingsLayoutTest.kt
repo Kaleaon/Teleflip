@@ -80,10 +80,10 @@ class ThemeSettingsLayoutTest {
 
     @Test
     fun themeButtonIsKeypadOperable() {
-        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val file = repoFile("app/src/main/res/layout/view_settings_cat_appearance.xml")
         val doc = parseXml(file)
         val node = findNodeById(doc, "@+id/btn_theme")
-        assertNotNull("btn_theme should exist in view_settings.xml", node)
+        assertNotNull("btn_theme should exist in view_settings_cat_appearance.xml", node)
         assertEquals("btn_theme must be a Button", "Button", node?.nodeName)
         assertEquals(
             "btn_theme must be focusable for D-pad navigation",
@@ -101,15 +101,15 @@ class ThemeSettingsLayoutTest {
             node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
         )
         val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
-        assertTrue("btn_theme label must name the theme (\"🎨 Theme: …\")", text.startsWith("🎨 Theme: "))
+        assertEquals("btn_theme label must name the theme", "@string/layout_view_settings_theme_teleflip_dark", text)
     }
 
     @Test
     fun nightModeButtonIsKeypadOperableAndChained() {
-        val file = repoFile("app/src/main/res/layout/view_settings.xml")
+        val file = repoFile("app/src/main/res/layout/view_settings_cat_appearance.xml")
         val doc = parseXml(file)
         val node = findNodeById(doc, "@+id/btn_night_mode")
-        assertNotNull("btn_night_mode should exist in view_settings.xml", node)
+        assertNotNull("btn_night_mode should exist in view_settings_cat_appearance.xml", node)
         assertEquals("btn_night_mode must be a Button", "Button", node?.nodeName)
         assertEquals(
             "btn_night_mode must be focusable for D-pad navigation",
@@ -127,7 +127,7 @@ class ThemeSettingsLayoutTest {
             node?.attributes?.getNamedItemNS(androidNs, "textColor")?.nodeValue,
         )
         val text = node?.attributes?.getNamedItemNS(androidNs, "text")?.nodeValue ?: ""
-        assertTrue("btn_night_mode label must name the mode", text.startsWith("🌙 Night Mode: "))
+        assertEquals("btn_night_mode label must name the mode", "@string/layout_view_settings_night_mode_off", text)
         assertEquals(
             "btn_night_mode focus up must be the theme button",
             "@id/btn_theme",
@@ -220,18 +220,18 @@ class ThemeSettingsLayoutTest {
 
     @Test
     fun duplicateButtonsRemovedAndPrivacyRowsStandardized() {
-        val file = repoFile("app/src/main/res/layout/view_settings.xml")
-        val doc = parseXml(file)
+        val hubDoc = parseXml(repoFile("app/src/main/res/layout/view_settings.xml"))
+        val privacyDoc = parseXml(repoFile("app/src/main/res/layout/view_settings_cat_privacy.xml"))
 
         assertEquals(
             "btn_edit_profile must be removed from view_settings.xml",
             null,
-            findNodeById(doc, "@+id/btn_edit_profile"),
+            findNodeById(hubDoc, "@+id/btn_edit_profile"),
         )
         assertEquals(
             "btn_back_to_chats must be removed from view_settings.xml",
             null,
-            findNodeById(doc, "@+id/btn_back_to_chats"),
+            findNodeById(hubDoc, "@+id/btn_back_to_chats"),
         )
 
         val privacyButtons =
@@ -242,8 +242,8 @@ class ThemeSettingsLayoutTest {
                 "@+id/btn_two_step",
             )
         for (id in privacyButtons) {
-            val node = findNodeById(doc, id)
-            assertNotNull("$id should exist in view_settings.xml", node)
+            val node = findNodeById(privacyDoc, id)
+            assertNotNull("$id should exist in view_settings_cat_privacy.xml", node)
             assertEquals(
                 "$id must use 13sp textSize",
                 "13sp",

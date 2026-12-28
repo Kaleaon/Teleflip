@@ -7,8 +7,8 @@ import org.junit.Test
 class BusinessInfoLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(BusinessInfoLabel.metaSuffix(false))
-        assertNull(BusinessInfoLabel.contentDescription(false))
+        assertNull(BusinessInfoLabel.metaSuffix(false).resolveForTest())
+        assertNull(BusinessInfoLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
@@ -40,11 +40,11 @@ class BusinessInfoLabelTest {
     fun setRendersSuffixAndSpokenForm() {
         assertEquals(
             " · business info",
-            BusinessInfoLabel.metaSuffix(true),
+            BusinessInfoLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "business info",
-            BusinessInfoLabel.contentDescription(true),
+            BusinessInfoLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

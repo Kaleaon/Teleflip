@@ -7,27 +7,27 @@ import org.junit.Test
 class PollOptionMediaLabelTest {
     @Test
     fun knownKindsShowLabelAndSuffix() {
-        assertEquals("has photo", PollOptionMediaLabel.mediaLabel("photo"))
-        assertEquals(" · has video", PollOptionMediaLabel.lineSuffix("video"))
-        assertEquals("has link", PollOptionMediaLabel.mediaLabel(" Link "))
+        assertEquals("has photo", PollOptionMediaLabel.mediaLabel("photo").resolveForTest())
+        assertEquals(" · has video", PollOptionMediaLabel.lineSuffix("video").resolveForTest())
+        assertEquals("has link", PollOptionMediaLabel.mediaLabel(" Link ").resolveForTest())
     }
 
     @Test
     fun unknownKindStillSaysMediaAttached() {
-        assertEquals("has media", PollOptionMediaLabel.mediaLabel("media"))
-        assertEquals(" · has media", PollOptionMediaLabel.lineSuffix("hologram"))
+        assertEquals("has media", PollOptionMediaLabel.mediaLabel("media").resolveForTest())
+        assertEquals(" · has media", PollOptionMediaLabel.lineSuffix("hologram").resolveForTest())
     }
 
     @Test
     fun noMediaRendersNothing() {
-        assertNull(PollOptionMediaLabel.mediaLabel(""))
-        assertEquals("", PollOptionMediaLabel.lineSuffix("  "))
+        assertNull(PollOptionMediaLabel.mediaLabel("").resolveForTest())
+        assertEquals("", PollOptionMediaLabel.lineSuffix("  ").resolveForTest())
     }
 
     @Test
     fun pollOptionDefaultsToNoMedia() {
         val option = PollOption(text = "Red")
         assertEquals("", option.mediaKind)
-        assertEquals(" · has photo", PollOptionMediaLabel.lineSuffix(option.copy(mediaKind = "photo").mediaKind))
+        assertEquals(" · has photo", PollOptionMediaLabel.lineSuffix(option.copy(mediaKind = "photo").mediaKind).resolveForTest())
     }
 }

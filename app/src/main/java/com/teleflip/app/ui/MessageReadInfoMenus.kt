@@ -3,7 +3,9 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.messageReadDate
@@ -57,7 +59,7 @@ class MessageReadInfoMenus(
             display(result) { readDate ->
                 menu(
                     "Read Info\n${formatReadDate(readDate)}",
-                    listOf(MenuOption(1, "Close") {}),
+                    listOf(MenuOption(1, UiText.resource(R.string.menu_message_read_info_menus_close)) {}),
                 )
             }
         }

@@ -3,11 +3,13 @@
 package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
+import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.StarGiftPolicy
 import com.teleflip.app.model.StarsPaymentErrorMatcher
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.availableGifts
@@ -193,21 +195,21 @@ class StarGiftDialogs(
         }
         if (page.nextOffset.isNotBlank()) {
             options.add(
-                MenuOption(options.size + 1, "Next Page ►") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_gift_dialogs_next_page)) {
                     loadReceivedGiftsPage(page.ownerId, page.offsetHistory + page.nextOffset)
                 },
             )
         }
         if (page.offsetHistory.size > 1) {
             options.add(
-                MenuOption(options.size + 1, "◄ Previous Page") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_gift_dialogs_previous_page)) {
                     loadReceivedGiftsPage(page.ownerId, page.offsetHistory.dropLast(1))
                 },
             )
         }
         if (options.isEmpty()) {
-            options.add(MenuOption(1, "No received Star Gifts yet") {})
-            options.add(MenuOption(2, "✨ Send a Star Gift") { openSendGiftFlow() })
+            options.add(MenuOption(1, UiText.resource(R.string.menu_star_gift_dialogs_no_received_star_gifts_yet)) {})
+            options.add(MenuOption(2, UiText.resource(R.string.menu_star_gift_dialogs_send_a_star_gift)) { openSendGiftFlow() })
         }
         val title = "🎁 Received Gifts • Page ${page.offsetHistory.size} (${page.totalCount} total)"
         menu(title, options)
@@ -258,7 +260,14 @@ class StarGiftDialogs(
         }
         if (rules.canConvert) {
             options.add(
-                MenuOption(options.size + 1, "Convert to ${rules.convertStarCount} ${starUnit(rules.convertStarCount)}") {
+                MenuOption(
+                    options.size + 1,
+                    UiText.resource(
+                        R.string.menu_star_gift_dialogs_convert_to,
+                        rules.convertStarCount,
+                        starUnit(rules.convertStarCount),
+                    ),
+                ) {
                     confirmConvertGift(summary, refresh)
                 },
             )
@@ -266,7 +275,7 @@ class StarGiftDialogs(
         if (rules.canSendBack) {
             val senderName = summary.senderLabel.trim().ifEmpty { "Sender" }
             options.add(
-                MenuOption(options.size + 1, "Send Star Gift to $senderName") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_gift_dialogs_send_star_gift_to, senderName)) {
                     val targetOwner = summarySender(summary)
                     if (targetOwner != null) {
                         loadAvailableGifts(targetOwner, senderName)
@@ -276,12 +285,12 @@ class StarGiftDialogs(
         }
         if (page != null) {
             options.add(
-                MenuOption(options.size + 1, "Back to Received Gifts (${page.totalCount})") {
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_star_gift_dialogs_back_to_received_gifts, page.totalCount)) {
                     loadReceivedGiftsPage(page.ownerId, page.offsetHistory)
                 },
             )
         } else {
-            options.add(MenuOption(options.size + 1, "Browse Received Gifts") { openReceivedGifts() })
+            options.add(MenuOption(options.size + 1, UiText.resource(R.string.menu_star_gift_dialogs_browse_received_gifts)) { openReceivedGifts() })
         }
         val header = "Received Gift\n${StarGiftPolicy.giftSummaryHeader(summary)}"
         menu(header, options)

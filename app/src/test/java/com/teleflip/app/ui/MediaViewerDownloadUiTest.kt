@@ -5,6 +5,7 @@ import android.media.MediaPlayer
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.widget.Button
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.VideoView
@@ -356,5 +357,168 @@ class MediaViewerDownloadUiTest {
         assertEquals(View.GONE, tvPrompt.visibility)
 
         dialog.dismiss()
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun pendingPhotoAndVideoControlsDisabledAndRecoverFocusOnDownload() {
+        var saveCalls = 0
+        val pendingPhoto = pendingMessage(MediaType.PHOTO, fileId = 801)
+        val photoDialog =
+            MediaViewerDialog(
+                context = context,
+                message = pendingPhoto,
+                onSaveMedia = { saveCalls++ },
+                onRequestDownload = {},
+            )
+        photoDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val btnZoomIn = photoDialog.findViewById<Button>(R.id.btn_zoom_in)
+        val btnPhotoSave = photoDialog.findViewById<Button>(R.id.btn_save)
+        assertFalse(btnZoomIn.isEnabled)
+        assertFalse(btnZoomIn.isFocusable)
+        assertFalse(btnZoomIn.isFocused)
+        assertFalse(btnPhotoSave.isEnabled)
+
+        photoDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        photoDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertFalse(btnZoomIn.isFocused)
+        btnPhotoSave.callOnClick()
+        assertEquals(0, saveCalls)
+
+        val photoFile = tempFolder.newFile("ready_photo.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        photoDialog.updateMessage(pendingPhoto.copy(mediaFilePath = photoFile.absolutePath))
+        awaitCondition { btnZoomIn.isEnabled && btnZoomIn.isFocused }
+
+        assertTrue(btnZoomIn.isEnabled)
+        assertTrue(btnZoomIn.isFocusable)
+        assertTrue(btnZoomIn.isFocused)
+        assertTrue(btnPhotoSave.isEnabled)
+        btnPhotoSave.performClick()
+        assertEquals(1, saveCalls)
+        photoDialog.dismiss()
+
+        val pendingVideo = pendingMessage(MediaType.VIDEO, fileId = 802)
+        val videoDialog =
+            MediaViewerDialog(
+                context = context,
+                message = pendingVideo,
+                onSaveMedia = { saveCalls++ },
+                onRequestDownload = {},
+            )
+        videoDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val btnPlayPause = videoDialog.findViewById<Button>(R.id.btn_viewer_play_pause)
+        val btnVideoSave = videoDialog.findViewById<Button>(R.id.btn_viewer_save)
+        assertFalse(btnPlayPause.isEnabled)
+        assertFalse(btnPlayPause.isFocusable)
+        assertFalse(btnPlayPause.isFocused)
+        assertFalse(btnVideoSave.isEnabled)
+
+        videoDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        videoDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertFalse(btnPlayPause.isFocused)
+        btnVideoSave.callOnClick()
+        assertEquals(1, saveCalls)
+
+        val videoFile = tempFolder.newFile("ready_video.mp4").apply { writeBytes(byteArrayOf(4, 5, 6)) }
+        videoDialog.updateMessage(pendingVideo.copy(mediaFilePath = videoFile.absolutePath))
+        awaitCondition { btnPlayPause.isEnabled && btnPlayPause.isFocused }
+
+        assertTrue(btnPlayPause.isEnabled)
+        assertTrue(btnPlayPause.isFocused)
+        assertTrue(btnVideoSave.isEnabled)
+        btnVideoSave.performClick()
+        assertEquals(2, saveCalls)
+        videoDialog.dismiss()
+    }
+
+    @Test
+    fun steppingToUndownloadedPlaylistItemDisablesControlsAndClearsFocus() {
+        val readyFile = tempFolder.newFile("playlist_ready.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val readyPhoto = pendingMessage(MediaType.PHOTO, fileId = 810).copy(id = 11L, mediaFilePath = readyFile.absolutePath)
+        val pendingPhoto = pendingMessage(MediaType.PHOTO, fileId = 811).copy(id = 12L)
+        val dialog =
+            MediaViewerDialog(
+                context = context,
+                message = readyPhoto,
+                onSaveMedia = {},
+                onRequestDownload = {},
+                playlist = listOf(readyPhoto, pendingPhoto),
+                playlistPosition = 0,
+            )
+        dialog.show()
+        val btnZoomIn = dialog.findViewById<Button>(R.id.btn_zoom_in)
+        awaitCondition { btnZoomIn.isEnabled && btnZoomIn.isFocused }
+
+        assertTrue(btnZoomIn.isEnabled)
+        assertTrue(btnZoomIn.isFocused)
+
+        assertTrue(dialog.stepPicture(1))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(btnZoomIn.isEnabled)
+        assertFalse(btnZoomIn.isFocused)
+        assertFalse(dialog.findViewById<Button>(R.id.btn_save).isEnabled)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun retryLeftSoftkeyClearedWithoutOptionsAndKeepsActionsWithOptions() {
+        val failedMap =
+            mapOf(
+                901 to DownloadProgress(fileId = 901, downloadedBytes = 0L, totalBytes = 1024L, isActive = false, isFailed = true),
+                902 to DownloadProgress(fileId = 902, downloadedBytes = 0L, totalBytes = 1024L, isActive = false, isFailed = true),
+            )
+        val progressFlow = MutableStateFlow(failedMap)
+
+        for ((mediaType, fileId) in listOf(MediaType.PHOTO to 901, MediaType.VIDEO to 902)) {
+            val noOptionsDialog =
+                MediaViewerDialog(
+                    context = context,
+                    message = pendingMessage(mediaType, fileId = fileId),
+                    onSaveMedia = {},
+                    onRequestDownload = {},
+                    downloadProgress = progressFlow,
+                )
+            noOptionsDialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val tvLeftNoOpt = noOptionsDialog.findViewById<TextView>(R.id.tv_softkey_left)
+            assertEquals("", tvLeftNoOpt.text.toString())
+            assertFalse(tvLeftNoOpt.isEnabled)
+            assertEquals("Retry", noOptionsDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
+            noOptionsDialog.dismiss()
+
+            var optionsCalls = 0
+            val withOptionsDialog =
+                MediaViewerDialog(
+                    context = context,
+                    message = pendingMessage(mediaType, fileId = fileId),
+                    onSaveMedia = {},
+                    onRequestDownload = {},
+                    onOptions = { optionsCalls++ },
+                    downloadProgress = progressFlow,
+                )
+            withOptionsDialog.show()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val tvLeftWithOpt = withOptionsDialog.findViewById<TextView>(R.id.tv_softkey_left)
+            assertEquals("Actions", tvLeftWithOpt.text.toString())
+            assertTrue(tvLeftWithOpt.isEnabled)
+            withOptionsDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU))
+            assertEquals(1, optionsCalls)
+            withOptionsDialog.dismiss()
+        }
     }
 }

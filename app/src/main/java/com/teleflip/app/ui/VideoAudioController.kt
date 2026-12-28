@@ -56,7 +56,8 @@ internal class VideoAudioController(
     // still muted from an earlier dialog the first `5` re-sends
     // mute and announces "Muted" truthfully, and the next press
     // un-mutes.
-    private var isVideoMuted = false
+    internal var isVideoMuted = false
+        private set
 
     /**
      * Raises (`delta` > 0) or lowers the `STREAM_MUSIC` volume one

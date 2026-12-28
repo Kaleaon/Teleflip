@@ -9,18 +9,18 @@ class UnrestrictBoostLabelTest {
     fun neededBoostsShowSuffixAndSpokenHint() {
         assertEquals(
             " · 1 boost to unrestrict",
-            UnrestrictBoostLabel.metaSuffix(1),
+            UnrestrictBoostLabel.metaSuffix(1).resolveForTest(),
         )
         assertEquals(
             "3 boosts to unrestrict",
-            UnrestrictBoostLabel.contentDescription(3),
+            UnrestrictBoostLabel.contentDescription(3).resolveForTest(),
         )
     }
 
     @Test
     fun noneNeededRendersNothing() {
-        assertNull(UnrestrictBoostLabel.metaSuffix(0))
-        assertNull(UnrestrictBoostLabel.contentDescription(0))
-        assertNull(UnrestrictBoostLabel.metaSuffix(-1))
+        assertNull(UnrestrictBoostLabel.metaSuffix(0).resolveForTest())
+        assertNull(UnrestrictBoostLabel.contentDescription(0).resolveForTest())
+        assertNull(UnrestrictBoostLabel.metaSuffix(-1).resolveForTest())
     }
 }

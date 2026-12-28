@@ -83,23 +83,26 @@ class AddContactDialogTest {
         val dialog = AddContactDialog(context) { _, _, _ -> }
         dialog.show()
 
-        val modeAnnouncements =
-            shadowAm.sentAccessibilityEvents
-                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT }
-                .flatMap { it.text }
-                .map { it.toString() }
-                .filter { it.startsWith("Input mode ") }
-        assertTrue(
-            "Opening AddContactDialog should emit at most one mode announcement, got $modeAnnouncements",
-            modeAnnouncements.size <= 1,
-        )
-
         val livFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name)
         val livLast = dialog.findViewById<LabeledInputView>(R.id.liv_contact_last_name)
         val livPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone)
         val btnSave = dialog.findViewById<Button>(R.id.btn_contact_save)
         val etFirst = livFirst.editText
         val etPhone = livPhone.editText
+
+        val modeUpdates =
+            shadowAm.sentAccessibilityEvents
+                .filter { it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED }
+                .mapNotNull { it.contentDescription?.toString() }
+                .filter { it.startsWith("Input mode ") }
+        assertTrue(
+            "Opening AddContactDialog should emit at most one mode live-region update, got $modeUpdates",
+            modeUpdates.size <= 1,
+        )
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, livFirst.modeView.accessibilityLiveRegion)
+        assertEquals("Input mode Abc", livFirst.modeView.contentDescription?.toString())
+        assertEquals(null, livLast.modeView.contentDescription)
+        assertEquals(null, livPhone.modeView.contentDescription)
 
         // Initially focused first-name field shows its own badge; other fields remain hidden
         assertEquals(View.VISIBLE, livFirst.modeView.visibility)
@@ -351,5 +354,80 @@ class AddContactDialogTest {
         assertEquals("First name is required", AddContactDialog.validateContactInput("", "", requirePhone = false))
         assertEquals(null, AddContactDialog.validateContactInput("Alice", "", requirePhone = false))
         assertEquals(null, AddContactDialog.validateContactInput("Alice", "+15551234567", requirePhone = false))
+    }
+
+    @Test
+    fun testPhoneFieldZeroMultiTapCyclesToPlusAndCommitsBeforeNextDigit() {
+        val dialog = AddContactDialog(context) { _, _, _ -> }
+        dialog.show()
+
+        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
+        etPhone.requestFocus()
+
+        // First press of 0 inserts '0' as pending multi-tap input
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
+        assertEquals("0", etPhone.text.toString())
+        assertTrue(dialog.hasPendingKeypadInput())
+
+        // Second press of 0 within timeout cycles '0' to '+'
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
+        assertEquals("+", etPhone.text.toString())
+        assertTrue(dialog.hasPendingKeypadInput())
+
+        // Pressing another digit commits '+' and appends the digit
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_1)))
+        assertEquals("+1", etPhone.text.toString())
+        assertFalse(dialog.hasPendingKeypadInput())
+
+        // Pressing 0 once followed by another digit commits '0' before the next digit
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
+        assertEquals("+10", etPhone.text.toString())
+        assertTrue(dialog.hasPendingKeypadInput())
+
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_5)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_5)))
+        assertEquals("+105", etPhone.text.toString())
+        assertFalse(dialog.hasPendingKeypadInput())
+
+        dialog.dismiss()
+    }
+
+    @Test
+    fun testSubmitViaDpadCenterCommitsPendingPhonePlusBeforeOnSave() {
+        var savedFirst = ""
+        var savedLast = ""
+        var savedPhone = ""
+        val dialog =
+            AddContactDialog(context) { first, last, phone ->
+                savedFirst = first
+                savedLast = last
+                savedPhone = phone
+            }
+        dialog.show()
+
+        val etFirst = dialog.findViewById<LabeledInputView>(R.id.liv_contact_first_name).editText
+        val etPhone = dialog.findViewById<LabeledInputView>(R.id.liv_contact_phone).editText
+        etFirst.setText("Alice")
+
+        etPhone.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_0)))
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_0)))
+        assertEquals("+", etPhone.text.toString())
+        assertTrue(dialog.hasPendingKeypadInput())
+
+        // Submit via center softkey while '+' is still pending
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+
+        assertFalse(dialog.hasPendingKeypadInput())
+        assertFalse(dialog.isShowing)
+        assertEquals("Alice", savedFirst)
+        assertEquals("", savedLast)
+        assertEquals("+", savedPhone)
     }
 }

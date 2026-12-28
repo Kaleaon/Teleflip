@@ -7,19 +7,19 @@ import org.junit.Test
 class CustomStorySoundLabelTest {
     @Test
     fun noneRendersNothing() {
-        assertNull(CustomStorySoundLabel.metaSuffix(false))
-        assertNull(CustomStorySoundLabel.contentDescription(false))
+        assertNull(CustomStorySoundLabel.metaSuffix(false).resolveForTest())
+        assertNull(CustomStorySoundLabel.contentDescription(false).resolveForTest())
     }
 
     @Test
     fun customRendersSuffixAndSpokenForm() {
         assertEquals(
             " · custom story sound",
-            CustomStorySoundLabel.metaSuffix(true),
+            CustomStorySoundLabel.metaSuffix(true).resolveForTest(),
         )
         assertEquals(
             "custom story sound",
-            CustomStorySoundLabel.contentDescription(true),
+            CustomStorySoundLabel.contentDescription(true).resolveForTest(),
         )
     }
 }

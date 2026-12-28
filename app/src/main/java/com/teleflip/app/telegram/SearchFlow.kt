@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatSecondaryMetadata
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
@@ -764,11 +765,14 @@ private fun buildContactPreviewChat(user: TdApi.User): ChatModel {
         avatarPath = avatarPath,
         avatarFileId = smallPhoto?.id ?: 0,
         isPremium = user.isPremium,
-        isVerified = user.verificationStatus?.isVerified ?: false,
-        isBot = user.type is TdApi.UserTypeBot,
-        isContact = user.isContact,
-        isMutualContact = user.isMutualContact,
-        publicUsername = PublicUsernameLabel.normalize(user.usernames?.activeUsernames),
+        secondaryMetadata =
+            ChatSecondaryMetadata(
+                isVerified = user.verificationStatus?.isVerified ?: false,
+                isBot = user.type is TdApi.UserTypeBot,
+                isContact = user.isContact,
+                isMutualContact = user.isMutualContact,
+                publicUsername = PublicUsernameLabel.normalize(user.usernames?.activeUsernames),
+            ).orNullIfEmpty(),
     )
 }
 

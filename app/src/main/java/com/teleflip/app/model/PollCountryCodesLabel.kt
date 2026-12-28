@@ -1,20 +1,8 @@
 package com.teleflip.app.model
 
-/**
- * Display label for the countries whose users may vote
- * in a poll. TDLib carries this in `Poll.countryCodes`
- * (two-letter ISO codes; empty means everyone may
- * vote); the list was dropped everywhere, so a
- * country-limited poll looked open to all. Display
- * only; rendering it never marks anything read and
- * never attempts a vote.
- */
+import com.teleflip.app.R
+
 object PollCountryCodesLabel {
-    /**
-     * Encode the TDLib codes for the model/cache as a
-     * comma-joined string, e.g. "US,CA" — or "" when
-     * voting is open to every country.
-     */
     fun encode(codes: Array<String>?): String =
         codes
             ?.map { it.trim().uppercase() }
@@ -23,13 +11,7 @@ object PollCountryCodesLabel {
             ?.joinToString(",")
             .orEmpty()
 
-    /**
-     * Poll-badge suffix, e.g. " \u00b7 Voters: US, CA"
-     * (capped at three codes plus a "+N" tail so the
-     * badge stays flip-screen sized) \u2014 or null
-     * when voting is open to every country.
-     */
-    fun badgeSuffix(encoded: String): String? {
+    fun badgeSuffix(encoded: String): UiText? {
         val codes =
             encoded.split(",").map { it.trim().uppercase() }
                 .filter { it.isNotEmpty() }.distinct()
@@ -37,12 +19,23 @@ object PollCountryCodesLabel {
         val shown = codes.take(3).joinToString(", ")
         val extra = codes.size - 3
         return if (extra > 0) {
-            " \u00b7 Voters: $shown +$extra"
+            UiText.resource(R.string.label_poll_voters_badge_extra, shown, extra)
         } else {
-            " \u00b7 Voters: $shown"
+            UiText.resource(R.string.label_poll_voters_badge, shown)
         }
     }
 
-    /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(encoded: String): String? = badgeSuffix(encoded)?.removePrefix(" \u00b7 ")?.lowercase()
+    fun contentDescription(encoded: String): UiText? {
+        val codes =
+            encoded.split(",").map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }.distinct()
+        if (codes.isEmpty()) return null
+        val shown = codes.take(3).joinToString(", ")
+        val extra = codes.size - 3
+        return if (extra > 0) {
+            UiText.resource(R.string.label_poll_voters_cd_extra, shown, extra)
+        } else {
+            UiText.resource(R.string.label_poll_voters_cd, shown)
+        }
+    }
 }

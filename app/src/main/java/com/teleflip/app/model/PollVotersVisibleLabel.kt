@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.model
 
+import com.teleflip.app.R
+
 /*
  * Voters-visible label for a poll (slice 575).
  * TdApi.Poll.canGetVoters was dropped in
@@ -25,12 +27,12 @@ object PollVotersVisibleLabel {
      * visible" -- or null when the voter
      * list cannot be seen.
      */
-    fun badgeSuffix(canGetVoters: Boolean): String? = if (canGetVoters) " · Voters visible" else null
+    fun badgeSuffix(canGetVoters: Boolean): UiText? = if (canGetVoters) UiText.resource(R.string.label_poll_voters_visible_voters_visible) else null
 
     /** Spoken form for accessibility, or null if none. */
-    fun contentDescription(canGetVoters: Boolean): String? =
+    fun contentDescription(canGetVoters: Boolean): UiText? =
         if (canGetVoters) {
-            "voter list is visible"
+            UiText.resource(R.string.label_poll_voters_visible_voter_list_is_visible)
         } else {
             null
         }

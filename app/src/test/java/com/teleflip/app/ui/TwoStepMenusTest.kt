@@ -10,6 +10,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
+import com.teleflip.app.model.resolveForTest
 import com.teleflip.app.telegram.TelegramFeatures
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
@@ -96,13 +98,13 @@ class TwoStepMenusTest {
         val offState = TdApi.PasswordState(false, "", false, false, null, "", 0)
         assertEquals(
             "Two-step verification: Off\nRecovery email: Not set",
-            TwoStepMenus.buildHeader(offState),
+            TwoStepMenus.buildHeader(offState).resolveForTest(),
         )
 
         val verifiedState = TdApi.PasswordState(true, "Blue flip phone", true, false, null, "", 0)
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified",
-            TwoStepMenus.buildHeader(verifiedState),
+            TwoStepMenus.buildHeader(verifiedState).resolveForTest(),
         )
 
         val pendingState =
@@ -117,7 +119,7 @@ class TwoStepMenusTest {
             )
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Pending (j***@example.com)",
-            TwoStepMenus.buildHeader(pendingState),
+            TwoStepMenus.buildHeader(pendingState).resolveForTest(),
         )
 
         val resetEpoch = 1_700_000_000
@@ -128,14 +130,14 @@ class TwoStepMenusTest {
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
                 "Password reset pending: takes effect $resetDate",
-            TwoStepMenus.buildHeader(resetState),
+            TwoStepMenus.buildHeader(resetState).resolveForTest(),
         )
 
         val passportState = TdApi.PasswordState(true, "Blue flip phone", true, true, null, "", 0)
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
                 "Passport data: Saved",
-            TwoStepMenus.buildHeader(passportState),
+            TwoStepMenus.buildHeader(passportState).resolveForTest(),
         )
 
         val loginEmailState =
@@ -143,7 +145,7 @@ class TwoStepMenusTest {
         assertEquals(
             "Two-step verification: On\nHint: Blue flip phone\nRecovery email: Verified\n" +
                 "Login email: j***@example.com",
-            TwoStepMenus.buildHeader(loginEmailState),
+            TwoStepMenus.buildHeader(loginEmailState).resolveForTest(),
         )
     }
 
@@ -382,5 +384,60 @@ class TwoStepMenusTest {
         assertEquals("resetpass", recoverReq.newPassword)
         assertEquals("resethint", recoverReq.newHint)
         assertTrue(toasts.any { it.first == "Two-step password reset" && !it.second })
+    }
+
+    @Test
+    fun passwordAndRecoveryEmailPromptsStartInLowercaseWhileHintStaysCapFirst() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val offState = TdApi.PasswordState(false, "", false, false, null, "", 0)
+        val verifiedState = TdApi.PasswordState(true, "Hint", true, false, null, "", 0)
+        var currentState = offState
+        val menus =
+            createMenus(
+                activity,
+                handler = { req, done ->
+                    when (req) {
+                        is TdApi.GetPasswordState -> done(currentState)
+                        is TdApi.SetPassword -> done(verifiedState)
+                        is TdApi.SetRecoveryEmailAddress -> done(verifiedState)
+                        else -> done(TdApi.Error(400, "UNEXPECTED"))
+                    }
+                },
+                toasts = toasts,
+            )
+
+        // Initial setup: new password (LOWER) -> repeat password (LOWER) -> hint (CAP_FIRST) -> recovery email (LOWER)
+        menus.twoStep()
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_1)
+
+        val newPassDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, newPassDialog.engine!!.currentMode)
+        submitKeypadInput("topsecret")
+
+        val repeatPassDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, repeatPassDialog.engine!!.currentMode)
+        submitKeypadInput("topsecret")
+
+        val hintDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.CAP_FIRST, hintDialog.engine!!.currentMode)
+        submitKeypadInput("My hint")
+
+        val initialEmailDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, initialEmailDialog.engine!!.currentMode)
+        submitKeypadInput("alice@example.com")
+
+        // Change recovery email flow: current password (LOWER) -> recovery email address (LOWER)
+        currentState = verifiedState
+        menus.twoStep()
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_2)
+
+        val currentPassDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, currentPassDialog.engine!!.currentMode)
+        submitKeypadInput("topsecret")
+
+        val changeEmailDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertEquals(InputMode.LOWER, changeEmailDialog.engine!!.currentMode)
+        changeEmailDialog.dismiss()
     }
 }

@@ -5,6 +5,7 @@ import android.widget.EditText
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.KeypadInputEngine
+import com.teleflip.app.input.KeypadShortcutPolicy
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 
@@ -27,6 +28,7 @@ class ConversationKeypadState(
     val hasJumpBackHistory: () -> Boolean = { false },
     val isMediaCaptionEditActive: () -> Boolean = { false },
     val isJumpToBottomVisible: () -> Boolean = { false },
+    val isInChatSearchActive: () -> Boolean = { false },
 )
 
 @Suppress("LongParameterList")
@@ -42,6 +44,9 @@ class ConversationKeypadActions(
     val showQuickReplies: (ChatModel) -> Unit = {},
     val jumpToBottom: () -> Boolean = { false },
     val toggleFocusedVoiceMessage: () -> Boolean = { false },
+    val stepInChatSearchPrevious: () -> Boolean = { false },
+    val stepInChatSearchNext: () -> Boolean = { false },
+    val clearInChatSearch: () -> Boolean = { false },
     val quickReactFocusedMessage: () -> Boolean = { false },
 )
 
@@ -51,6 +56,7 @@ class ConversationKeypadSoftkeyFlow(
     private val actions: ConversationKeypadActions,
 ) {
     private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
+    private val activeSearchStepKeys: MutableSet<Int> = mutableSetOf()
     private var activeVoiceToggleKey: Boolean = false
     private var activeJumpToBottomKey: Boolean = false
     private var activeQuickReactionKey: Boolean = false
@@ -117,6 +123,31 @@ class ConversationKeypadSoftkeyFlow(
         return wasActive
     }
 
+    private fun handleInChatSearchKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode !in IN_CHAT_SEARCH_KEYS) return false
+        if (event.action == KeyEvent.ACTION_UP) return activeSearchStepKeys.remove(keyCode)
+        if (event.action != KeyEvent.ACTION_DOWN || !canDispatchInChatSearchKey()) return false
+        if (keyCode == KeyEvent.KEYCODE_9 && event.repeatCount > 0) {
+            return keyCode in activeSearchStepKeys
+        }
+        val handled = dispatchInChatSearchKey(keyCode)
+        if (handled) activeSearchStepKeys.add(keyCode)
+        return handled
+    }
+
+    private fun canDispatchInChatSearchKey(): Boolean = state.etComposeInput()?.hasFocus() != true && state.isInChatSearchActive()
+
+    private fun dispatchInChatSearchKey(keyCode: Int): Boolean =
+        when (keyCode) {
+            KeyEvent.KEYCODE_4 -> actions.stepInChatSearchPrevious()
+            KeyEvent.KEYCODE_6 -> actions.stepInChatSearchNext()
+            KeyEvent.KEYCODE_9 -> actions.clearInChatSearch()
+            else -> false
+        }
+
     private fun handleQuickReactionKey(
         keyCode: Int,
         event: KeyEvent,
@@ -142,6 +173,16 @@ class ConversationKeypadSoftkeyFlow(
         }
     }
 
+    private fun handleConversationShortcutKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean =
+        handleVoiceSeekKey(keyCode, event) ||
+            handleInChatSearchKey(keyCode, event) ||
+            handleVoiceToggleKey(keyCode, event) ||
+            handleJumpToBottomKey(keyCode, event) ||
+            handleQuickReactionKey(keyCode, event)
+
     fun handleConversationKeypadEvent(
         keyCode: Int,
         event: KeyEvent,
@@ -149,37 +190,25 @@ class ConversationKeypadSoftkeyFlow(
         val isKeypadKey = isConversationKeypadKey(keyCode)
         if (isVoiceCaptureOrReviewActive()) {
             activeVoiceSeekKeys.clear()
+            activeSearchStepKeys.clear()
             activeVoiceToggleKey = false
             activeJumpToBottomKey = false
             activeQuickReactionKey = false
             return isKeypadKey
         }
 
-        // In Conversation: `4`/`6` seek the focused voice/audio row ±5s
-        // while it is playing or paused (phase110 step 1). Runs before the
-        // compose engine below, which owns the digits as T9 input while
-        // typing; when no seek runs, the keys fall through unchanged.
-        if (handleVoiceSeekKey(keyCode, event)) return true
+        val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(activity)
+        if (shortcutsEnabled && handleConversationShortcutKey(keyCode, event)) return true
 
-        // In Conversation: `5` pauses or resumes the focused voice/audio row
-        // while it is playing or paused and compose is unfocused.
-        if (handleVoiceToggleKey(keyCode, event)) return true
-
-        // In Conversation: `0` triggers Jump to Bottom when scrolled up
-        // and the compose input is not focused.
-        if (handleJumpToBottomKey(keyCode, event)) return true
-
-        // In Conversation: `*` toggles the default quick reaction on the
-        // focused message row when compose is unfocused.
-        if (handleQuickReactionKey(keyCode, event)) return true
-
+        val composeFocused = state.etComposeInput()?.hasFocus() == true
         val isFocusedComposeEditKey =
-            state.etComposeInput()?.hasFocus() == true &&
+            composeFocused &&
                 (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
         if (!isKeypadKey && !isFocusedComposeEditKey) return false
         if (state.etComposeInput()?.isShown != true) return false
+        if (!shortcutsEnabled && !composeFocused) return false
 
-        if (event.action != KeyEvent.ACTION_UP && state.etComposeInput()?.hasFocus() != true) {
+        if (event.action != KeyEvent.ACTION_UP && !composeFocused) {
             state.etComposeInput()?.requestFocus()
         }
         return state.composeInputEngine()?.handleKeyEvent(keyCode, event) == true
@@ -189,6 +218,7 @@ class ConversationKeypadSoftkeyFlow(
         when {
             state.inlineDrawerVisible() -> "Close"
             state.replyOrEditActive() -> "Cancel"
+            state.isInChatSearchActive() -> "Close"
             state.hasJumpBackHistory() -> "Return"
             else -> "Back"
         }
@@ -255,3 +285,10 @@ class ConversationKeypadSoftkeyFlow(
         )
     }
 }
+
+private val IN_CHAT_SEARCH_KEYS =
+    setOf(
+        KeyEvent.KEYCODE_4,
+        KeyEvent.KEYCODE_6,
+        KeyEvent.KEYCODE_9,
+    )
