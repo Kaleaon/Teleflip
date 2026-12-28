@@ -1741,7 +1741,12 @@ internal object DownloadIdentity {
      * address spelled short, in hex, in octal, or as one
      * number is read as the same four-part address, so
      * those spellings are one download too, while a
-     * spelling past its range stays as spelled.
+     * spelling past its range stays as spelled. A
+     * bracketed IPv6 address spelled in full, with
+     * leading zeros, or with a dotted IPv4 tail is read
+     * in its compressed spelling, so those spellings
+     * are one download too, while a spelling the loader
+     * refuses stays as spelled.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1881,11 +1886,16 @@ internal object DownloadIdentity {
      * An IPv4 address reads in its four-part decimal
      * spelling however it was spelled — short, hex,
      * octal, one number, a trailing dot — while a
-     * spelling the loader refuses stays as spelled.
+     * spelling the loader refuses stays as spelled. A
+     * bracketed IPv6 address reads in the compressed
+     * spelling the loader connects to — full, leading
+     * zeros, uppercase, and a dotted IPv4 tail alike —
+     * while a zone id or another spelling it refuses
+     * stays as spelled.
      */
     private fun canonicalHost(host: String): String {
         val lowered = host.lowercase()
-        if (host.startsWith("[")) return lowered
+        if (host.startsWith("[")) return canonicalIpv6(lowered) ?: lowered
         val decoded =
             if ('%' in host) {
                 try {
@@ -2042,4 +2052,128 @@ private fun ipv4PartValue(part: String): Long? {
         if (value > 4294967295L) return null
     }
     return value
+}
+
+/**
+ * A bracketed IPv6 address in the compressed spelling
+ * the loader connects to, or null when it is not one
+ * the loader reads: eight hex pieces, a single ::
+ * standing for the zero pieces it leaves out, and a
+ * dotted IPv4 tail — four strict decimal parts, no
+ * leading zeros — counting for the last two pieces.
+ * A zone id, a piece past four hex digits, too many
+ * pieces, a doubled compression, and a short tail
+ * are not addresses here, however close they look.
+ * The longest run of at least two zero pieces
+ * compresses, the first such run when runs tie, and
+ * a lone zero piece stays spelled.
+ */
+private fun canonicalIpv6(host: String): String? {
+    if (!host.endsWith("]")) return null
+    val pieces = ipv6Pieces(host.substring(1, host.length - 1)) ?: return null
+    return ipv6Spelling(pieces)
+}
+
+/** Eight IPv6 pieces in the loader's compressed spelling. */
+private fun ipv6Spelling(pieces: List<Int>): String {
+    var compress = -1
+    var compressLength = 1
+    var runStart = -1
+    for ((index, piece) in pieces.withIndex()) {
+        if (piece == 0) {
+            if (runStart < 0) runStart = index
+            if (index - runStart + 1 > compressLength) {
+                compress = runStart
+                compressLength = index - runStart + 1
+            }
+        } else {
+            runStart = -1
+        }
+    }
+    val spelled = StringBuilder("[")
+    var ignoring = false
+    for ((index, piece) in pieces.withIndex()) {
+        if (ignoring && piece == 0) continue
+        ignoring = false
+        if (index == compress) {
+            spelled.append(if (index == 0) "::" else ":")
+            ignoring = true
+            continue
+        }
+        spelled.append(piece.toString(16))
+        if (index != pieces.lastIndex) spelled.append(":")
+    }
+    return spelled.append("]").toString()
+}
+
+/**
+ * The eight pieces of an IPv6 address as spelled
+ * inside its brackets, or null when the spelling is
+ * not one the loader reads.
+ */
+private fun ipv6Pieces(inner: String): List<Int>? {
+    val compress = inner.indexOf("::")
+    if (compress != inner.lastIndexOf("::")) return null
+    if (compress < 0) {
+        val values = ipv6PieceValues(inner.split(':'), true) ?: return null
+        return values.takeIf { it.size == 8 }
+    }
+    val left = inner.substring(0, compress)
+    val right = inner.substring(compress + 2)
+    val leftValues =
+        if (left.isEmpty()) {
+            emptyList()
+        } else {
+            ipv6PieceValues(left.split(':'), false) ?: return null
+        }
+    val rightValues =
+        if (right.isEmpty()) {
+            emptyList()
+        } else {
+            ipv6PieceValues(right.split(':'), true) ?: return null
+        }
+    if (leftValues.size + rightValues.size > 7) return null
+    return leftValues +
+        List(8 - leftValues.size - rightValues.size) { 0 } +
+        rightValues
+}
+
+/**
+ * Hex pieces as spelled, a dotted IPv4 tail at the
+ * very end counting for two, or null when a piece
+ * is empty, past four hex digits, or not hex.
+ */
+private fun ipv6PieceValues(
+    parts: List<String>,
+    ipv4TailAllowed: Boolean,
+): List<Int>? {
+    val values = mutableListOf<Int>()
+    for ((index, part) in parts.withIndex()) {
+        if ('.' in part) {
+            if (!ipv4TailAllowed || index != parts.lastIndex) return null
+            values.addAll(ipv4TailPieces(part) ?: return null)
+        } else {
+            if (part.length !in 1..4) return null
+            values.add(part.toIntOrNull(16) ?: return null)
+        }
+    }
+    return values
+}
+
+/**
+ * A dotted IPv4 tail as its two pieces, or null
+ * when it is not four strict decimal parts — no
+ * leading zeros, none past 255.
+ */
+private fun ipv4TailPieces(part: String): List<Int>? {
+    val bytes = part.split('.')
+    if (bytes.size != 4) return null
+    val values =
+        bytes.map {
+            if (it.length !in 1..3 || (it.length > 1 && it.startsWith("0"))) {
+                return null
+            }
+            it.toIntOrNull()?.takeIf { value -> value <= 255 } ?: return null
+        }
+    return listOf(values[0] * 256 + values[1], values[2] * 256 + values[3])
 }
