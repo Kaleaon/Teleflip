@@ -1746,7 +1746,14 @@ internal object DownloadIdentity {
      * leading zeros, or with a dotted IPv4 tail is read
      * in its compressed spelling, so those spellings
      * are one download too, while a spelling the loader
-     * refuses stays as spelled.
+     * refuses stays as spelled. A character the loader
+     * cannot send as spelled — a space or a letter in
+     * its own script in the path, query, or userinfo —
+     * is percent-encoded before fetching, each part
+     * encoding the characters the loader encodes
+     * there, so the spelled and encoded addresses are
+     * one download too, while a character the loader
+     * sends as spelled in that part stays content.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1772,9 +1779,12 @@ internal object DownloadIdentity {
         val authority =
             if (pathStart < 0) authorityAndPath else authorityAndPath.substring(0, pathStart)
         val path = if (pathStart < 0) "" else authorityAndPath.substring(pathStart)
+        val encodedTail =
+            if (tail.isEmpty()) tail else "?" + encodeAsLoader(tail.substring(1), QUERY_ENCODE)
         return prefix +
             canonicalPercentEncoding(
-                canonicalAuthority(authority, scheme) + canonicalPath(path) + tail,
+                canonicalAuthority(authority, scheme) +
+                    encodeAsLoader(canonicalPath(path), PATH_ENCODE) + encodedTail,
             )
     }
 
@@ -1842,8 +1852,11 @@ internal object DownloadIdentity {
                     if (passwordStart < 0) null else stated.substring(passwordStart + 1)
                 when {
                     username.isEmpty() && password.isNullOrEmpty() -> ""
-                    password.isNullOrEmpty() -> "$username@"
-                    else -> "$username:$password@"
+                    password.isNullOrEmpty() ->
+                        encodeAsLoader(username, USERINFO_ENCODE) + "@"
+                    else ->
+                        encodeAsLoader(username, USERINFO_ENCODE) + ":" +
+                            encodeAsLoader(password, USERINFO_ENCODE) + "@"
                 }
             }
         val hostAndPort = authority.substring(userInfoEnd + 1)
@@ -1992,6 +2005,54 @@ internal object DownloadIdentity {
             // runs, it just cannot resume on the next tap.
         }
     }
+}
+
+/** Characters the loader percent-encodes in a path, beyond controls and non-ASCII. */
+private const val PATH_ENCODE = " \"#<>?`^{}"
+
+/** Characters the loader percent-encodes in a query, beyond controls and non-ASCII. */
+private const val QUERY_ENCODE = " \"#<>'"
+
+/** Characters the loader percent-encodes in userinfo, beyond controls and non-ASCII. */
+private const val USERINFO_ENCODE = " \"#<>?`^{|}/:;=@[\\]"
+
+/**
+ * A part of the address as the loader sends it: a
+ * control, a character past ASCII, or one of [extra]
+ * is percent-encoded in UTF-8, so the spelled and
+ * encoded addresses are one download. Everything
+ * else — an existing percent triplet included —
+ * stays as spelled.
+ */
+private fun encodeAsLoader(
+    value: String,
+    extra: String,
+): String {
+    val encoded = StringBuilder(value.length)
+    var index = 0
+    while (index < value.length) {
+        val character = value[index]
+        if (character > '\u007E' || character <= ' ' || character in extra) {
+            val end =
+                if (character.isHighSurrogate() &&
+                    index + 1 < value.length &&
+                    value[index + 1].isLowSurrogate()
+                ) {
+                    index + 2
+                } else {
+                    index + 1
+                }
+            for (byte in value.substring(index, end).toByteArray(Charsets.UTF_8)) {
+                encoded.append('%')
+                encoded.append("%02X".format(byte.toInt() and 0xFF))
+            }
+            index = end
+        } else {
+            encoded.append(character)
+            index++
+        }
+    }
+    return encoded.toString()
 }
 
 /**

@@ -4423,4 +4423,85 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (1).pdf"), otherHost)
     }
+
+    @Test
+    fun testResumeIdentityEncodesCharactersAsLoaderDoes() {
+        // A character the loader cannot send as spelled
+        // is percent-encoded before fetching: a space or
+        // a letter in its own script in the path, query,
+        // or userinfo loads in its encoded spelling, so
+        // the spelled and encoded addresses fetch the
+        // same bytes. The identity sidecar kept the
+        // spelling raw, so a re-tap spelled the other
+        // way missed its own partial and started a
+        // numbered copy from scratch. The identity now
+        // judges and stores the encoded spelling, both
+        // ways round — each part encoding the characters
+        // the loader encodes there — while a character
+        // the loader sends as spelled in that part (a
+        // vertical bar in the path, a caret in the
+        // query, a plus anywhere) stays content, and a
+        // different address still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "my file.pdf",
+                "https://example.com/my file.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/my%20file.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/my%20file.pdf",
+            "https://example.com/my file.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "my file.pdf", spelling, 1024L),
+            )
+        }
+        for ((spelling, canonical) in listOf(
+            "https://example.com/café.pdf" to
+                "https://example.com/caf%C3%A9.pdf",
+            "https://example.com/😀.pdf" to
+                "https://example.com/%F0%9F%98%80.pdf",
+            "https://example.com/a\"b<c>d`e^f{g}h.pdf" to
+                "https://example.com/a%22b%3Cc%3Ed%60e%5Ef%7Bg%7Dh.pdf",
+            "https://example.com/a|b.pdf" to
+                "https://example.com/a|b.pdf",
+            "https://example.com/a+b.pdf" to
+                "https://example.com/a+b.pdf",
+            "https://example.com/report.pdf?q=a b" to
+                "https://example.com/report.pdf?q=a%20b",
+            "https://example.com/report.pdf?q=café" to
+                "https://example.com/report.pdf?q=caf%C3%A9",
+            "https://example.com/report.pdf?q=a'b<c>\"d" to
+                "https://example.com/report.pdf?q=a%27b%3Cc%3E%22d",
+            "https://example.com/report.pdf?q=a|b^c`d{e}f" to
+                "https://example.com/report.pdf?q=a|b^c`d{e}f",
+            "https://example.com/report.pdf?q=a+b" to
+                "https://example.com/report.pdf?q=a+b",
+            "https://user name:pa ss@example.com/report.pdf" to
+                "https://user%20name:pa%20ss@example.com/report.pdf",
+            "https://üser@example.com/report.pdf" to
+                "https://%C3%BCser@example.com/report.pdf",
+            "https://us|er@example.com/report.pdf" to
+                "https://us%7Cer@example.com/report.pdf",
+            "https://user:pa:ss@example.com/report.pdf" to
+                "https://user:pa%3Ass@example.com/report.pdf",
+        )) {
+            assertEquals(canonical, DownloadIdentity.canonicalUrl(spelling))
+        }
+        val otherFile =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "my file.pdf",
+                "https://example.com/other file.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "my file (1).pdf"), otherFile)
+    }
 }
