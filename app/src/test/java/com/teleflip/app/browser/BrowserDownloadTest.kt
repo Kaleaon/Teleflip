@@ -2480,4 +2480,51 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testResolveTargetResumesWhenSizeWasUnknown() {
+        // A size the server never stated (-1) is not a
+        // different size: a partial fetched without a
+        // length, re-tapped when the server states one
+        // (or the other way round), is the same download
+        // and resumes the same file instead of starting
+        // a numbered copy from scratch. The sidecar
+        // learns the stated size; a known size is never
+        // forgotten for an unknown one.
+        val target =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", -1L)
+        target.writeBytes(ByteArray(100))
+        val resumed =
+            BrowserDownload.resolveTarget(tempDir, "report.pdf", "https://example.com/report.pdf", 1024L)
+        assertEquals(target, resumed)
+        assertEquals(
+            "https://example.com/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(target),
+        )
+        val known =
+            BrowserDownload.resolveTarget(tempDir, "other.pdf", "https://example.com/other.pdf", 2048L)
+        known.writeBytes(ByteArray(100))
+        val resumedUnknown =
+            BrowserDownload.resolveTarget(tempDir, "other.pdf", "https://example.com/other.pdf", -1L)
+        assertEquals(known, resumedUnknown)
+        assertEquals(
+            "https://example.com/other.pdf" to 2048L,
+            DownloadIdentity.readIdentity(known),
+        )
+        // An unknown size does not make another URL the
+        // same download, and two stated sizes that
+        // differ still dedup.
+        val first =
+            BrowserDownload.resolveTarget(tempDir, "third.pdf", "https://a.example/third.pdf", -1L)
+        first.writeBytes(ByteArray(10))
+        val second =
+            BrowserDownload.resolveTarget(tempDir, "third.pdf", "https://b.example/third.pdf", -1L)
+        assertEquals(File(tempDir, "third (1).pdf"), second)
+        val stated =
+            BrowserDownload.resolveTarget(tempDir, "fourth.pdf", "https://example.com/fourth.pdf", 1024L)
+        stated.writeBytes(ByteArray(10))
+        val changed =
+            BrowserDownload.resolveTarget(tempDir, "fourth.pdf", "https://example.com/fourth.pdf", 2048L)
+        assertEquals(File(tempDir, "fourth (1).pdf"), changed)
+    }
 }

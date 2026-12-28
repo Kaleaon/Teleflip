@@ -26,7 +26,11 @@ import java.text.Normalizer
  * this exact download. A same-named file from another URL, or one
  * whose sidecar is missing, is never resumed into — the download
  * takes `<name> (1).ext` instead, so a resumed file can never be a
- * hybrid of two different files. A re-tap of the same link after a
+ * hybrid of two different files. A size the server never stated
+ * (-1) is not a different size: a partial fetched without a
+ * length, re-tapped when the server states one (or the other way
+ * round), is the same download and resumes, and the sidecar
+ * learns the stated size. A re-tap of the same link after a
  * finished download hits the matching sidecar and the downloader's
  * 416 path, and reports the file as already downloaded.
  *
@@ -273,7 +277,9 @@ object BrowserDownload {
     /**
      * The file this download writes to: `filename` in `directory`
      * when it is free, the same file when its sidecar names this
-     * exact download (resume), or the first free `<name> (n).ext`
+     * exact download (resume — a size either side never stated
+     * does not make it a different download, and the sidecar
+     * learns a size stated now), or the first free `<name> (n).ext`
      * when the name is taken by another download — the number
      * splitting only a real extension, so a name whose suffix
      * is no extension numbers after the whole name, inside
@@ -294,7 +300,25 @@ object BrowserDownload {
                 return candidate
             }
             val identity = DownloadIdentity.readIdentity(candidate)
-            if (identity != null && identity.first == url && identity.second == contentLength) {
+            // A size the server never stated (-1) is not a
+            // different size: the same URL fetched once
+            // without a length and once with one is the
+            // same download either way round, so the
+            // partial resumes instead of a numbered copy
+            // starting from scratch. Two stated sizes that
+            // differ are a changed file and still dedup,
+            // and another URL never matches, stated or not.
+            val sameDownload =
+                identity != null &&
+                    identity.first == url &&
+                    (identity.second == contentLength || identity.second < 0 || contentLength < 0)
+            if (sameDownload) {
+                // The sidecar learns a size stated now; a
+                // known size is never forgotten for an
+                // unknown one.
+                if (identity.second < 0 && contentLength >= 0) {
+                    DownloadIdentity.writeIdentity(candidate, url, contentLength)
+                }
                 return candidate
             }
             attempt++
