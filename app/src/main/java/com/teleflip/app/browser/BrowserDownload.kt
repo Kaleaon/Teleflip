@@ -178,7 +178,10 @@ object BrowserDownload {
      * block the escapes around it from decoding. A URL with no
      * path segment (a download
      * served from the site root) is named by the MIME fallback,
-     * never after its host, path parameters after a
+     * never after its host, a tail segment that names
+     * nothing (a trailing slash's empty segment, only path
+     * parameters, only dots or spaces) does not shadow the
+     * last segment that does name the file, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
      * filename text — an encoded semicolon is, and stays — and
      * a backslash in the address is the path separator the
@@ -442,10 +445,27 @@ object BrowserDownload {
         // text: servlet containers carry the session id there
         // (;jsessionid=…), and it must not ride into the saved
         // name. Stripped before decoding, so an encoded
-        // semicolon (%3B) stays filename content.
-        val segment = path.substringAfterLast('/').substringBefore(';').trim()
-        if (segment.isBlank()) return null
-        return ContentDispositionFilename.decodeQuietly(segment)?.takeIf { it.isNotBlank() }
+        // semicolon (%3B) stays filename content. A tail
+        // segment that names nothing — the empty segment a
+        // trailing slash leaves, one of only path parameters,
+        // one of only dots or spaces once decoded — does not
+        // shadow the last segment that does name the file:
+        // the same download spelled with and without the
+        // trailing slash is the same name. An extension-only
+        // tail (.zip) names something and is not skipped.
+        return path
+            .split('/')
+            .asReversed()
+            .firstNotNullOfOrNull { part ->
+                val raw = part.substringBefore(';').trim()
+                if (raw.isBlank()) {
+                    null
+                } else {
+                    ContentDispositionFilename
+                        .decodeQuietly(raw)
+                        ?.takeIf { it.isNotBlank() && !DownloadNameCharacters.namesNothing(it) }
+                }
+            }
     }
 
     private fun sanitizeFilename(raw: String): String {

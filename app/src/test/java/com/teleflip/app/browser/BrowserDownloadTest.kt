@@ -242,6 +242,90 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testUrlTailSegmentNamingNothingDoesNotShadowRealSegment() {
+        // A trailing slash leaves an empty last segment, and
+        // the empty tail shadowed the real name before it:
+        // the same download spelled without the slash saved
+        // as report.pdf, with it as download.pdf. A tail
+        // that names nothing — empty, only path parameters,
+        // only dots or spaces once decoded — is skipped for
+        // the last segment that does name the file, while a
+        // path with no naming segment at all still falls
+        // back, and an extension-only tail is a name and
+        // keeps its extension.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/report.pdf/",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/report.pdf//",
+                null,
+                "application/pdf",
+            ),
+        )
+        // The directory spelling names the same file with
+        // and without its trailing slash.
+        assertEquals(
+            "files.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/files/",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/;jsessionid=ABC123",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%2E%2E",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%20",
+                null,
+                "application/pdf",
+            ),
+        )
+        // Nothing naming anywhere: the MIME fallback, as
+        // before.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/%2E%2E/",
+                null,
+                "application/pdf",
+            ),
+        )
+        // An extension-only tail names something and is not
+        // skipped for the segment before it.
+        assertEquals(
+            "download.zip",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/.zip",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testUrlSegmentPercentDecoded() {
         assertEquals(
             "my file.zip",
