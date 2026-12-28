@@ -4571,4 +4571,89 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionKeepsOwnExtensionOverSuffix() {
+        // A listed type keeps its own extension over its
+        // structured suffix — an epub is not a zip, an
+        // svg is not an xml — but the rest of that family
+        // was unlisted, so judged by the suffix alone an
+        // XHTML page, a comic book, a FictionBook, a
+        // DASH manifest, a GPX track, a KML place, a
+        // glTF model and a web app manifest saved as
+        // plain xml, zip or json when the server named
+        // them without an extension, or served them from
+        // the site root where the type names them, and
+        // the app that opens them by extension never saw
+        // them. They now save with their own, the plain
+        // companion types servers send for the same files
+        // included, a name already carrying the long
+        // manifest extension gains no second, and a
+        // vendor type still reads by its suffix.
+        val known =
+            mapOf(
+                "application/xhtml+xml" to "xhtml",
+                "application/vnd.comicbook+zip" to "cbz",
+                "application/vnd.comicbook-rar" to "cbr",
+                "application/x-cbz" to "cbz",
+                "application/x-cbr" to "cbr",
+                "application/x-fictionbook+xml" to "fb2",
+                "application/dash+xml" to "mpd",
+                "application/gpx+xml" to "gpx",
+                "application/vnd.google-earth.kml+xml" to "kml",
+                "application/vnd.google-earth.kmz" to "kmz",
+                "model/gltf+json" to "gltf",
+                "model/gltf-binary" to "glb",
+                "application/manifest+json" to "webmanifest",
+                "application/x-web-app-manifest+json" to "webmanifest",
+                "application/x-dtbncx+xml" to "ncx",
+                "application/oebps-package+xml" to "opf",
+                "application/xspf+xml" to "xspf",
+                "application/mathml+xml" to "mml",
+                "application/xslt+xml" to "xsl",
+                "application/opensearchdescription+xml" to "osd",
+                "application/vnd.mozilla.xul+xml" to "xul",
+                "application/vnd.apple.pkpass" to "pkpass",
+                "application/vnd.apple.mpegurl" to "m3u8",
+                "application/x-mpegurl" to "m3u",
+                "text/vtt" to "vtt",
+                "application/x-subrip" to "srt",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals("json", BrowserDownload.mimeExtension("application/vnd.example+json"))
+        assertEquals(
+            "download.cbz",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.comicbook+zip",
+            ),
+        )
+        assertEquals(
+            "manifest.webmanifest",
+            BrowserDownload.filenameFor(
+                "https://example.com/manifest",
+                null,
+                "application/manifest+json",
+            ),
+        )
+        assertEquals(
+            "app.webmanifest",
+            BrowserDownload.filenameFor(
+                "https://example.com/app.webmanifest",
+                null,
+                "application/manifest+json",
+            ),
+        )
+        assertEquals(
+            "track.gpx",
+            BrowserDownload.filenameFor(
+                "https://example.com/track",
+                null,
+                "application/gpx+xml",
+            ),
+        )
+    }
 }

@@ -81,6 +81,7 @@ object BrowserDownload {
             "sqlite3",
             "appimage",
             "properties",
+            "webmanifest",
         )
 
     /**
@@ -566,6 +567,41 @@ object BrowserDownload {
             "text/javascript" to "js",
             "text/calendar" to "ics",
             "text/vcard" to "vcf",
+            // Types whose own extension is not the format
+            // their structured suffix names: judged by the
+            // suffix alone an XHTML page, a comic book, a
+            // FictionBook, a DASH manifest, a GPX track, a
+            // KML place, a glTF model or a web app manifest
+            // saved as plain xml, zip or json, and the app
+            // that opens it by extension never saw it. The
+            // plain companions servers send for the same
+            // files name theirs too.
+            "application/xhtml+xml" to "xhtml",
+            "application/vnd.comicbook+zip" to "cbz",
+            "application/vnd.comicbook-rar" to "cbr",
+            "application/x-cbz" to "cbz",
+            "application/x-cbr" to "cbr",
+            "application/x-fictionbook+xml" to "fb2",
+            "application/dash+xml" to "mpd",
+            "application/gpx+xml" to "gpx",
+            "application/vnd.google-earth.kml+xml" to "kml",
+            "application/vnd.google-earth.kmz" to "kmz",
+            "model/gltf+json" to "gltf",
+            "model/gltf-binary" to "glb",
+            "application/manifest+json" to "webmanifest",
+            "application/x-web-app-manifest+json" to "webmanifest",
+            "application/x-dtbncx+xml" to "ncx",
+            "application/oebps-package+xml" to "opf",
+            "application/xspf+xml" to "xspf",
+            "application/mathml+xml" to "mml",
+            "application/xslt+xml" to "xsl",
+            "application/opensearchdescription+xml" to "osd",
+            "application/vnd.mozilla.xul+xml" to "xul",
+            "application/vnd.apple.pkpass" to "pkpass",
+            "application/vnd.apple.mpegurl" to "m3u8",
+            "application/x-mpegurl" to "m3u",
+            "text/vtt" to "vtt",
+            "application/x-subrip" to "srt",
         )
 
     /**
@@ -1334,9 +1370,9 @@ internal object DownloadFilenameCap {
             return name
         }
         val dot = name.lastIndexOf('.')
-        // The longest real extension (.properties) counts
+        // The longest real extension (.webmanifest) counts
         // inside the cap whole, dot included.
-        val extension = if (dot > 0 && name.length - dot <= 11) name.substring(dot) else ""
+        val extension = if (dot > 0 && name.length - dot <= 12) name.substring(dot) else ""
         val stem =
             truncateToFit(
                 name.removeSuffix(extension),
