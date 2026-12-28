@@ -236,7 +236,8 @@ object BrowserDownload {
      * letter it cannot present) renders as nothing, so it
      * goes with the invisibles while a mark on its base,
      * Persian and emoji joining, and a selector on a
-     * symbol or ideograph stay — and the
+     * symbol, an ideograph, or an emoji punctuation base
+     * stay — and the
      * finished name
      * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
@@ -744,12 +745,27 @@ internal object DownloadNameCharacters {
         )
 
     /**
+     * Emoji bases that are not symbols or digits: the number
+     * sign keycap, double exclamation,
+     * exclamation question, information, wavy dash and part
+     * alternation mark. A presentation selector after one of
+     * these is spelling, as after a symbol.
+     */
+    private val SELECTOR_BASE_CODE_POINTS =
+        setOf('#'.code, 0x203C, 0x2049, 0x2139, 0x3030, 0x303D)
+
+    /**
      * Whether [codePoint] has no visible form in a name:
      * a control, a format character other than the joiner
      * and non-joiner Persian and emoji spelling uses, a
      * glyphless type, or a named invisible.
      */
     fun isInvisible(codePoint: Int): Boolean {
+        // The fourth Mongolian free variation selector is
+        // judged with the first three in isStrayMarkOrJoiner,
+        // not by category: older Unicode tables do not know
+        // it yet and would call it unassigned either way.
+        if (codePoint == 0x180F) return false
         val type = Character.getType(codePoint)
         return codePoint in NAMED_INVISIBLE ||
             type in GLYPHLESS_TYPES ||
@@ -764,8 +780,11 @@ internal object DownloadNameCharacters {
      * sanitiser replaced, renders on a dotted circle or as
      * nothing, so the name carrying it looks identical to
      * the same name without it. A variation selector is
-     * spelling only on a symbol, a digit, or an ideograph,
-     * a Mongolian free variation selector only on a
+     * spelling only on a symbol, a digit, an ideograph, or
+     * one of the punctuation and letter bases emoji are
+     * written with (double exclamation, information), a
+     * Mongolian free variation selector — the fourth
+     * included — only on a
      * Mongolian letter, and a joiner or non-joiner only
      * between characters that join — letters, digits,
      * emoji, a virama before it — so Persian text, emoji
@@ -780,7 +799,7 @@ internal object DownloadNameCharacters {
     ): Boolean =
         when {
             codePoint in JOINERS -> joinerIsStray(previous, hasBase, next)
-            codePoint in 0x180B..0x180D ->
+            codePoint in 0x180B..0x180D || codePoint == 0x180F ->
                 !(hasBase && previous in 0x1800..0x18AA && Character.isLetter(previous))
             codePoint in 0xFE00..0xFE0F || codePoint in 0xE0100..0xE01EF ->
                 selectorIsStray(previous, hasBase)
@@ -807,7 +826,7 @@ internal object DownloadNameCharacters {
     ): Boolean {
         val takesSelector =
             Character.getType(previous) in SELECTOR_BASE_TYPES ||
-                previous == '#'.code ||
+                previous in SELECTOR_BASE_CODE_POINTS ||
                 (previous >= 0 && Character.isIdeographic(previous))
         return !(hasBase && takesSelector)
     }

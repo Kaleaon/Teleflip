@@ -1967,4 +1967,76 @@ class BrowserDownloadTest {
             )
         }
     }
+
+    @Test
+    fun testFourthMongolianSelectorAndEmojiPunctuationBasesInDownloadName() {
+        // The fourth Mongolian free variation selector is
+        // spelling only on a Mongolian letter, like the
+        // first three; after an ordinary letter it renders
+        // as nothing, so the name carrying it looks
+        // identical to the same name without it yet lands
+        // as a second file. The other way, an emoji
+        // presentation selector is spelling after the
+        // punctuation and letter bases emoji are written
+        // with — double exclamation,
+        // exclamation question, information, wavy dash and
+        // part alternation mark — not only after a symbol,
+        // a digit, an ideograph or the number sign; a
+        // selector after ordinary punctuation is still
+        // stray.
+        val stray =
+            listOf(
+                "report᠏.pdf" to "report_.pdf",
+                "᠏report.pdf" to "_report.pdf",
+                "wow!️.png" to "wow!_.png",
+                "*️⃣.png" to "___.png",
+            )
+        for ((name, expected) in stray) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E1%A0%8F.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''report%E1%A0%8F.pdf",
+                "application/pdf",
+            ),
+        )
+        val spelled =
+            listOf(
+                "ᠠ᠏.pdf",
+                "‼️.png",
+                "⁉️.png",
+                "ℹ️.png",
+                "〰️.png",
+                "〽️.png",
+            )
+        for (name in spelled) {
+            assertEquals(
+                name,
+                name,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+    }
 }
