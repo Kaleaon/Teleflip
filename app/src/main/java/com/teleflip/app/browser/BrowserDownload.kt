@@ -146,14 +146,21 @@ object BrowserDownload {
      * punctuation and the superscript triangular
      * colons, the two asterisks aligned vertically
      * and the asterism, the double acute accents,
-     * and the reversed question mark) — by
+     * and the reversed question mark), and the
+     * diagonal and arc bracket forms (the
+     * mathematical rising and falling diagonals,
+     * the OCR double backslash, the squared rising
+     * and falling diagonal slashes, the angle
+     * brackets with a dot, and the arc and double
+     * arc less-than and greater-than brackets) — by
      * the plain character each reads as.
      * Structural punctuation only: a
      * fullwidth letter, a small comma, script
      * punctuation, a broken bar, a double vertical
      * line, a dental click letter, a curly double
      * quote, a modifier prime, a turned comma, an
-     * inverted question mark, an Ethiopic colon or
+     * inverted question mark, an Ethiopic colon, a
+     * circled less-than or greater-than sign or
      * an ornament is spelling and stays as
      * spelled.
      */
@@ -210,6 +217,12 @@ object BrowserDownload {
             0x2051 to 0x2A, 0x2042 to 0x2A,
             0x02DD to 0x22, 0x02F6 to 0x22,
             0x2E2E to 0x3F,
+            0x27CB to 0x2F, 0x27CD to 0x5C,
+            0x244A to 0x5C,
+            0x29C4 to 0x2F, 0x29C5 to 0x5C,
+            0x2991 to 0x3C, 0x2992 to 0x3E,
+            0x2993 to 0x3C, 0x2994 to 0x3E,
+            0x2995 to 0x3C, 0x2996 to 0x3E,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -1136,6 +1149,17 @@ internal object DownloadNameCharacters {
             0x02DD,
             0x02F6,
             0x2E2E,
+            0x27CB,
+            0x27CD,
+            0x244A,
+            0x29C4,
+            0x29C5,
+            0x2991,
+            0x2992,
+            0x2993,
+            0x2994,
+            0x2995,
+            0x2996,
         )
 
     /**

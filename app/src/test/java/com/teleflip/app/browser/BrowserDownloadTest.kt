@@ -3399,4 +3399,72 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testDiagonalAndArcBracketLookalikesSaveAsPlainInDownloadName() {
+        // The mathematical rising and falling diagonals,
+        // the OCR double backslash, the squared rising
+        // and falling diagonal slashes, the angle
+        // brackets with a dot, and the arc and double
+        // arc less-than and greater-than brackets all
+        // read as the solidus, the reverse solidus,
+        // less-than or greater-than, yet all eleven
+        // rode into the saved name whole, so a name
+        // could read as carrying characters no
+        // filename here accepts while being one file.
+        // They save as the plain character they read
+        // as, however they arrive, and a name of only
+        // them names nothing and shadows no real name
+        // beside it. Circled less-than and greater-than
+        // signs are ornaments, not structure, and stay
+        // as spelled.
+        assertEquals(
+            "a_b_c_d_e_f_g_h_i_j_k_l.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u27CBb\u27CDc" +
+                    "\u244Ad\u29C4e\u29C5f\u2991g" +
+                    "\u2992h\u2993i\u2994j\u2995k" +
+                    "\u2996l.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/a%E2%9F%8Bb.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E2%A6%93" +
+                    "b.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"\u27CB\u27CD" +
+                    "\u244A\u29C4\u29C5\u2991" +
+                    "\u2992\u2993\u2994\u2995" +
+                    "\u2996\"; " +
+                    "filename=report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a\u29C0b\u29C1c.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u29C0b\u29C1c.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }
