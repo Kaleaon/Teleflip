@@ -2727,4 +2727,52 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testAddressEdgeControlsAndSpacesStripBeforeNamingDownload() {
+        // The loader strips leading and trailing C0
+        // controls and spaces before parsing, so a root
+        // download spelled with them still has no path
+        // segment to name it after its host, however its
+        // scheme slashes are spelled, and one after a
+        // real filename is not filename content. A
+        // no-break space is not stripped, and a control
+        // inside the filename stays content.
+        for (url in listOf(
+            " https:example.com",
+            "\u0001https:/example.com",
+            " //example.com",
+            "\u0000https://example.com ",
+        )) {
+            assertEquals(
+                url,
+                "download.pdf",
+                BrowserDownload.filenameFor(url, null, "application/pdf"),
+            )
+        }
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                " https:example.com/report.pdf\u0001 ",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "https_example.com",
+            BrowserDownload.filenameFor(
+                "\u00A0https:example.com",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report\u0001.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+    }
 }

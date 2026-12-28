@@ -208,7 +208,13 @@ object BrowserDownload {
      * spellings and a tab the loader removes included,
      * while a single dot leaves its directory standing and
      * an empty segment is what a following double dot
-     * leaves.
+     * leaves, and leading or trailing C0 controls and
+     * spaces strip from the address as the loader strips
+     * them before parsing, so a root download spelled
+     * with them is still named by the MIME fallback and
+     * one after a filename is not filename content,
+     * while a no-break space is not stripped and a
+     * control inside the filename stays content.
      * Illegal characters are replaced —
      * controls (DEL and the C1 range included) and the invisible
      * direction marks, embeddings, overrides, and isolates with
@@ -464,10 +470,17 @@ object BrowserDownload {
         // encoded backslash (%5C) stays filename content. A tab
         // or newline anywhere in the address is removed before
         // parsing, as the loader removes it, so one inside a
-        // dot segment or a name is not filename content either.
+        // dot segment or a name is not filename content either,
+        // and leading or trailing C0 controls and spaces strip
+        // from the address as the loader strips them, so a root
+        // download spelled with them still has no path segment
+        // to name it after its host. Only those strip: a
+        // no-break space at the edge is not the loader's to
+        // remove, and a control inside a filename is content.
         val withoutQuery =
             url
                 .replace(Regex("[\t\r\n]"), "")
+                .trim { it <= ' ' }
                 .replace('\\', '/')
                 .substringBefore('?')
                 .substringBefore('#')
