@@ -49,6 +49,13 @@ object BrowserDownload {
         setOf(0x2F, 0x5C, 0x3A, 0x2A, 0x3F, 0x22, 0x3C, 0x3E, 0x7C)
 
     /**
+     * Saved characters that carry no mark after them: a
+     * space or dot is an edge, and a joiner joins forward,
+     * so a mark following any of them is stray.
+     */
+    private val NO_BASE_CODE_POINTS = setOf('.'.code, ' '.code, 0x200C, 0x200D)
+
+    /**
      * Real extensions longer than the short suffix an
      * extension is otherwise judged by. A name already
      * carrying one — notes.markdown, data.geojson, an
@@ -222,7 +229,14 @@ object BrowserDownload {
      * without an extension after it) is not a file on the
      * public/SD storage downloads land on, so it saves
      * with a leading underscore while a longer stem that
-     * merely starts with those letters stays — and the
+     * merely starts with those letters stays — a combining
+     * mark, variation selector or joiner with nothing to
+     * mark or join (at the start, beside a space or dot,
+     * after a replaced character, a selector after a
+     * letter it cannot present) renders as nothing, so it
+     * goes with the invisibles while a mark on its base,
+     * Persian and emoji joining, and a selector on a
+     * symbol or ideograph stay — and the
      * finished name
      * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
@@ -470,26 +484,9 @@ object BrowserDownload {
         // a generic placeholder box, but they are symbols,
         // not format characters, so they are named; a
         // visible symbol such as a white square is spelling
-        // its sender chose and stays.
-        val namedInvisible =
-            setOf(
-                0x2028, 0x2029, 0x034F,
-                0x115F, 0x1160, 0x17B4, 0x17B5,
-                0x180E, 0x3164, 0xFFA0,
-                0xFFFC, 0xFFFD,
-            )
-        val glyphlessTypes =
-            setOf(Character.UNASSIGNED.toInt(), Character.SURROGATE.toInt())
-        val isInvisible = { codePoint: Int ->
-            val type = Character.getType(codePoint)
-            codePoint in namedInvisible ||
-                type in glyphlessTypes ||
-                (
-                    type == Character.FORMAT.toInt() &&
-                        codePoint != 0x200C &&
-                        codePoint != 0x200D
-                )
-        }
+        // its sender chose and stays. The judgement itself
+        // lives in DownloadNameCharacters, with the stray
+        // mark/joiner judgement beside it.
         // One visible name, one saved name: a decomposed
         // spelling (e plus a combining accent, as some servers
         // send it) composes to the form the same name has when
@@ -500,6 +497,14 @@ object BrowserDownload {
         val normalized = Normalizer.normalize(raw, Normalizer.Form.NFC)
         val mappedBuilder = StringBuilder()
         var index = 0
+        // What a mark or joiner here would attach to: the
+        // last code point saved as itself, and whether it
+        // can carry a mark at all. A space, a dot, or a
+        // character replaced above leaves nothing to mark,
+        // so a mark after one is stray, however many stray
+        // marks follow each other.
+        var previous = -1
+        var hasBase = false
         while (index < normalized.length) {
             val codePoint = Character.codePointAt(normalized, index)
             val flagEnd =
@@ -507,6 +512,8 @@ object BrowserDownload {
             if (flagEnd > index) {
                 mappedBuilder.append(normalized, index, flagEnd)
                 index = flagEnd
+                previous = 0x1F3F4
+                hasBase = true
             } else {
                 // A lookalike slash, colon or quote — fullwidth,
                 // small-form, a slash operator or another
@@ -529,16 +536,32 @@ object BrowserDownload {
                 val judged = STRUCTURAL_LOOKALIKE_CODE_POINTS.getOrDefault(codePoint, codePoint)
                 val forbidden =
                     judged in FORBIDDEN_FILENAME_CODE_POINTS ||
-                        Character.isISOControl(judged) ||
-                        isInvisible(judged)
-                if (forbidden) {
+                        DownloadNameCharacters.isInvisible(judged)
+                val nextIndex = index + Character.charCount(codePoint)
+                val next =
+                    if (nextIndex < normalized.length) {
+                        val nextCodePoint = Character.codePointAt(normalized, nextIndex)
+                        STRUCTURAL_LOOKALIKE_CODE_POINTS.getOrDefault(nextCodePoint, nextCodePoint)
+                    } else {
+                        -1
+                    }
+                val stray =
+                    !forbidden &&
+                        DownloadNameCharacters.isStrayMarkOrJoiner(judged, previous, hasBase, next)
+                if (forbidden || stray) {
                     mappedBuilder.append('_')
+                    previous = -1
+                    hasBase = false
                 } else if (Character.getType(judged) == Character.SPACE_SEPARATOR.toInt()) {
                     mappedBuilder.append(' ')
+                    previous = ' '.code
+                    hasBase = false
                 } else {
                     mappedBuilder.appendCodePoint(judged)
+                    previous = judged
+                    hasBase = judged !in NO_BASE_CODE_POINTS
                 }
-                index += Character.charCount(codePoint)
+                index = nextIndex
             }
         }
         val mapped = mappedBuilder.toString()
@@ -647,6 +670,146 @@ object BrowserDownload {
                     extension.toByteArray(Charsets.UTF_8).size,
             ).trimEnd('.', ' ')
         return kept.ifBlank { "download" } + suffix + extension
+    }
+}
+
+/**
+ * Character judgements for the filename sanitiser: which
+ * characters are invisible in a name, and which marks and
+ * joiners are stray in the position they arrive in. Split
+ * out of [BrowserDownload] so that object stays under the
+ * detekt TooManyFunctions threshold for objects.
+ */
+internal object DownloadNameCharacters {
+    /**
+     * Invisible characters that are not format characters,
+     * so the category judgement alone misses them: the
+     * line/paragraph separators, the combining grapheme
+     * joiner, the blank default-ignorable fillers, and
+     * the placeholder characters.
+     */
+    private val NAMED_INVISIBLE =
+        setOf(
+            0x2028, 0x2029, 0x034F,
+            0x115F, 0x1160, 0x17B4, 0x17B5,
+            0x180E, 0x3164, 0xFFA0,
+            0xFFFC, 0xFFFD,
+        )
+
+    /** Types with no glyph anywhere: unassigned, lone surrogates. */
+    private val GLYPHLESS_TYPES =
+        setOf(Character.UNASSIGNED.toInt(), Character.SURROGATE.toInt())
+
+    /** The joiner and non-joiner: spelling between characters that join. */
+    private val JOINERS = setOf(0x200C, 0x200D)
+
+    /** Combining mark types: a mark is spelling only on a base. */
+    private val MARK_TYPES =
+        setOf(
+            Character.NON_SPACING_MARK.toInt(),
+            Character.COMBINING_SPACING_MARK.toInt(),
+            Character.ENCLOSING_MARK.toInt(),
+        )
+
+    /**
+     * Types a joiner joins forward to: letters, digits,
+     * and the symbols emoji are written with.
+     */
+    private val JOINING_TYPES =
+        setOf(
+            Character.UPPERCASE_LETTER.toInt(),
+            Character.LOWERCASE_LETTER.toInt(),
+            Character.TITLECASE_LETTER.toInt(),
+            Character.MODIFIER_LETTER.toInt(),
+            Character.OTHER_LETTER.toInt(),
+            Character.LETTER_NUMBER.toInt(),
+            Character.DECIMAL_DIGIT_NUMBER.toInt(),
+            Character.OTHER_SYMBOL.toInt(),
+            Character.MODIFIER_SYMBOL.toInt(),
+        )
+
+    /**
+     * Types a joiner joins back to: the joining types, and
+     * a mark on a base before it — a virama, as in
+     * Devanagari consonant + virama + joiner + consonant.
+     */
+    private val PREVIOUS_JOINING_TYPES = JOINING_TYPES + MARK_TYPES
+
+    /** Types a variation selector presents: symbols and digits. */
+    private val SELECTOR_BASE_TYPES =
+        setOf(
+            Character.OTHER_SYMBOL.toInt(),
+            Character.MODIFIER_SYMBOL.toInt(),
+            Character.DECIMAL_DIGIT_NUMBER.toInt(),
+        )
+
+    /**
+     * Whether [codePoint] has no visible form in a name:
+     * a control, a format character other than the joiner
+     * and non-joiner Persian and emoji spelling uses, a
+     * glyphless type, or a named invisible.
+     */
+    fun isInvisible(codePoint: Int): Boolean {
+        val type = Character.getType(codePoint)
+        return codePoint in NAMED_INVISIBLE ||
+            type in GLYPHLESS_TYPES ||
+            Character.isISOControl(codePoint) ||
+            (type == Character.FORMAT.toInt() && codePoint !in JOINERS)
+    }
+
+    /**
+     * Whether [codePoint] is a mark or joiner with nothing
+     * to mark or join. A combining mark at the start of a
+     * name, or after a space, a dot, or a character the
+     * sanitiser replaced, renders on a dotted circle or as
+     * nothing, so the name carrying it looks identical to
+     * the same name without it. A variation selector is
+     * spelling only on a symbol, a digit, or an ideograph,
+     * a Mongolian free variation selector only on a
+     * Mongolian letter, and a joiner or non-joiner only
+     * between characters that join — letters, digits,
+     * emoji, a virama before it — so Persian text, emoji
+     * sequences, and a mark on its real base stay, while
+     * each stray goes the way the invisibles go.
+     */
+    fun isStrayMarkOrJoiner(
+        codePoint: Int,
+        previous: Int,
+        hasBase: Boolean,
+        next: Int,
+    ): Boolean =
+        when {
+            codePoint in JOINERS -> joinerIsStray(previous, hasBase, next)
+            codePoint in 0x180B..0x180D ->
+                !(hasBase && previous in 0x1800..0x18AA && Character.isLetter(previous))
+            codePoint in 0xFE00..0xFE0F || codePoint in 0xE0100..0xE01EF ->
+                selectorIsStray(previous, hasBase)
+            Character.getType(codePoint) in MARK_TYPES -> !hasBase
+            else -> false
+        }
+
+    /** A joiner joins only between characters that join. */
+    private fun joinerIsStray(
+        previous: Int,
+        hasBase: Boolean,
+        next: Int,
+    ): Boolean =
+        !(
+            hasBase &&
+                Character.getType(previous) in PREVIOUS_JOINING_TYPES &&
+                Character.getType(next) in JOINING_TYPES
+        )
+
+    /** A variation selector presents only a symbol, digit, or ideograph. */
+    private fun selectorIsStray(
+        previous: Int,
+        hasBase: Boolean,
+    ): Boolean {
+        val takesSelector =
+            Character.getType(previous) in SELECTOR_BASE_TYPES ||
+                previous == '#'.code ||
+                (previous >= 0 && Character.isIdeographic(previous))
+        return !(hasBase && takesSelector)
     }
 }
 

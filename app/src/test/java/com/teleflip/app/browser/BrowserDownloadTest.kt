@@ -1880,4 +1880,91 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMarkOrJoinerWithNothingToJoinDoesNotSurviveInDownloadName() {
+        // A combining mark, variation selector or joiner is
+        // spelling only with something to mark or join. With
+        // nothing before it — or only a space, a dot, or a
+        // character the sanitiser replaced — it renders as
+        // nothing (or on a dotted circle), so a name carrying
+        // one looks identical to the same name without it yet
+        // lands as a second file dedup and resume cannot
+        // match. A joiner with nothing joining on either
+        // side, and a variation selector after a letter it
+        // cannot present, are the same invisible difference.
+        // Each stray leaves one underscore, however it
+        // arrives, while a mark on a real base, Persian and
+        // emoji joining, and a selector on a symbol or an
+        // ideograph stay as spelled.
+        val stray =
+            listOf(
+                "\u0301report.pdf" to "_report.pdf",
+                "\u0301\u0300report.pdf" to "__report.pdf",
+                "my \u0301report.pdf" to "my _report.pdf",
+                "\u093Ereport.pdf" to "_report.pdf",
+                "\u20E3.png" to "_.png",
+                "\uFE0Freport.png" to "_report.png",
+                "report\uFE0F.pdf" to "report_.pdf",
+                "report\u180B.pdf" to "report_.pdf",
+                "a/\u0301b.pdf" to "a__b.pdf",
+                "\u200Dreport.pdf" to "_report.pdf",
+                "report\u200D.pdf" to "report_.pdf",
+                "my \u200C report.pdf" to "my _ report.pdf",
+                "(\u200Dreport.pdf" to "(_report.pdf",
+            )
+        for ((name, expected) in stray) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+        assertEquals(
+            "_report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/%CC%81report.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "_report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%E2%80%8Dreport.pdf",
+                "application/pdf",
+            ),
+        )
+        // Spelling stays: a mark on its base (an uncomposable
+        // accent, a vowel sign, a keycap), a selector on a
+        // symbol, a digit, an ideograph or a Mongolian
+        // letter, joining between letters and emoji, and a
+        // skin-tone swatch, which is visible on its own.
+        val spelled =
+            listOf(
+                "report\u0301.pdf",
+                "\u0915\u093E.pdf",
+                "1\uFE0F\u20E3.png",
+                "\u845B\uDB40\uDD00.pdf",
+                "\u1820\u180B.pdf",
+                "\u0915\u094D\u200D\u0937.pdf",
+                "\uD83C\uDFFD.png",
+            )
+        for (name in spelled) {
+            assertEquals(
+                name,
+                name,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+    }
 }
