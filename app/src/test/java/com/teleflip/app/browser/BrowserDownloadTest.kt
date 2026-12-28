@@ -3700,4 +3700,105 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (6).pdf"), other)
     }
+
+    @Test
+    fun testResumeIdentityReadsSchemeHostAndDefaultPortAsLoader() {
+        // The loader reads a special scheme and its host
+        // without case and drops the scheme's default port
+        // however it is spelled, so those spellings are one
+        // download. The identity sidecar kept them raw, so
+        // a re-tap in the clean spelling missed its own
+        // partial and started a numbered copy from scratch.
+        // The identity now judges and stores the address
+        // as the loader reads it, both ways round. The
+        // path, query, and userinfo keep their case, a
+        // non-default port is content, a scheme-relative
+        // address keeps its port (its scheme is not known
+        // here), and another address still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "HTTPS://EXAMPLE.COM:443/files/Report.PDF",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/files/Report.PDF" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/files/Report.PDF",
+            "Https://Example.Com:0443/files/Report.PDF",
+            "https://EXAMPLE.com:/files/Report.PDF",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        assertEquals(
+            "http://example.com/a",
+            DownloadIdentity.canonicalUrl("HTTP://EXAMPLE.COM:80/a"),
+        )
+        assertEquals(
+            "ftp://example.com/a",
+            DownloadIdentity.canonicalUrl("FTP://EXAMPLE.COM:21/a"),
+        )
+        assertEquals(
+            "ws://example.com/a",
+            DownloadIdentity.canonicalUrl("WS://EXAMPLE.COM:80/a"),
+        )
+        assertEquals(
+            "wss://example.com/a",
+            DownloadIdentity.canonicalUrl("WSS://EXAMPLE.COM:443/a"),
+        )
+        assertEquals(
+            "https://User:Pass@example.com/a",
+            DownloadIdentity.canonicalUrl("https://User:Pass@EXAMPLE.COM:443/a"),
+        )
+        assertEquals(
+            "https://[2001:db8::1]/a",
+            DownloadIdentity.canonicalUrl("https://[2001:DB8::1]:443/a"),
+        )
+        assertEquals(
+            "//example.com:443/a",
+            DownloadIdentity.canonicalUrl("//EXAMPLE.COM:443/a"),
+        )
+        val otherPort =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://EXAMPLE.COM:8443/files/Report.PDF",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), otherPort)
+        otherPort.writeBytes(ByteArray(10))
+        assertEquals(
+            otherPort,
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com:08443/files/Report.PDF",
+                1024L,
+            ),
+        )
+        val otherCase =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/files/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (2).pdf"), otherCase)
+        otherCase.writeBytes(ByteArray(10))
+        val other =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "HTTPS://OTHER.EXAMPLE:443/files/Report.PDF",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (3).pdf"), other)
+    }
 }

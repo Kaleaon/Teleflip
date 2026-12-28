@@ -1704,15 +1704,24 @@ internal object DownloadIdentity {
      * slashes likewise, so those spellings are one
      * download too. A backslash in the query or fragment
      * is content, an encoded backslash is content, and a
-     * backslash in a non-special scheme is content.
+     * backslash in a non-special scheme is content. The
+     * scheme and host are read without case and the
+     * scheme's default port drops however it is spelled
+     * — leading zeros and an empty port included — so
+     * those spellings are one download too, while the
+     * path, query, and userinfo keep their case, a
+     * non-default port is content, and a scheme-relative
+     * address keeps its port, its scheme not being known
+     * here.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
         val specialScheme = Regex("""(?i)^(https?|ftp|wss?):""").find(stripped)
+        val scheme = specialScheme?.value?.dropLast(1)?.lowercase()
         val (prefix, rest) =
             when {
                 specialScheme != null ->
-                    specialScheme.value.dropLast(1) + "://" to
+                    "$scheme://" to
                         stripped.substring(specialScheme.range.last + 1)
                 stripped.length >= 2 && stripped[0] in "/\\" && stripped[1] in "/\\" ->
                     "//" to stripped
@@ -1723,7 +1732,69 @@ internal object DownloadIdentity {
         val tail = if (tailStart < 0) "" else rest.substring(tailStart)
         val authorityAndPath = head.replace('\\', '/').trimStart('/')
         if (authorityAndPath.isEmpty()) return stripped
-        return prefix + authorityAndPath + tail
+        val pathStart = authorityAndPath.indexOf('/')
+        val authority =
+            if (pathStart < 0) authorityAndPath else authorityAndPath.substring(0, pathStart)
+        val path = if (pathStart < 0) "" else authorityAndPath.substring(pathStart)
+        return prefix + canonicalAuthority(authority, scheme) + path + tail
+    }
+
+    /**
+     * An authority as the loader reads it: the userinfo
+     * keeps its case, the host does not, and the port
+     * drops when it is empty or the scheme's default and
+     * otherwise loses its leading zeros.
+     */
+    private fun canonicalAuthority(
+        authority: String,
+        scheme: String?,
+    ): String {
+        val userInfoEnd = authority.lastIndexOf('@')
+        val userInfo = if (userInfoEnd < 0) "" else authority.substring(0, userInfoEnd + 1)
+        val hostAndPort = authority.substring(userInfoEnd + 1)
+        val portStart =
+            if (hostAndPort.startsWith("[")) {
+                val bracketEnd = hostAndPort.indexOf(']')
+                if (
+                    bracketEnd < 0 ||
+                    bracketEnd + 1 >= hostAndPort.length ||
+                    hostAndPort[bracketEnd + 1] != ':'
+                ) {
+                    -1
+                } else {
+                    bracketEnd + 1
+                }
+            } else {
+                hostAndPort.lastIndexOf(':')
+            }
+        val host = if (portStart < 0) hostAndPort else hostAndPort.substring(0, portStart)
+        val port = if (portStart < 0) null else hostAndPort.substring(portStart + 1)
+        return userInfo + host.lowercase() + canonicalPort(port, scheme)
+    }
+
+    /**
+     * A port as the loader reads it, colon included: an
+     * empty port and the scheme's default port drop, a
+     * stated port loses its leading zeros, and a port
+     * that is not a number stays as spelled.
+     */
+    private fun canonicalPort(
+        port: String?,
+        scheme: String?,
+    ): String {
+        val defaultPort =
+            when (scheme) {
+                "http", "ws" -> "80"
+                "https", "wss" -> "443"
+                "ftp" -> "21"
+                else -> null
+            }
+        return when {
+            port == null || port.isEmpty() -> ""
+            !port.all { it.isDigit() } -> ":$port"
+            port.trimStart('0').ifEmpty { "0" } == defaultPort -> ""
+            else -> ":${port.trimStart('0').ifEmpty { "0" }}"
+        }
     }
 
     /** The sidecar that records which download a file belongs to. */
