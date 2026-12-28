@@ -2392,4 +2392,92 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testNameOfOnlyForbiddenCharactersShadowsNothing() {
+        // A name of only characters no filename here accepts
+        // — asterisks, a colon, a question mark, or a
+        // lookalike of one — is not blank and not only dots
+        // and invisibles, so it shadowed every fallback
+        // beside it, then the sanitiser replaced each one
+        // with an underscore and the download landed as
+        // "__.pdf" although a real name had been sent. A
+        // name with no character the sanitiser saves as
+        // itself now falls through exactly as a blank one
+        // does, in each header form and as a URL tail.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"***\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%3A%3F; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=\"\uFF0A\u2044\"; filename=\"real.pdf\"",
+                "application/pdf",
+            ),
+        )
+        // Forbidden characters mixed with the dots, spaces
+        // and invisibles that already named nothing still
+        // name nothing together.
+        assertEquals(
+            "real.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/real.pdf",
+                "attachment; filename=\"* . \u200B|\"",
+                "application/pdf",
+            ),
+        )
+        // The same tail in a URL does not shadow the real
+        // segment before it.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.pdf/%2A%2A",
+                null,
+                "application/pdf",
+            ),
+        )
+        // With no real name anywhere the MIME fallback
+        // still names it, not underscores; a forbidden
+        // character beside a real stem is still just
+        // replaced in place, and an underscore the sender
+        // actually spelled is a name and stays.
+        assertEquals(
+            "download.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/",
+                "attachment; filename=\"***\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a*b.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"_\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

@@ -156,7 +156,9 @@ object BrowserDownload {
      * content, parameter names match in any case, the RFC 5987
      * form's language tag is skipped and its bytes decoded in the
      * charset it names (a blank extended name, or one with
-     * no visible character in it, falls back to the plain one
+     * no character the sanitiser saves as itself —
+     * only invisibles, or only characters no filename
+     * here accepts — falls back to the plain one
      * beside it, and a plain name that names nothing
      * falls through to the URL), a name split across RFC 2231
      * continuation segments (`filename*0`, `filename*1`, …)
@@ -180,7 +182,8 @@ object BrowserDownload {
      * served from the site root) is named by the MIME fallback,
      * never after its host, a tail segment that names
      * nothing (a trailing slash's empty segment, only path
-     * parameters, no visible character) does not shadow the
+     * parameters, nothing the sanitiser saves as
+     * itself) does not shadow the
      * last segment that does name the file, path parameters after a
      * semicolon in the last segment (`;jsessionid=…`) are not
      * filename text — an encoded semicolon is, and stays — and
@@ -448,7 +451,8 @@ object BrowserDownload {
         // semicolon (%3B) stays filename content. A tail
         // segment that names nothing — the empty segment a
         // trailing slash leaves, one of only path parameters,
-        // one with no visible character once decoded — does not
+        // one with nothing the sanitiser saves as itself
+        // once decoded — does not
         // shadow the last segment that does name the file:
         // the same download spelled with and without the
         // trailing slash is the same name. An extension-only
@@ -842,18 +846,69 @@ internal object DownloadNameCharacters {
         setOf(0x2E, 0xFF0E, 0xFE52, 0x3002, 0xFF61, 0x2024, 0xFE12)
 
     /**
-     * Whether [name] has no visible character in it: only
-     * dots and spaces — the plain dot or a lookalike of
-     * it, and space separators, which save as the plain
-     * space — and invisibles, the joiners and selectors
-     * and stray marks included, which are spelling only
-     * on a base this name does not have. The sanitiser
-     * trims the dots and spaces at either edge and
-     * replaces each invisible with an underscore, so such
-     * a name names no file and must not shadow a real one
-     * beside it; anything else in it, an extension's
-     * letters included, is a name. Judged by code point,
-     * like the sanitiser.
+     * The characters no filename here accepts, and the
+     * lookalikes the sanitiser judges as them: each one
+     * saves as an underscore, never as itself.
+     */
+    private val FORBIDDEN_CODE_POINTS =
+        setOf(
+            0x2F,
+            0x5C,
+            0x3A,
+            0x2A,
+            0x3F,
+            0x22,
+            0x3C,
+            0x3E,
+            0x7C,
+            0xFF02,
+            0xFF0A,
+            0xFF0F,
+            0xFF1A,
+            0xFF1C,
+            0xFF1E,
+            0xFF1F,
+            0xFF3C,
+            0xFF5C,
+            0xFE55,
+            0xFE56,
+            0xFE61,
+            0xFE64,
+            0xFE65,
+            0xFE68,
+            0x2044,
+            0x2215,
+            0x29F5,
+            0x29F8,
+            0x29F6,
+            0x29F7,
+            0x2571,
+            0x2572,
+            0xFE13,
+            0xFE30,
+            0x29F9,
+            0x2E4A,
+            0x1F67C,
+            0x1F67D,
+            0xFE16,
+        )
+
+    /**
+     * Whether [name] has no character in it the sanitiser
+     * saves as itself: only dots and spaces — the plain
+     * dot or a lookalike of it, and space separators,
+     * which save as the plain space — invisibles, the
+     * joiners and selectors and stray marks included,
+     * which are spelling only on a base this name does
+     * not have, and the characters no filename here
+     * accepts, lookalikes included. The sanitiser trims
+     * the dots and spaces at either edge and replaces
+     * each invisible or forbidden character with an
+     * underscore, so such a name names no file and must
+     * not shadow a real one beside it; anything else in
+     * it, an extension's letters or an underscore the
+     * sender spelled included, is a name. Judged by code
+     * point, like the sanitiser.
      */
     fun namesNothing(name: String): Boolean {
         var index = 0
@@ -862,6 +917,7 @@ internal object DownloadNameCharacters {
             val type = Character.getType(codePoint)
             val namesNothing =
                 codePoint in DOT_CODE_POINTS ||
+                    codePoint in FORBIDDEN_CODE_POINTS ||
                     type == Character.SPACE_SEPARATOR.toInt() ||
                     type in MARK_TYPES ||
                     codePoint in JOINERS ||
@@ -1081,8 +1137,8 @@ internal object ContentDispositionFilename {
         // which is the whole name where a plain parameter
         // beside it is only the truncated fallback, then
         // the plain name. A blank name shadows nothing,
-        // and neither does one with no visible character
-        // in it: the sanitiser trims or replaces it away,
+        // and neither does one with nothing the sanitiser
+        // saves as itself in it: it trims or replaces away,
         // so the real name beside it (or in the URL)
         // counts instead of the download landing as
         // "download" or an underscore.
