@@ -3587,4 +3587,117 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (1).pdf"), other)
     }
+
+    @Test
+    fun testResumeIdentityReadsBackslashAndSchemeSlashesAsLoader() {
+        // The loader reads a backslash in a special-scheme
+        // address as a path separator and repairs the
+        // scheme's slashes however they are spelled —
+        // missing, single, or extra all introduce the same
+        // authority — and a scheme-relative address's extra
+        // slashes likewise. The namer already judges those
+        // spellings one download, but the identity sidecar
+        // kept them raw, so a re-tap in the clean spelling
+        // missed its own partial and started a numbered
+        // copy from scratch. The identity now judges and
+        // stores the address as the loader reads it, both
+        // ways round. A backslash in the query is content,
+        // an encoded backslash is content, a backslash in
+        // a non-special scheme is content, and another
+        // address still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https:\\\\example.com\\files\\report.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://example.com/files/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://example.com/files/report.pdf",
+            "https:example.com/files/report.pdf",
+            "https:/example.com/files/report.pdf",
+            "https:///example.com/files/report.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        val queryBackslash =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/files/report.pdf?x=1\\2",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), queryBackslash)
+        queryBackslash.writeBytes(ByteArray(10))
+        assertEquals(
+            queryBackslash,
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https:\\\\example.com\\files\\report.pdf?x=1\\2",
+                1024L,
+            ),
+        )
+        val encoded =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://example.com/files%5Creport.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (2).pdf"), encoded)
+        encoded.writeBytes(ByteArray(10))
+        val custom =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "custom:\\\\example.com\\report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (3).pdf"), custom)
+        custom.writeBytes(ByteArray(10))
+        val customSlash =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "custom://example.com/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (4).pdf"), customSlash)
+        customSlash.writeBytes(ByteArray(10))
+        val relative =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "///example.com/files/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (5).pdf"), relative)
+        relative.writeBytes(ByteArray(10))
+        for (spelling in listOf(
+            "//example.com/files/report.pdf",
+            "\\\\example.com\\files\\report.pdf",
+        )) {
+            assertEquals(
+                relative,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        val other =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https:\\\\other.example\\files\\report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (6).pdf"), other)
+    }
 }

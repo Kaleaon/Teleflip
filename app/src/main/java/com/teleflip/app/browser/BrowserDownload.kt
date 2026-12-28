@@ -442,7 +442,11 @@ object BrowserDownload {
             // partial and started a numbered copy from
             // scratch — and a newline in it broke the
             // sidecar's two lines outright, so that partial
-            // could never resume at all.
+            // could never resume at all. A backslash in a
+            // special-scheme address is likewise the path
+            // separator the loader reads, and the scheme's
+            // slashes repair however they are spelled, so
+            // those spellings resume the same partial too.
             val sameDownload =
                 identity != null &&
                     DownloadIdentity.canonicalUrl(identity.first) ==
@@ -1691,9 +1695,36 @@ internal object DownloadIdentity {
      * carrying them and the clean spelling are one
      * download. Only those strip: a no-break space at the
      * edge is not the loader's to remove, and a control
-     * inside the address is content.
+     * inside the address is content. In a special-scheme
+     * address (http, https, ftp, ws, wss) a backslash is
+     * the path separator the loader reads and the
+     * scheme's slashes repair however they are spelled —
+     * missing, single, or extra all introduce the same
+     * authority — and a scheme-relative address's extra
+     * slashes likewise, so those spellings are one
+     * download too. A backslash in the query or fragment
+     * is content, an encoded backslash is content, and a
+     * backslash in a non-special scheme is content.
      */
-    fun canonicalUrl(url: String): String = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
+    fun canonicalUrl(url: String): String {
+        val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
+        val specialScheme = Regex("""(?i)^(https?|ftp|wss?):""").find(stripped)
+        val (prefix, rest) =
+            when {
+                specialScheme != null ->
+                    specialScheme.value.dropLast(1) + "://" to
+                        stripped.substring(specialScheme.range.last + 1)
+                stripped.length >= 2 && stripped[0] in "/\\" && stripped[1] in "/\\" ->
+                    "//" to stripped
+                else -> return stripped
+            }
+        val tailStart = rest.indexOfFirst { it == '?' || it == '#' }
+        val head = if (tailStart < 0) rest else rest.substring(0, tailStart)
+        val tail = if (tailStart < 0) "" else rest.substring(tailStart)
+        val authorityAndPath = head.replace('\\', '/').trimStart('/')
+        if (authorityAndPath.isEmpty()) return stripped
+        return prefix + authorityAndPath + tail
+    }
 
     /** The sidecar that records which download a file belongs to. */
     fun identityFileFor(targetFile: File): File = File(targetFile.parentFile, targetFile.name + IDENTITY_SUFFIX)
