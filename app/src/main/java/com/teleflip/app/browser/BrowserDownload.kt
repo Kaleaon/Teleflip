@@ -49,6 +49,29 @@ object BrowserDownload {
         setOf(0x2F, 0x5C, 0x3A, 0x2A, 0x3F, 0x22, 0x3C, 0x3E, 0x7C)
 
     /**
+     * Real extensions longer than the short suffix an
+     * extension is otherwise judged by. A name already
+     * carrying one — notes.markdown, data.geojson, an
+     * event.icalendar — has its extension and gains no
+     * second; an unknown long suffix (a word, a date)
+     * is not in here and still gains the type's.
+     */
+    private val LONG_FILENAME_EXTENSIONS =
+        setOf(
+            "markdown",
+            "asciidoc",
+            "textile",
+            "geojson",
+            "topojson",
+            "icalendar",
+            "quicktime",
+            "torrent",
+            "sqlite3",
+            "appimage",
+            "properties",
+        )
+
+    /**
      * Lookalikes of the forbidden characters and the dot —
      * fullwidth, small-form, ideographic and halfwidth forms,
      * the slash operators and remaining diagonals (big,
@@ -91,7 +114,11 @@ object BrowserDownload {
      * common download types and their alias spellings, and
      * a structured suffix (+json, +xml, +zip) for a type
      * nobody listed, while a listed type keeps its own
-     * extension over its suffix. The header
+     * extension over its suffix, and a name already
+     * carrying a long real extension (notes.markdown,
+     * data.geojson) has its extension and gains no
+     * second, while an unknown long suffix still gains
+     * the type's. The header
      * is read by its grammar: only actual parameters count, so
      * filename-looking text inside another parameter's value is
      * content, parameter names match in any case, the RFC 5987
@@ -262,6 +289,7 @@ object BrowserDownload {
             "application/zip" to "zip",
             "application/x-zip-compressed" to "zip",
             "application/vnd.android.package-archive" to "apk",
+            "application/vnd.appimage" to "appimage",
             "application/epub+zip" to "epub",
             "application/x-mobipocket-ebook" to "mobi",
             "application/msword" to "doc",
@@ -283,8 +311,11 @@ object BrowserDownload {
             "application/vnd.rar" to "rar",
             "application/x-rar-compressed" to "rar",
             "application/x-iso9660-image" to "iso",
+            "application/x-bittorrent" to "torrent",
             "application/java-archive" to "jar",
             "application/wasm" to "wasm",
+            "application/vnd.sqlite3" to "sqlite3",
+            "application/geo+json" to "geojson",
             "application/json" to "json",
             "application/xml" to "xml",
             "application/javascript" to "js",
@@ -487,9 +518,14 @@ object BrowserDownload {
         // different MIME type). The fallback stem names it,
         // keeping the extension it arrived with. The suffix
         // is judged as ensureExtension judges one — short and
-        // alphanumeric — so a leading dot before a real stem
-        // (".hidden.pdf") is untouched.
-        val extensionOnly = Regex("""\s*\.+([A-Za-z0-9]{1,6})[\s.]*""").matchEntire(mapped)
+        // alphanumeric, or a long real extension — so a leading
+        // dot before a real stem (".hidden.pdf") is untouched.
+        val longExtensions = LONG_FILENAME_EXTENSIONS.joinToString("|")
+        val extensionOnly =
+            Regex(
+                """\s*\.+($longExtensions|[A-Za-z0-9]{1,6})[\s.]*""",
+                RegexOption.IGNORE_CASE,
+            ).matchEntire(mapped)
         if (extensionOnly != null) return "download." + extensionOnly.groupValues[1]
         // Dots and spaces trim as one edge: trimming each
         // in turn left ". report.pdf" leading with a space
@@ -531,11 +567,16 @@ object BrowserDownload {
         mimeType: String?,
     ): String {
         val dot = base.lastIndexOf('.')
+        val suffix = if (dot > 0) base.substring(dot + 1) else ""
+        // A short alphanumeric suffix is an extension, and
+        // so is a long real one (notes.markdown has its
+        // extension and gains no second); an unknown long
+        // suffix — a word, a date — is not, and the name
+        // still gains the type's.
         val hasExtension =
-            dot > 0 &&
-                dot < base.length - 1 &&
-                base.length - dot - 1 <= 6 &&
-                base.substring(dot + 1).all { it.isLetterOrDigit() }
+            suffix.isNotEmpty() &&
+                suffix.all { it.isLetterOrDigit() } &&
+                (suffix.length <= 6 || suffix.lowercase() in LONG_FILENAME_EXTENSIONS)
         if (hasExtension) return base
         val extension = mimeExtension(mimeType)
         return if (extension.isEmpty()) base else "$base.$extension"
@@ -584,7 +625,9 @@ internal object DownloadFilenameCap {
             return name
         }
         val dot = name.lastIndexOf('.')
-        val extension = if (dot > 0 && name.length - dot <= 10) name.substring(dot) else ""
+        // The longest real extension (.properties) counts
+        // inside the cap whole, dot included.
+        val extension = if (dot > 0 && name.length - dot <= 11) name.substring(dot) else ""
         val stem =
             truncateToFit(
                 name.removeSuffix(extension),

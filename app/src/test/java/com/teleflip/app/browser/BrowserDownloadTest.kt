@@ -1749,4 +1749,78 @@ class BrowserDownloadTest {
             BrowserDownload.filenameFor("https://example.com/report.pdf", null, "application/epub+zip"),
         )
     }
+
+    @Test
+    fun testLongRealExtensionIsAnExtension() {
+        // An extension was judged short — six characters at
+        // most — so a name already carrying a longer real
+        // one gained a second: notes.markdown saved as
+        // notes.markdown.md, data.geojson as
+        // data.geojson.json, an event.icalendar with .ics
+        // after it. The long real extensions now count as
+        // the extension they are, in any case, however the
+        // name arrives — and the types whose own extension
+        // is long (a torrent, a geojson, a sqlite3
+        // database, an appimage) name a bare download with
+        // it, a geojson keeping its own name over the
+        // +json suffix inside its type. An unknown long
+        // suffix is still not an extension: a name ending
+        // in a word or a date still gains the type's.
+        val named =
+            listOf(
+                Triple("notes.markdown", "text/markdown", "notes.markdown"),
+                Triple("NOTES.MARKDOWN", "text/markdown", "NOTES.MARKDOWN"),
+                Triple("data.geojson", "application/geo+json", "data.geojson"),
+                Triple("data.topojson", "application/json", "data.topojson"),
+                Triple("event.icalendar", "text/calendar", "event.icalendar"),
+                Triple("clip.quicktime", "video/quicktime", "clip.quicktime"),
+                Triple("notes.asciidoc", "text/plain", "notes.asciidoc"),
+                Triple("notes.textile", "text/plain", "notes.textile"),
+                Triple("app.properties", "text/plain", "app.properties"),
+                Triple("ubuntu.torrent", "application/x-bittorrent", "ubuntu.torrent"),
+                Triple("library.sqlite3", "application/vnd.sqlite3", "library.sqlite3"),
+                Triple("tool.appimage", "application/vnd.appimage", "tool.appimage"),
+                Triple("report.something", "application/pdf", "report.something.pdf"),
+                Triple("report.20261227", "application/pdf", "report.20261227.pdf"),
+            )
+        for ((name, mime, expected) in named) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor("https://example.com/$name", null, mime),
+            )
+        }
+        // The long types name a bare download too.
+        assertEquals("torrent", BrowserDownload.mimeExtension("application/x-bittorrent"))
+        assertEquals("geojson", BrowserDownload.mimeExtension("application/geo+json"))
+        assertEquals("sqlite3", BrowserDownload.mimeExtension("application/vnd.sqlite3"))
+        assertEquals("appimage", BrowserDownload.mimeExtension("application/vnd.appimage"))
+        assertEquals(
+            "download.torrent",
+            BrowserDownload.filenameFor("https://example.com?get=1", null, "application/x-bittorrent"),
+        )
+        // A name that is only a long extension gets the
+        // fallback stem, as a short one does.
+        assertEquals(
+            "download.markdown",
+            BrowserDownload.filenameFor("https://example.com/.markdown", null, "text/markdown"),
+        )
+        assertEquals(
+            "download.torrent",
+            BrowserDownload.filenameFor(
+                "https://example.com/get",
+                "attachment; filename=\".torrent\"",
+                "application/x-bittorrent",
+            ),
+        )
+        // The cap keeps a long extension whole.
+        val capped =
+            BrowserDownload.filenameFor(
+                "https://example.com/" + "a".repeat(90) + ".properties",
+                null,
+                "text/plain",
+            )
+        assertEquals(BrowserDownload.MAX_FILENAME_LENGTH, capped.length)
+        assertTrue(capped, capped.endsWith(".properties"))
+    }
 }
