@@ -89,7 +89,10 @@ object BrowserDownload {
      * joiners their spelling uses stay — a noncharacter, an
      * unassigned code point, or a lone surrogate half has no
      * glyph at all and goes with the invisibles, while a
-     * private-use character stays — a decomposed spelling
+     * private-use character stays, and the blank
+     * default-ignorable fillers (Hangul, Khmer, Mongolian)
+     * go with them while a braille blank stays — a
+     * decomposed spelling
      * (e plus a combining accent) saves in the composed form
      * the same visible name has when spelled composed, so the
      * two spellings are one file for dedup and resume — a
@@ -241,8 +244,20 @@ object BrowserDownload {
         // glyph anywhere, and a lone surrogate half is not a
         // character at all, so neither survives either; a
         // private-use character is spelling its sender chose
+        // and stays. The blank fillers Unicode calls
+        // default-ignorable — the Hangul choseong/jungseong
+        // fillers and the Hangul fillers proper, the Khmer
+        // inherent vowels, the Mongolian vowel separator —
+        // render as nothing but are letters and marks, not
+        // format characters, so they are named; a braille
+        // blank is braille spelling with a width of its own
         // and stays.
-        val namedInvisible = setOf(0x2028, 0x2029, 0x034F)
+        val namedInvisible =
+            setOf(
+                0x2028, 0x2029, 0x034F,
+                0x115F, 0x1160, 0x17B4, 0x17B5,
+                0x180E, 0x3164, 0xFFA0,
+            )
         val glyphlessTypes =
             setOf(Character.UNASSIGNED.toInt(), Character.SURROGATE.toInt())
         val isInvisible = { codePoint: Int ->

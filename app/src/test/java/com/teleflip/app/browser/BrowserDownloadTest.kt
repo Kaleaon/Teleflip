@@ -1035,6 +1035,53 @@ class BrowserDownloadTest {
     }
 
     @Test
+    fun testDefaultIgnorableFillersDoNotSurviveInDownloadName() {
+        // The blank fillers Unicode calls default-ignorable —
+        // the Hangul choseong/jungseong fillers, the Khmer
+        // inherent vowels, the Mongolian vowel separator, and
+        // the Hangul fillers proper — render as nothing, but
+        // they are letters and marks, not format characters,
+        // so the invisible-family judgement never saw them.
+        // Two names differing only by one look identical yet
+        // land as two files dedup and resume cannot match.
+        assertEquals(
+            "a_b_c_d_e_f_g_h.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u115Fb\u1160c\u17B4d\u17B5e\u180Ef\u3164g\uFFA0h.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report_.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/report%E3%85%A4.pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "a_b.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''a%E1%A0%8Eb.pdf",
+                "application/pdf",
+            ),
+        )
+        // A braille blank is braille spelling — a space with a
+        // width of its own, not a default-ignorable — and the
+        // visible neighbours of the fillers stay with it.
+        assertEquals(
+            "a\u2800b\u3163c\u1820.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"a\u2800b\u3163c\u1820.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
+
+    @Test
     fun testBareNameGainsMimeExtension() {
         assertEquals(
             "download.pdf",
