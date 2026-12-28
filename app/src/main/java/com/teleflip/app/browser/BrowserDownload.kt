@@ -241,8 +241,13 @@ object BrowserDownload {
      * finished name
      * is capped — extension inside the cap,
      * in characters and in UTF-8 bytes, never splitting a
-     * surrogate pair — so a hostile header can never smuggle
-     * a path or an over-long name through.
+     * surrogate pair, and a cut through a written sequence
+     * backs off its incomplete tail (a joiner whose next
+     * character was cut, half a flag, flag tags without
+     * their cancel tag) instead of leaving the half the
+     * sanitiser would never have saved — so a hostile
+     * header can never smuggle a path or an over-long name
+     * through.
      */
     fun filenameFor(
         url: String,
@@ -864,7 +869,14 @@ internal object DownloadFilenameCap {
         return stem.ifBlank { "download" } + extension
     }
 
-    /** The longest prefix of [text] inside both budgets, whole code points only. */
+    /**
+     * The longest prefix of [text] inside both budgets, whole
+     * code points only. A cut through a written sequence backs
+     * off its incomplete tail — a joiner whose next character
+     * was cut, half a flag, flag tags without their cancel tag
+     * — rather than leaving the half the sanitiser would never
+     * have saved; a prefix that is the whole text is untouched.
+     */
     fun truncateToFit(
         text: String,
         maxChars: Int,
@@ -882,7 +894,48 @@ internal object DownloadFilenameCap {
             bytes += width
             index += chars
         }
-        return result.toString()
+        return if (index < text.length) dropIncompleteTail(result.toString()) else result.toString()
+    }
+
+    /**
+     * [prefix] without the incomplete sequence a cut left at
+     * its end: a trailing joiner or non-joiner joins nothing
+     * once what followed it is gone and renders as nothing, a
+     * lone regional indicator is half a flag, and tag
+     * characters without their cancel tag are invisible — the
+     * black flag they spelled from stays. A dot or space at
+     * the cut trims first, so it cannot shelter the tail
+     * behind it; a mark, selector or skin tone on a base the
+     * prefix kept is complete and stays.
+     */
+    private fun dropIncompleteTail(prefix: String): String {
+        var kept = prefix
+        while (kept.isNotEmpty()) {
+            val last = Character.codePointBefore(kept, kept.length)
+            val incomplete =
+                last == '.'.code ||
+                    last == ' '.code ||
+                    last == 0x200C ||
+                    last == 0x200D ||
+                    last in 0xE0020..0xE007E ||
+                    (last in 0x1F1E6..0x1F1FF && trailingRegionalIndicators(kept) % 2 == 1)
+            if (!incomplete) break
+            kept = kept.substring(0, kept.length - Character.charCount(last))
+        }
+        return kept
+    }
+
+    /** How many regional indicators [text] ends with: flags are pairs. */
+    private fun trailingRegionalIndicators(text: String): Int {
+        var count = 0
+        var index = text.length
+        while (index > 0) {
+            val codePoint = Character.codePointBefore(text, index)
+            if (codePoint !in 0x1F1E6..0x1F1FF) break
+            count++
+            index -= Character.charCount(codePoint)
+        }
+        return count
     }
 
     private fun utf8Width(codePoint: Int): Int =

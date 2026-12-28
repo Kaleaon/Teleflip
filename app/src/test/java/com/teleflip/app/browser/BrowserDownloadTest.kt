@@ -2039,4 +2039,91 @@ class BrowserDownloadTest {
             )
         }
     }
+
+    @Test
+    fun testFilenameCapDoesNotLeaveHalfASequence() {
+        // The cap cuts the finished name to length, but a cut
+        // through a written sequence leaves the half the
+        // sanitiser would never have saved: a joiner whose
+        // next character was cut renders as nothing before
+        // the extension, half a flag is a boxed letter, and
+        // flag tags without their cancel tag are invisible.
+        // The cut backs off the incomplete tail instead,
+        // however the name arrived, and a numbered dedup
+        // name gives up the same tail before its number.
+        // A sequence that fits whole, and a short name the
+        // cap never cuts, stay as spelled.
+        val woman = "\uD83D\uDC69"
+        val joiner = "\u200D"
+        val capped =
+            listOf(
+                // Joiner at the cut.
+                "a".repeat(93) + woman + joiner + woman + "b".repeat(10) + ".pdf" to
+                    "a".repeat(93) + woman + ".pdf",
+                // Half a flag: one regional indicator of the
+                // pair, and one behind a space the edge trim
+                // would have exposed it from.
+                "a".repeat(94) + "\uD83C\uDDEC\uD83C\uDDE7" + "b".repeat(10) + ".pdf" to
+                    "a".repeat(94) + ".pdf",
+                "a".repeat(93) + "\uD83C\uDDEC " + "b".repeat(10) + ".pdf" to
+                    "a".repeat(93) + ".pdf",
+                // Flag tags whose cancel tag was cut: the black
+                // flag they spelled from stays, the tags go.
+                "a".repeat(92) + "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62" +
+                    "\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F" +
+                    "b".repeat(10) + ".pdf" to
+                    "a".repeat(92) + "\uD83C\uDFF4.pdf",
+            )
+        for ((name, expected) in capped) {
+            assertEquals(
+                name,
+                expected,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+        assertEquals(
+            "a".repeat(93) + woman + ".pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/" + "a".repeat(93) +
+                    "%F0%9F%91%A9%E2%80%8D%F0%9F%91%A9" + "b".repeat(10) + ".pdf",
+                null,
+                "application/pdf",
+            ),
+        )
+        // Numbered dedup: the stem budget is the cap less the
+        // number and extension, and the same tail backs off.
+        val longName = "a".repeat(89) + woman + joiner + woman + "b".repeat(10) + ".pdf"
+        val cappedName =
+            BrowserDownload.filenameFor("https://example.com/x", "attachment; filename=\"$longName\"", "application/pdf")
+        BrowserDownload.resolveTarget(tempDir, cappedName, "https://a.example/x", 1L)
+        File(tempDir, cappedName).writeBytes(ByteArray(1))
+        val numbered = BrowserDownload.resolveTarget(tempDir, cappedName, "https://b.example/x", 2L)
+        assertEquals("a".repeat(89) + woman + " (1).pdf", numbered.name)
+        // Spelling stays: each sequence whole at exactly the
+        // cap, and a lone regional indicator in a short name
+        // the cap never cuts.
+        val spelled =
+            listOf(
+                "a".repeat(91) + woman + joiner + woman + ".pdf",
+                "a".repeat(92) + "\uD83C\uDDEC\uD83C\uDDE7.pdf",
+                "a".repeat(82) + "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62" +
+                    "\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F.pdf",
+                "\uD83C\uDDEC.png",
+            )
+        for (name in spelled) {
+            assertEquals(
+                name,
+                name,
+                BrowserDownload.filenameFor(
+                    "https://example.com/x",
+                    "attachment; filename=\"$name\"",
+                    "application/pdf",
+                ),
+            )
+        }
+    }
 }
