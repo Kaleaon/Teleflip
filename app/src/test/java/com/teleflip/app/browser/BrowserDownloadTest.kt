@@ -2527,4 +2527,38 @@ class BrowserDownloadTest {
             BrowserDownload.resolveTarget(tempDir, "fourth.pdf", "https://example.com/fourth.pdf", 2048L)
         assertEquals(File(tempDir, "fourth (1).pdf"), changed)
     }
+
+    @Test
+    fun testRepeatedFilenameParameterNamingNothingShadowsNothing() {
+        // A repeated filename parameter whose first value
+        // names nothing (only forbidden characters, only
+        // invisibles, only dots) must not shadow the real
+        // name in the second one, in either the plain or
+        // the RFC 5987 form; a first real name still wins
+        // over a second.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"***\"; filename=\"report.pdf\"",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*=UTF-8''%2A%2A%2A; filename*=UTF-8''report.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "first.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename=\"first.pdf\"; filename=\"second.pdf\"",
+                "application/pdf",
+            ),
+        )
+    }
 }

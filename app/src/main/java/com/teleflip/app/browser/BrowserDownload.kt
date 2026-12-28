@@ -164,7 +164,10 @@ object BrowserDownload {
      * only invisibles, or only characters no filename
      * here accepts — falls back to the plain one
      * beside it, and a plain name that names nothing
-     * falls through to the URL), a name split across RFC 2231
+     * falls through to the URL; a repeated filename
+     * parameter whose first value names nothing likewise
+     * shadows no real name in the second, either form,
+     * while a first real name wins), a name split across RFC 2231
      * continuation segments (`filename*0`, `filename*1`, …)
      * assembles in index order — an encoded first segment
      * names the charset and a character split across the
@@ -1138,12 +1141,16 @@ internal object ContentDispositionFilename {
             val segmentMatch = continuationName.matchEntire(name)
             when {
                 name == "filename*" -> {
-                    if (extended.isNullOrBlank()) {
+                    // A repeated parameter whose first value
+                    // names nothing shadows nothing: the real
+                    // name in the second one counts, while a
+                    // first real name still wins.
+                    if (!namesSomething(extendedFilename(extended))) {
                         extended = parameterValue(value, bareWhole = true)
                     }
                 }
                 name == "filename" -> {
-                    if (plain.isNullOrBlank()) {
+                    if (!namesSomething(plain)) {
                         plain = parameterValue(value, bareWhole = false)
                     }
                 }
@@ -1171,8 +1178,9 @@ internal object ContentDispositionFilename {
             ?: plain?.takeIf { namesSomething(it) }
     }
 
-    /** A header name that survives the sanitiser as a name. */
-    private fun namesSomething(name: String): Boolean = name.isNotBlank() && !DownloadNameCharacters.namesNothing(name)
+    /** A header name that survives the sanitiser as a name;
+     * no name at all names nothing. */
+    private fun namesSomething(name: String?): Boolean = name != null && name.isNotBlank() && !DownloadNameCharacters.namesNothing(name)
 
     /**
      * The RFC 5987 name decoded: `filename*=UTF-8'en'%encoded`
