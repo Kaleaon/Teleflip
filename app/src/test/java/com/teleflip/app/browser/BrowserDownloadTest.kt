@@ -4259,4 +4259,79 @@ class BrowserDownloadTest {
             )
         assertEquals(File(tempDir, "report (1).pdf"), otherHost)
     }
+
+    @Test
+    fun testResumeIdentityReadsIpv4SpellingsAsLoaderDoes() {
+        // An IPv4 address spelled short, in hex, in octal,
+        // or as one number is the same address to the
+        // loader: it reads 127.1, 0x7f.1, 0177.0.0.1, and
+        // 2130706433 all as 127.0.0.1 before connecting, a
+        // trailing dot included. The identity sidecar kept
+        // the spelling raw, so a re-tap spelled the other
+        // way missed its own partial and started a numbered
+        // copy from scratch. The identity now judges and
+        // stores the four-part decimal spelling, both ways
+        // round, while a spelling the loader refuses — a
+        // part past its range, an octal part carrying an
+        // 8, too many parts, an empty part — and a name
+        // that merely ends in a number stay as spelled,
+        // and a different address still dedups.
+        val spelled =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://127.1/report.pdf",
+                1024L,
+            )
+        assertEquals(
+            "https://127.0.0.1/report.pdf" to 1024L,
+            DownloadIdentity.readIdentity(spelled),
+        )
+        spelled.writeBytes(ByteArray(100))
+        for (spelling in listOf(
+            "https://127.0.0.1/report.pdf",
+            "https://0x7f.1/report.pdf",
+            "https://0177.0.0.1/report.pdf",
+            "https://2130706433/report.pdf",
+            "https://127.0.0.1./report.pdf",
+        )) {
+            assertEquals(
+                spelled,
+                BrowserDownload.resolveTarget(tempDir, "report.pdf", spelling, 1024L),
+            )
+        }
+        for ((spelling, canonical) in listOf(
+            "https://0300.0250.0.1/report.pdf" to "https://192.168.0.1/report.pdf",
+            "https://3232235521/report.pdf" to "https://192.168.0.1/report.pdf",
+            "https://0xc0.0250.0.1/report.pdf" to "https://192.168.0.1/report.pdf",
+            "https://1.2.65535/report.pdf" to "https://1.2.255.255/report.pdf",
+            "https://1.16777215/report.pdf" to "https://1.255.255.255/report.pdf",
+            "https://4294967295/report.pdf" to "https://255.255.255.255/report.pdf",
+            "https://0x/report.pdf" to "https://0.0.0.0/report.pdf",
+            "https://1.2.3.0x/report.pdf" to "https://1.2.3.0/report.pdf",
+            "https://%31%32%37.1/report.pdf" to "https://127.0.0.1/report.pdf",
+            "https://１２７.1/report.pdf" to "https://127.0.0.1/report.pdf",
+            "https://256.0.0.1/report.pdf" to "https://256.0.0.1/report.pdf",
+            "https://1.2.3.256/report.pdf" to "https://1.2.3.256/report.pdf",
+            "https://1.2.65536/report.pdf" to "https://1.2.65536/report.pdf",
+            "https://4294967296/report.pdf" to "https://4294967296/report.pdf",
+            "https://08.0.0.1/report.pdf" to "https://08.0.0.1/report.pdf",
+            "https://1.2.3.4.5/report.pdf" to "https://1.2.3.4.5/report.pdf",
+            "https://example.123/report.pdf" to "https://example.123/report.pdf",
+            "https://127..0.1/report.pdf" to "https://127..0.1/report.pdf",
+            "https://127.0.0.1../report.pdf" to "https://127.0.0.1../report.pdf",
+            "https://1.2.3.-4/report.pdf" to "https://1.2.3.-4/report.pdf",
+            "https://123.example.com/report.pdf" to "https://123.example.com/report.pdf",
+        )) {
+            assertEquals(canonical, DownloadIdentity.canonicalUrl(spelling))
+        }
+        val otherHost =
+            BrowserDownload.resolveTarget(
+                tempDir,
+                "report.pdf",
+                "https://127.0.0.2/report.pdf",
+                1024L,
+            )
+        assertEquals(File(tempDir, "report (1).pdf"), otherHost)
+    }
 }

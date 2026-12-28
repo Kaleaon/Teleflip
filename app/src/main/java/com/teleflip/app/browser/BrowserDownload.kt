@@ -1737,7 +1737,11 @@ internal object DownloadIdentity {
      * before that, so those spellings and the plain
      * spelling are one download too, while a host the
      * platform converter reads differently from the
-     * loader stays in its decoded spelling.
+     * loader stays in its decoded spelling. An IPv4
+     * address spelled short, in hex, in octal, or as one
+     * number is read as the same four-part address, so
+     * those spellings are one download too, while a
+     * spelling past its range stays as spelled.
      */
     fun canonicalUrl(url: String): String {
         val stripped = url.replace(Regex("[\t\r\n]"), "").trim { it <= ' ' }
@@ -1874,6 +1878,10 @@ internal object DownloadIdentity {
      * hosts, as does a bracketed address, a spelling
      * that decodes to a character no host may carry or
      * names no byte, and a host the converter refuses.
+     * An IPv4 address reads in its four-part decimal
+     * spelling however it was spelled — short, hex,
+     * octal, one number, a trailing dot — while a
+     * spelling the loader refuses stays as spelled.
      */
     private fun canonicalHost(host: String): String {
         val lowered = host.lowercase()
@@ -1896,15 +1904,17 @@ internal object DownloadIdentity {
         if (forbidden) return lowered
         val unconvertible =
             decoded.all { it <= '\u007F' } || decoded.any { it in "ßς\u200C\u200D" }
-        return if (unconvertible) {
-            decoded.lowercase()
-        } else {
-            try {
-                IDN.toASCII(decoded).lowercase()
-            } catch (_: IllegalArgumentException) {
-                lowered
+        val spelled =
+            if (unconvertible) {
+                decoded.lowercase()
+            } else {
+                try {
+                    IDN.toASCII(decoded).lowercase()
+                } catch (_: IllegalArgumentException) {
+                    return lowered
+                }
             }
-        }
+        return canonicalIpv4(spelled) ?: spelled
     }
 
     /**
@@ -1972,4 +1982,64 @@ internal object DownloadIdentity {
             // runs, it just cannot resume on the next tap.
         }
     }
+}
+
+/**
+ * An IPv4 address in its four-part decimal spelling,
+ * or null when the host is not one the loader reads
+ * as an address: one to four parts, each decimal,
+ * hex behind 0x, or octal behind a leading zero —
+ * a bare prefix naming zero — every part but the
+ * last at most 255 and the last filling the bytes
+ * the missing parts leave, a single trailing dot
+ * allowed. A name that merely ends in a number, a
+ * part past its range, an octal part carrying an 8,
+ * and an empty part are not addresses here, however
+ * close they look.
+ */
+private fun canonicalIpv4(host: String): String? {
+    val stated = host.split('.')
+    val parts =
+        if (stated.size > 1 && stated.last().isEmpty()) {
+            stated.dropLast(1)
+        } else {
+            stated
+        }
+    if (parts.size !in 1..4 || parts.any { it.isEmpty() }) return null
+    val values = parts.map { ipv4PartValue(it) ?: return null }
+    if (values.dropLast(1).any { it > 255 }) return null
+    val lastLimit = 1L shl (8 * (5 - values.size))
+    if (values.last() >= lastLimit) return null
+    var address = values.last()
+    for ((index, value) in values.dropLast(1).withIndex()) {
+        address += value shl (8 * (3 - index))
+    }
+    return (3 downTo 0).joinToString(".") {
+        ((address shr (8 * it)) and 255).toString()
+    }
+}
+
+/**
+ * One IPv4 part as the loader numbers it, or null
+ * when it is not a number in its radix — decimal,
+ * hex behind 0x, octal behind a leading zero, a
+ * bare prefix naming zero — or past the whole
+ * address range.
+ */
+private fun ipv4PartValue(part: String): Long? {
+    val (digits, radix) =
+        when {
+            part.startsWith("0x") -> part.substring(2) to 16
+            part.length > 1 && part.startsWith("0") ->
+                part.substring(1) to 8
+            else -> part to 10
+        }
+    if (digits.isEmpty()) return 0
+    var value = 0L
+    for (digit in digits) {
+        val digitValue = digit.digitToIntOrNull(radix) ?: return null
+        value = value * radix + digitValue
+        if (value > 4294967295L) return null
+    }
+    return value
 }
