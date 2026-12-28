@@ -2561,4 +2561,45 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testRepeatedContinuationSegmentNamingNothingShadowsNothing() {
+        // A repeated RFC 2231 continuation segment whose
+        // first value names nothing (empty, or only
+        // forbidden characters) must not shadow the real
+        // fragment in the second one, plain or encoded;
+        // a first real fragment still wins over a second.
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=; filename*0=report; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=report; filename*1=***; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "report.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0*=UTF-8''%2A%2A%2A; filename*0*=UTF-8''report; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+        assertEquals(
+            "first.pdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/x",
+                "attachment; filename*0=first; filename*0=second; filename*1=.pdf",
+                "application/pdf",
+            ),
+        )
+    }
 }

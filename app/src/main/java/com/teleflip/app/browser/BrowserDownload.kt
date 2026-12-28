@@ -173,7 +173,10 @@ object BrowserDownload {
      * names the charset and a character split across the
      * boundary decodes whole, while a gap in the segments
      * is not a name and the plain fallback beside it
-     * counts — a backslash before punctuation is
+     * counts, and a repeated segment whose first value
+     * names nothing shadows no real fragment in the
+     * second, while a first real fragment wins — a
+     * backslash before punctuation is
      * an escape for that punctuation — an escaped semicolon or
      * space in a quoted or bare name is name content, while a
      * backslash before a letter is a lone backslash (a
@@ -1145,19 +1148,27 @@ internal object ContentDispositionFilename {
                     // names nothing shadows nothing: the real
                     // name in the second one counts, while a
                     // first real name still wins.
-                    if (!namesSomething(extendedFilename(extended))) {
+                    if (!namesSomething(extendedFilename(extended) to false)) {
                         extended = parameterValue(value, bareWhole = true)
                     }
                 }
                 name == "filename" -> {
-                    if (!namesSomething(plain)) {
+                    if (!namesSomething(plain to false)) {
                         plain = parameterValue(value, bareWhole = false)
                     }
                 }
                 segmentMatch != null -> {
                     val index = segmentMatch.groupValues[1].toIntOrNull()
                     val encoded = segmentMatch.groupValues[2] == "*"
-                    if (index != null && index !in continuation) {
+                    val existing = index?.let { continuation[it] }
+                    // A repeated segment whose first value
+                    // names nothing shadows nothing: the
+                    // real fragment in the second one
+                    // counts, while a first real fragment
+                    // still wins.
+                    if (index != null &&
+                        !namesSomething(existing)
+                    ) {
                         continuation[index] =
                             parameterValue(value, bareWhole = encoded) to encoded
                     }
@@ -1173,14 +1184,25 @@ internal object ContentDispositionFilename {
         // so the real name beside it (or in the URL)
         // counts instead of the download landing as
         // "download" or an underscore.
-        return extendedFilename(extended)?.takeIf { namesSomething(it) }
-            ?: continuationFilename(continuation)?.takeIf { namesSomething(it) }
-            ?: plain?.takeIf { namesSomething(it) }
+        return extendedFilename(extended)?.takeIf { namesSomething(it to false) }
+            ?: continuationFilename(continuation)?.takeIf { namesSomething(it to false) }
+            ?: plain?.takeIf { namesSomething(it to false) }
     }
 
     /** A header name that survives the sanitiser as a name;
-     * no name at all names nothing. */
-    private fun namesSomething(name: String?): Boolean = name != null && name.isNotBlank() && !DownloadNameCharacters.namesNothing(name)
+     * no name at all names nothing. An encoded continuation
+     * segment is judged decoded, charset prefix and all. */
+    private fun namesSomething(segment: Pair<String?, Boolean>?): Boolean {
+        val judged =
+            if (segment?.second == true) {
+                extendedFilename(segment.first)
+            } else {
+                segment?.first
+            }
+        return judged != null &&
+            judged.isNotBlank() &&
+            !DownloadNameCharacters.namesNothing(judged)
+    }
 
     /**
      * The RFC 5987 name decoded: `filename*=UTF-8'en'%encoded`
