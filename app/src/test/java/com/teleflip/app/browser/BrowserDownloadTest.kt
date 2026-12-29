@@ -7184,4 +7184,76 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesTeiToAccpacSimplyCompanions() {
+        // The next application types were missing: a
+        // TEI, Thraud, timestamp query, reply or
+        // timestamped-data file, a Thing Model or
+        // TTML file, a URC group sheet, resource
+        // sheet, target description or UI socket
+        // description, a 1000minds decision model,
+        // 1ob, 3GPP picture-bandwidth, 3GPP2 SMS or
+        // TCAP, 3lightssoftware image-scale or 3M
+        // Post-it Notes file, or an Accpac Simply
+        // ASO or IMP file served without an extension
+        // in its name — or from the site root, where
+        // the type names it — saved extensionless
+        // (or as plain xml/json by suffix), and
+        // nothing opens it by extension. A name
+        // already carrying its extension gains no
+        // second.
+        val known =
+            mapOf(
+                "application/tei+xml" to "tei",
+                "application/thraud+xml" to "tfi",
+                "application/timestamp-query" to "tsq",
+                "application/timestamp-reply" to "tsr",
+                "application/timestamped-data" to "tsd",
+                "application/tm+json" to "tm.jsonld",
+                "application/ttml+xml" to "ttml",
+                "application/urc-grpsheet+xml" to "gsheet",
+                "application/urc-ressheet+xml" to "rsheet",
+                "application/urc-targetdesc+xml" to "td",
+                "application/urc-uisocketdesc+xml" to "uis",
+                "application/vnd.1000minds.decision-model+xml" to "1km",
+                "application/vnd.1ob" to "ob",
+                "application/vnd.3gpp.pic-bw-large" to "plb",
+                "application/vnd.3gpp.pic-bw-small" to "psb",
+                "application/vnd.3gpp.pic-bw-var" to "pvb",
+                "application/vnd.3gpp2.sms" to "sms",
+                "application/vnd.3gpp2.tcap" to "tcap",
+                "application/vnd.3lightssoftware.imagescal" to "imgcal",
+                "application/vnd.3m.post-it-notes" to "pwn",
+                "application/vnd.accpac.simply.aso" to "aso",
+                "application/vnd.accpac.simply.imp" to "imp",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.tei",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/tei+xml",
+            ),
+        )
+        assertEquals(
+            "thing.tm.jsonld",
+            BrowserDownload.filenameFor(
+                "https://example.com/thing.tm.jsonld",
+                null,
+                "application/tm+json",
+            ),
+        )
+        assertEquals(
+            "sheet.gsheet",
+            BrowserDownload.filenameFor(
+                "https://example.com/sheet.gsheet",
+                null,
+                "application/urc-grpsheet+xml",
+            ),
+        )
+    }
 }
