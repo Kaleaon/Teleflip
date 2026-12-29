@@ -97,6 +97,8 @@ object BrowserDownload {
             "multitrack",
             "csrattrs",
             "davmount",
+            "emotionml",
+            "json-patch",
         )
 
     /**
@@ -1983,6 +1985,39 @@ private val mimeExtensions =
         "application/dii" to "dii",
         "application/dit" to "dit",
         "application/dskpp+xml" to "xmls",
+        // The next application types: a DSP, DSSC,
+        // DVCS, EFI, EMMA, EmotionML, EXI, EXPRESS,
+        // Fast Infoset, FDF, FDT, font, glTF buffer,
+        // HyperStudio, InkML, IPFIX, ITS, JRD, JSON
+        // Patch, LGR or link-format file named
+        // without an extension saved extensionless,
+        // and nothing opens it by extension. The
+        // long EmotionML and hyphenated JSON Patch
+        // extensions join the long real extensions
+        // so a name already carrying one gains no
+        // second.
+        "application/dsptype" to "tsp",
+        "application/dssc+der" to "dssc",
+        "application/dssc+xml" to "xdssc",
+        "application/dvcs" to "dvc",
+        "application/efi" to "efi",
+        "application/emma+xml" to "emma",
+        "application/emotionml+xml" to "emotionml",
+        "application/exi" to "exi",
+        "application/express" to "exp",
+        "application/fastinfoset" to "finf",
+        "application/fdf" to "fdf",
+        "application/fdt+xml" to "fdt",
+        "application/font-tdpfr" to "pfr",
+        "application/gltf-buffer" to "glbin",
+        "application/hyperstudio" to "stk",
+        "application/inkml+xml" to "ink",
+        "application/ipfix" to "ipfix",
+        "application/its+xml" to "its",
+        "application/jrd+json" to "jrd",
+        "application/json-patch+json" to "json-patch",
+        "application/lgr+xml" to "lgr",
+        "application/link-format" to "wlnk",
     )
 
 /**
@@ -2350,8 +2385,8 @@ internal object DownloadFilenameCap {
         val suffix = if (dot > 0) name.substring(dot + 1) else ""
         val real =
             suffix.isNotEmpty() &&
-                suffix.all { it.isLetterOrDigit() } &&
-                (suffix.length <= 6 || suffix.lowercase() in longExtensions)
+                ((suffix.all { it.isLetterOrDigit() } && suffix.length <= 6) ||
+                    suffix.lowercase() in longExtensions)
         return if (real) name.substring(dot) else null
     }
 

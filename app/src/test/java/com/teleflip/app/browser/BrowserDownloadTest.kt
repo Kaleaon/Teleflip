@@ -6829,4 +6829,72 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesFurtherApplicationCompanions() {
+        // The next application types were missing: a
+        // DSP, DSSC, DVCS, EFI, EMMA, EmotionML, EXI,
+        // EXPRESS, Fast Infoset, FDF, FDT, font,
+        // glTF buffer, HyperStudio, InkML, IPFIX, ITS,
+        // JRD, JSON Patch, LGR or link-format file
+        // served without an extension in its name — or
+        // from the site root, where the type names it
+        // — saved extensionless, and nothing opens it
+        // by extension. A name already carrying its
+        // extension gains no second, the long
+        // EmotionML and hyphenated JSON Patch ones
+        // included.
+        val known =
+            mapOf(
+                "application/dsptype" to "tsp",
+                "application/dssc+der" to "dssc",
+                "application/dssc+xml" to "xdssc",
+                "application/dvcs" to "dvc",
+                "application/efi" to "efi",
+                "application/emma+xml" to "emma",
+                "application/emotionml+xml" to "emotionml",
+                "application/exi" to "exi",
+                "application/express" to "exp",
+                "application/fastinfoset" to "finf",
+                "application/fdf" to "fdf",
+                "application/fdt+xml" to "fdt",
+                "application/font-tdpfr" to "pfr",
+                "application/gltf-buffer" to "glbin",
+                "application/hyperstudio" to "stk",
+                "application/inkml+xml" to "ink",
+                "application/ipfix" to "ipfix",
+                "application/its+xml" to "its",
+                "application/jrd+json" to "jrd",
+                "application/json-patch+json" to "json-patch",
+                "application/lgr+xml" to "lgr",
+                "application/link-format" to "wlnk",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.tsp",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/dsptype",
+            ),
+        )
+        assertEquals(
+            "face.emotionml",
+            BrowserDownload.filenameFor(
+                "https://example.com/face.emotionml",
+                null,
+                "application/emotionml+xml",
+            ),
+        )
+        assertEquals(
+            "patch.json-patch",
+            BrowserDownload.filenameFor(
+                "https://example.com/patch.json-patch",
+                null,
+                "application/json-patch+json",
+            ),
+        )
+    }
 }
