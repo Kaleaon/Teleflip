@@ -469,360 +469,6 @@ object BrowserDownload {
     }
 
     /**
-     * MIME type to file extension, for [mimeExtension]. The
-     * common download types — books, documents, pictures,
-     * music, video, archives — and the sloppy alias spellings
-     * servers send for them (image/jpg, audio/x-wav,
-     * application/x-zip-compressed), so a name the server
-     * sent without an extension, or a download served from
-     * the site root where the MIME type names it, still
-     * saves with the extension other apps open it by.
-     */
-    private val mimeExtensions =
-        mapOf(
-            "application/pdf" to "pdf",
-            "image/jpeg" to "jpg",
-            "image/jpg" to "jpg",
-            "image/png" to "png",
-            "image/gif" to "gif",
-            "image/webp" to "webp",
-            "image/svg+xml" to "svg",
-            "image/avif" to "avif",
-            "image/bmp" to "bmp",
-            "image/tiff" to "tiff",
-            "image/x-icon" to "ico",
-            "image/vnd.microsoft.icon" to "ico",
-            "image/heic" to "heic",
-            "image/heif" to "heif",
-            "audio/mpeg" to "mp3",
-            "audio/ogg" to "ogg",
-            "audio/wav" to "wav",
-            "audio/x-wav" to "wav",
-            "audio/wave" to "wav",
-            "audio/flac" to "flac",
-            "audio/mp4" to "m4a",
-            "audio/x-m4a" to "m4a",
-            "audio/aac" to "aac",
-            "audio/opus" to "opus",
-            "audio/midi" to "mid",
-            "audio/amr" to "amr",
-            "video/mp4" to "mp4",
-            "video/webm" to "webm",
-            "video/quicktime" to "mov",
-            "video/x-matroska" to "mkv",
-            "video/x-msvideo" to "avi",
-            "video/mpeg" to "mpg",
-            "video/3gpp" to "3gp",
-            "video/ogg" to "ogv",
-            "application/zip" to "zip",
-            "application/x-zip-compressed" to "zip",
-            "application/vnd.android.package-archive" to "apk",
-            "application/vnd.appimage" to "appimage",
-            "application/epub+zip" to "epub",
-            "application/x-mobipocket-ebook" to "mobi",
-            "application/msword" to "doc",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
-            "application/vnd.ms-excel" to "xls",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
-            "application/vnd.ms-powerpoint" to "ppt",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
-            "application/vnd.oasis.opendocument.text" to "odt",
-            "application/vnd.oasis.opendocument.spreadsheet" to "ods",
-            "application/vnd.oasis.opendocument.presentation" to "odp",
-            "application/rtf" to "rtf",
-            "application/x-tar" to "tar",
-            "application/gzip" to "gz",
-            "application/x-gzip" to "gz",
-            "application/x-bzip2" to "bz2",
-            "application/x-xz" to "xz",
-            "application/x-7z-compressed" to "7z",
-            "application/vnd.rar" to "rar",
-            "application/x-rar-compressed" to "rar",
-            "application/x-iso9660-image" to "iso",
-            "application/x-bittorrent" to "torrent",
-            "application/java-archive" to "jar",
-            "application/wasm" to "wasm",
-            "application/vnd.sqlite3" to "sqlite3",
-            "application/geo+json" to "geojson",
-            "application/json" to "json",
-            "application/cbor" to "cbor",
-            "application/yaml" to "yaml",
-            "text/yaml" to "yaml",
-            "application/x-yaml" to "yaml",
-            "application/zstd" to "zst",
-            "application/x-zstd" to "zst",
-            "application/jwt" to "jwt",
-            "application/xml" to "xml",
-            "application/javascript" to "js",
-            "font/woff" to "woff",
-            "font/woff2" to "woff2",
-            "font/ttf" to "ttf",
-            "font/otf" to "otf",
-            "text/plain" to "txt",
-            "text/html" to "html",
-            "text/csv" to "csv",
-            "text/markdown" to "md",
-            "text/xml" to "xml",
-            "text/css" to "css",
-            "text/javascript" to "js",
-            "text/calendar" to "ics",
-            "text/vcard" to "vcf",
-            // Types whose own extension is not the format
-            // their structured suffix names: judged by the
-            // suffix alone an XHTML page, a comic book, a
-            // FictionBook, a DASH manifest, a GPX track, a
-            // KML place, a glTF model or a web app manifest
-            // saved as plain xml, zip or json, and the app
-            // that opens it by extension never saw it. The
-            // plain companions servers send for the same
-            // files name theirs too.
-            "application/xhtml+xml" to "xhtml",
-            "application/vnd.comicbook+zip" to "cbz",
-            "application/vnd.comicbook-rar" to "cbr",
-            "application/x-cbz" to "cbz",
-            "application/x-cbr" to "cbr",
-            "application/x-fictionbook+xml" to "fb2",
-            "application/dash+xml" to "mpd",
-            "application/gpx+xml" to "gpx",
-            "application/vnd.google-earth.kml+xml" to "kml",
-            "application/vnd.google-earth.kmz" to "kmz",
-            "model/gltf+json" to "gltf",
-            "model/gltf-binary" to "glb",
-            "application/manifest+json" to "webmanifest",
-            "application/x-web-app-manifest+json" to "webmanifest",
-            "application/x-dtbncx+xml" to "ncx",
-            "application/oebps-package+xml" to "opf",
-            "application/xspf+xml" to "xspf",
-            "application/mathml+xml" to "mml",
-            "application/xslt+xml" to "xsl",
-            "application/opensearchdescription+xml" to "osd",
-            "application/vnd.mozilla.xul+xml" to "xul",
-            "application/vnd.apple.pkpass" to "pkpass",
-            "application/vnd.apple.mpegurl" to "m3u8",
-            "application/x-mpegurl" to "m3u",
-            "text/vtt" to "vtt",
-            "application/x-subrip" to "srt",
-            // The rest of the installer family beside the
-            // Android package and the AppImage above: a
-            // Debian or Red Hat package, a Mac disk image
-            // or installer package, a Windows installer,
-            // cabinet or program, an iOS app or a disc
-            // image named without an extension saved
-            // extensionless — the Apple installer package
-            // as plain xml by its suffix — and nothing
-            // opens it by extension. The archive
-            // companions beside tar and the compressors
-            // above name theirs too.
-            "application/vnd.debian.binary-package" to "deb",
-            "application/x-debian-package" to "deb",
-            "application/x-redhat-package-manager" to "rpm",
-            "application/x-rpm" to "rpm",
-            "application/x-apple-diskimage" to "dmg",
-            "application/vnd.apple.installer+xml" to "pkg",
-            "application/x-msi" to "msi",
-            "application/vnd.ms-cab-compressed" to "cab",
-            "application/vnd.microsoft.portable-executable" to "exe",
-            "application/x-itunes-ipa" to "ipa",
-            "application/x-cd-image" to "iso",
-            "application/x-cpio" to "cpio",
-            "application/x-shar" to "shar",
-            "application/x-lzip" to "lz",
-            "application/x-lzma" to "lzma",
-            "application/x-bzip" to "bz",
-            "application/x-stuffit" to "sit",
-            "application/x-lha" to "lha",
-            "application/x-lzh-compressed" to "lzh",
-            "application/x-ace-compressed" to "ace",
-            "application/x-zoo" to "zoo",
-            // The media companions beside the common
-            // picture, sound and movie types above: a
-            // JPEG XL, Photoshop or GIMP picture, an
-            // AIFF, AU, CAF or Windows Media sound, or
-            // a Flash, Windows Media, M4V, transport-
-            // stream, 3GPP2 or ASF movie named without
-            // an extension saved extensionless, and
-            // nothing opens it by extension. The
-            // portable pixmap family and the X bitmaps
-            // name theirs too.
-            "image/jxl" to "jxl",
-            "image/vnd.adobe.photoshop" to "psd",
-            "image/x-photoshop" to "psd",
-            "image/x-xcf" to "xcf",
-            "image/x-portable-pixmap" to "ppm",
-            "image/x-portable-graymap" to "pgm",
-            "image/x-portable-bitmap" to "pbm",
-            "image/x-portable-anymap" to "pnm",
-            "image/x-xbitmap" to "xbm",
-            "image/x-xpixmap" to "xpm",
-            "audio/aiff" to "aiff",
-            "audio/x-aiff" to "aiff",
-            "audio/basic" to "au",
-            "audio/x-caf" to "caf",
-            "audio/x-ms-wma" to "wma",
-            "video/x-flv" to "flv",
-            "video/x-ms-wmv" to "wmv",
-            "video/x-m4v" to "m4v",
-            "video/mp2t" to "ts",
-            "video/3gpp2" to "3g2",
-            "video/x-ms-asf" to "asf",
-            // The document companions beside the common
-            // office files and the epub/mobi books above:
-            // an OpenDocument drawing, formula or
-            // template, a macro-enabled, template or
-            // slideshow Office file, a Visio drawing, an
-            // Access database, a Publisher or OneNote
-            // file, or a Kindle book named without an
-            // extension saved extensionless, and nothing
-            // opens it by extension. The macro-enabled
-            // spellings are keyed lowercase because the
-            // lookup lowercases the type it is handed.
-            "application/vnd.oasis.opendocument.graphics" to "odg",
-            "application/vnd.oasis.opendocument.formula" to "odf",
-            "application/vnd.oasis.opendocument.text-template" to "ott",
-            "application/vnd.oasis.opendocument.spreadsheet-template" to "ots",
-            "application/vnd.oasis.opendocument.presentation-template" to "otp",
-            "application/vnd.oasis.opendocument.graphics-template" to "otg",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.template" to "dotx",
-            "application/vnd.ms-word.document.macroenabled.12" to "docm",
-            "application/vnd.ms-word.template.macroenabled.12" to "dotm",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.template" to "xltx",
-            "application/vnd.ms-excel.sheet.macroenabled.12" to "xlsm",
-            "application/vnd.ms-excel.template.macroenabled.12" to "xltm",
-            "application/vnd.ms-excel.sheet.binary.macroenabled.12" to "xlsb",
-            "application/vnd.openxmlformats-officedocument.presentationml.template" to "potx",
-            "application/vnd.openxmlformats-officedocument.presentationml.slideshow" to "ppsx",
-            "application/vnd.ms-powerpoint.presentation.macroenabled.12" to "pptm",
-            "application/vnd.ms-powerpoint.slideshow.macroenabled.12" to "ppsm",
-            "application/vnd.visio" to "vsd",
-            "application/vnd.ms-visio.drawing" to "vsdx",
-            "application/vnd.ms-access" to "mdb",
-            "application/x-msaccess" to "mdb",
-            "application/x-mspublisher" to "pub",
-            "application/onenote" to "one",
-            "application/vnd.amazon.ebook" to "azw",
-            "application/vnd.amazon.mobi8-ebook" to "azw3",
-            // The code and data companions beside plain
-            // text, HTML, CSS, JavaScript, Markdown and
-            // CSV above: a Python, Java, C, C++, shell,
-            // PHP, Ruby, Go, Rust, TypeScript or Perl
-            // source, a SQL or TOML file, a TeX document,
-            // a tab-separated table, an ini file or a log
-            // named without an extension saved
-            // extensionless, and nothing opens it by
-            // extension.
-            "text/x-python" to "py",
-            "application/x-python" to "py",
-            "text/x-java-source" to "java",
-            "text/x-c" to "c",
-            "text/x-csrc" to "c",
-            "text/x-c++src" to "cpp",
-            "application/x-sh" to "sh",
-            "text/x-shellscript" to "sh",
-            "application/x-shellscript" to "sh",
-            "application/x-httpd-php" to "php",
-            "text/x-php" to "php",
-            "text/x-ruby" to "rb",
-            "application/x-ruby" to "rb",
-            "text/x-go" to "go",
-            "text/x-rustsrc" to "rs",
-            "application/typescript" to "ts",
-            "text/typescript" to "ts",
-            "text/x-perl" to "pl",
-            "application/sql" to "sql",
-            "text/x-sql" to "sql",
-            "application/toml" to "toml",
-            "application/x-tex" to "tex",
-            "text/x-tex" to "tex",
-            "text/tab-separated-values" to "tsv",
-            "application/x-ini" to "ini",
-            "text/x-log" to "log",
-            // The font and model companions beside the
-            // woff/woff2/ttf/otf fonts and the glTF models
-            // above: a font collection or embedded font, an
-            // STL, OBJ, Collada, USDZ, X3D or 3MF model, a
-            // Blender or SketchUp scene, or a DWG, DXF,
-            // STEP or IGES drawing named without an
-            // extension saved extensionless — the USDZ and
-            // Collada as plain zip and xml by their
-            // suffixes — and nothing opens it by extension.
-            "font/collection" to "ttc",
-            "application/vnd.ms-fontobject" to "eot",
-            "application/font-woff" to "woff",
-            "application/x-font-woff" to "woff",
-            "application/x-font-ttf" to "ttf",
-            "application/x-font-otf" to "otf",
-            "model/stl" to "stl",
-            "application/sla" to "stl",
-            "model/obj" to "obj",
-            "model/vnd.collada+xml" to "dae",
-            "model/vnd.usdz+zip" to "usdz",
-            "model/x3d+xml" to "x3d",
-            "model/x3d+binary" to "x3db",
-            "model/x3d+vrml" to "x3dv",
-            "application/vnd.ms-3mfdocument" to "3mf",
-            "application/x-blender" to "blend",
-            "application/vnd.sketchup.skp" to "skp",
-            "model/u3d" to "u3d",
-            "image/vnd.dwg" to "dwg",
-            "application/acad" to "dwg",
-            "image/x-dwg" to "dwg",
-            "image/vnd.dxf" to "dxf",
-            "application/dxf" to "dxf",
-            "model/step" to "step",
-            "application/step" to "stp",
-            "model/iges" to "igs",
-            "application/iges" to "igs",
-            "application/x-3ds" to "3ds",
-            "image/x-3ds" to "3ds",
-            // No certificate, key or signature type named
-            // its extension: a CA or user certificate, a
-            // PEM file, a PKCS#8, PKCS#12 or PKCS#7 bundle,
-            // a certificate request or revocation list, or
-            // a PGP key, signature or encrypted file named
-            // without an extension saved extensionless, and
-            // nothing opens it by extension.
-            "application/x-x509-ca-cert" to "crt",
-            "application/x-x509-user-cert" to "crt",
-            "application/pkix-cert" to "cer",
-            "application/x-pem-file" to "pem",
-            "application/pkcs8" to "p8",
-            "application/pkcs8-encrypted" to "p8e",
-            "application/x-pkcs12" to "p12",
-            "application/pkcs12" to "p12",
-            "application/x-pkcs7-certificates" to "p7b",
-            "application/x-pkcs7-certreqresp" to "p7r",
-            "application/pkcs7-mime" to "p7m",
-            "application/pkcs7-signature" to "p7s",
-            "application/x-pkcs7-signature" to "p7s",
-            "application/pkcs10" to "p10",
-            "application/pkix-crl" to "crl",
-            "application/x-pkix-crl" to "crl",
-            "application/pgp-keys" to "asc",
-            "application/pgp-signature" to "sig",
-            "application/pgp-encrypted" to "pgp",
-            "application/vnd.ms-pki.seccat" to "cat",
-            "image/x-canon-cr2" to "cr2",
-            "image/x-canon-crw" to "crw",
-            "image/x-nikon-nef" to "nef",
-            "image/x-sony-arw" to "arw",
-            "image/x-adobe-dng" to "dng",
-            "image/x-fuji-raf" to "raf",
-            "image/x-olympus-orf" to "orf",
-            "image/x-panasonic-rw2" to "rw2",
-            "image/x-pentax-pef" to "pef",
-            "image/x-sigma-x3f" to "x3f",
-            "image/x-tga" to "tga",
-            "image/x-targa" to "tga",
-            "image/vnd.radiance" to "hdr",
-            "image/x-exr" to "exr",
-            "image/jp2" to "jp2",
-            "image/jpx" to "jpx",
-            "image/vnd.ms-photo" to "jxr",
-            "image/vnd.djvu" to "djvu",
-            "image/x-djvu" to "djvu",
-        )
-
-    /**
      * The extension a structured suffix names: the format
      * inside a type nobody listed, by the extension that
      * format is opened by — a gzip bundle as the .gz its
@@ -1203,6 +849,388 @@ object BrowserDownload {
         return kept.ifBlank { "download" } + suffix + extension
     }
 }
+
+/**
+ * MIME type to file extension, for [BrowserDownload.mimeExtension]. The
+ * common download types — books, documents, pictures,
+ * music, video, archives — and the sloppy alias spellings
+ * servers send for them (image/jpg, audio/x-wav,
+ * application/x-zip-compressed), so a name the server
+ * sent without an extension, or a download served from
+ * the site root where the MIME type names it, still
+ * saves with the extension other apps open it by.
+ *
+ * Split out of [BrowserDownload] so that object stays
+ * under the detekt LargeClass threshold.
+ */
+private val mimeExtensions =
+    mapOf(
+        "application/pdf" to "pdf",
+        "image/jpeg" to "jpg",
+        "image/jpg" to "jpg",
+        "image/png" to "png",
+        "image/gif" to "gif",
+        "image/webp" to "webp",
+        "image/svg+xml" to "svg",
+        "image/avif" to "avif",
+        "image/bmp" to "bmp",
+        "image/tiff" to "tiff",
+        "image/x-icon" to "ico",
+        "image/vnd.microsoft.icon" to "ico",
+        "image/heic" to "heic",
+        "image/heif" to "heif",
+        "audio/mpeg" to "mp3",
+        "audio/ogg" to "ogg",
+        "audio/wav" to "wav",
+        "audio/x-wav" to "wav",
+        "audio/wave" to "wav",
+        "audio/flac" to "flac",
+        "audio/mp4" to "m4a",
+        "audio/x-m4a" to "m4a",
+        "audio/aac" to "aac",
+        "audio/opus" to "opus",
+        "audio/midi" to "mid",
+        "audio/amr" to "amr",
+        "video/mp4" to "mp4",
+        "video/webm" to "webm",
+        "video/quicktime" to "mov",
+        "video/x-matroska" to "mkv",
+        "video/x-msvideo" to "avi",
+        "video/mpeg" to "mpg",
+        "video/3gpp" to "3gp",
+        "video/ogg" to "ogv",
+        "application/zip" to "zip",
+        "application/x-zip-compressed" to "zip",
+        "application/vnd.android.package-archive" to "apk",
+        "application/vnd.appimage" to "appimage",
+        "application/epub+zip" to "epub",
+        "application/x-mobipocket-ebook" to "mobi",
+        "application/msword" to "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" to "docx",
+        "application/vnd.ms-excel" to "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to "xlsx",
+        "application/vnd.ms-powerpoint" to "ppt",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation" to "pptx",
+        "application/vnd.oasis.opendocument.text" to "odt",
+        "application/vnd.oasis.opendocument.spreadsheet" to "ods",
+        "application/vnd.oasis.opendocument.presentation" to "odp",
+        "application/rtf" to "rtf",
+        "application/x-tar" to "tar",
+        "application/gzip" to "gz",
+        "application/x-gzip" to "gz",
+        "application/x-bzip2" to "bz2",
+        "application/x-xz" to "xz",
+        "application/x-7z-compressed" to "7z",
+        "application/vnd.rar" to "rar",
+        "application/x-rar-compressed" to "rar",
+        "application/x-iso9660-image" to "iso",
+        "application/x-bittorrent" to "torrent",
+        "application/java-archive" to "jar",
+        "application/wasm" to "wasm",
+        "application/vnd.sqlite3" to "sqlite3",
+        "application/geo+json" to "geojson",
+        "application/json" to "json",
+        "application/cbor" to "cbor",
+        "application/yaml" to "yaml",
+        "text/yaml" to "yaml",
+        "application/x-yaml" to "yaml",
+        "application/zstd" to "zst",
+        "application/x-zstd" to "zst",
+        "application/jwt" to "jwt",
+        "application/xml" to "xml",
+        "application/javascript" to "js",
+        "font/woff" to "woff",
+        "font/woff2" to "woff2",
+        "font/ttf" to "ttf",
+        "font/otf" to "otf",
+        "text/plain" to "txt",
+        "text/html" to "html",
+        "text/csv" to "csv",
+        "text/markdown" to "md",
+        "text/xml" to "xml",
+        "text/css" to "css",
+        "text/javascript" to "js",
+        "text/calendar" to "ics",
+        "text/vcard" to "vcf",
+        // Types whose own extension is not the format
+        // their structured suffix names: judged by the
+        // suffix alone an XHTML page, a comic book, a
+        // FictionBook, a DASH manifest, a GPX track, a
+        // KML place, a glTF model or a web app manifest
+        // saved as plain xml, zip or json, and the app
+        // that opens it by extension never saw it. The
+        // plain companions servers send for the same
+        // files name theirs too.
+        "application/xhtml+xml" to "xhtml",
+        "application/vnd.comicbook+zip" to "cbz",
+        "application/vnd.comicbook-rar" to "cbr",
+        "application/x-cbz" to "cbz",
+        "application/x-cbr" to "cbr",
+        "application/x-fictionbook+xml" to "fb2",
+        "application/dash+xml" to "mpd",
+        "application/gpx+xml" to "gpx",
+        "application/vnd.google-earth.kml+xml" to "kml",
+        "application/vnd.google-earth.kmz" to "kmz",
+        "model/gltf+json" to "gltf",
+        "model/gltf-binary" to "glb",
+        "application/manifest+json" to "webmanifest",
+        "application/x-web-app-manifest+json" to "webmanifest",
+        "application/x-dtbncx+xml" to "ncx",
+        "application/oebps-package+xml" to "opf",
+        "application/xspf+xml" to "xspf",
+        "application/mathml+xml" to "mml",
+        "application/xslt+xml" to "xsl",
+        "application/opensearchdescription+xml" to "osd",
+        "application/vnd.mozilla.xul+xml" to "xul",
+        "application/vnd.apple.pkpass" to "pkpass",
+        "application/vnd.apple.mpegurl" to "m3u8",
+        "application/x-mpegurl" to "m3u",
+        "text/vtt" to "vtt",
+        "application/x-subrip" to "srt",
+        // The rest of the installer family beside the
+        // Android package and the AppImage above: a
+        // Debian or Red Hat package, a Mac disk image
+        // or installer package, a Windows installer,
+        // cabinet or program, an iOS app or a disc
+        // image named without an extension saved
+        // extensionless — the Apple installer package
+        // as plain xml by its suffix — and nothing
+        // opens it by extension. The archive
+        // companions beside tar and the compressors
+        // above name theirs too.
+        "application/vnd.debian.binary-package" to "deb",
+        "application/x-debian-package" to "deb",
+        "application/x-redhat-package-manager" to "rpm",
+        "application/x-rpm" to "rpm",
+        "application/x-apple-diskimage" to "dmg",
+        "application/vnd.apple.installer+xml" to "pkg",
+        "application/x-msi" to "msi",
+        "application/vnd.ms-cab-compressed" to "cab",
+        "application/vnd.microsoft.portable-executable" to "exe",
+        "application/x-itunes-ipa" to "ipa",
+        "application/x-cd-image" to "iso",
+        "application/x-cpio" to "cpio",
+        "application/x-shar" to "shar",
+        "application/x-lzip" to "lz",
+        "application/x-lzma" to "lzma",
+        "application/x-bzip" to "bz",
+        "application/x-stuffit" to "sit",
+        "application/x-lha" to "lha",
+        "application/x-lzh-compressed" to "lzh",
+        "application/x-ace-compressed" to "ace",
+        "application/x-zoo" to "zoo",
+        // The media companions beside the common
+        // picture, sound and movie types above: a
+        // JPEG XL, Photoshop or GIMP picture, an
+        // AIFF, AU, CAF or Windows Media sound, or
+        // a Flash, Windows Media, M4V, transport-
+        // stream, 3GPP2 or ASF movie named without
+        // an extension saved extensionless, and
+        // nothing opens it by extension. The
+        // portable pixmap family and the X bitmaps
+        // name theirs too.
+        "image/jxl" to "jxl",
+        "image/vnd.adobe.photoshop" to "psd",
+        "image/x-photoshop" to "psd",
+        "image/x-xcf" to "xcf",
+        "image/x-portable-pixmap" to "ppm",
+        "image/x-portable-graymap" to "pgm",
+        "image/x-portable-bitmap" to "pbm",
+        "image/x-portable-anymap" to "pnm",
+        "image/x-xbitmap" to "xbm",
+        "image/x-xpixmap" to "xpm",
+        "audio/aiff" to "aiff",
+        "audio/x-aiff" to "aiff",
+        "audio/basic" to "au",
+        "audio/x-caf" to "caf",
+        "audio/x-ms-wma" to "wma",
+        "video/x-flv" to "flv",
+        "video/x-ms-wmv" to "wmv",
+        "video/x-m4v" to "m4v",
+        "video/mp2t" to "ts",
+        "video/3gpp2" to "3g2",
+        "video/x-ms-asf" to "asf",
+        // The document companions beside the common
+        // office files and the epub/mobi books above:
+        // an OpenDocument drawing, formula or
+        // template, a macro-enabled, template or
+        // slideshow Office file, a Visio drawing, an
+        // Access database, a Publisher or OneNote
+        // file, or a Kindle book named without an
+        // extension saved extensionless, and nothing
+        // opens it by extension. The macro-enabled
+        // spellings are keyed lowercase because the
+        // lookup lowercases the type it is handed.
+        "application/vnd.oasis.opendocument.graphics" to "odg",
+        "application/vnd.oasis.opendocument.formula" to "odf",
+        "application/vnd.oasis.opendocument.text-template" to "ott",
+        "application/vnd.oasis.opendocument.spreadsheet-template" to "ots",
+        "application/vnd.oasis.opendocument.presentation-template" to "otp",
+        "application/vnd.oasis.opendocument.graphics-template" to "otg",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template" to "dotx",
+        "application/vnd.ms-word.document.macroenabled.12" to "docm",
+        "application/vnd.ms-word.template.macroenabled.12" to "dotm",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.template" to "xltx",
+        "application/vnd.ms-excel.sheet.macroenabled.12" to "xlsm",
+        "application/vnd.ms-excel.template.macroenabled.12" to "xltm",
+        "application/vnd.ms-excel.sheet.binary.macroenabled.12" to "xlsb",
+        "application/vnd.openxmlformats-officedocument.presentationml.template" to "potx",
+        "application/vnd.openxmlformats-officedocument.presentationml.slideshow" to "ppsx",
+        "application/vnd.ms-powerpoint.presentation.macroenabled.12" to "pptm",
+        "application/vnd.ms-powerpoint.slideshow.macroenabled.12" to "ppsm",
+        "application/vnd.visio" to "vsd",
+        "application/vnd.ms-visio.drawing" to "vsdx",
+        "application/vnd.ms-access" to "mdb",
+        "application/x-msaccess" to "mdb",
+        "application/x-mspublisher" to "pub",
+        "application/onenote" to "one",
+        "application/vnd.amazon.ebook" to "azw",
+        "application/vnd.amazon.mobi8-ebook" to "azw3",
+        // The code and data companions beside plain
+        // text, HTML, CSS, JavaScript, Markdown and
+        // CSV above: a Python, Java, C, C++, shell,
+        // PHP, Ruby, Go, Rust, TypeScript or Perl
+        // source, a SQL or TOML file, a TeX document,
+        // a tab-separated table, an ini file or a log
+        // named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "text/x-python" to "py",
+        "application/x-python" to "py",
+        "text/x-java-source" to "java",
+        "text/x-c" to "c",
+        "text/x-csrc" to "c",
+        "text/x-c++src" to "cpp",
+        "application/x-sh" to "sh",
+        "text/x-shellscript" to "sh",
+        "application/x-shellscript" to "sh",
+        "application/x-httpd-php" to "php",
+        "text/x-php" to "php",
+        "text/x-ruby" to "rb",
+        "application/x-ruby" to "rb",
+        "text/x-go" to "go",
+        "text/x-rustsrc" to "rs",
+        "application/typescript" to "ts",
+        "text/typescript" to "ts",
+        "text/x-perl" to "pl",
+        "application/sql" to "sql",
+        "text/x-sql" to "sql",
+        "application/toml" to "toml",
+        "application/x-tex" to "tex",
+        "text/x-tex" to "tex",
+        "text/tab-separated-values" to "tsv",
+        "application/x-ini" to "ini",
+        "text/x-log" to "log",
+        // The font and model companions beside the
+        // woff/woff2/ttf/otf fonts and the glTF models
+        // above: a font collection or embedded font, an
+        // STL, OBJ, Collada, USDZ, X3D or 3MF model, a
+        // Blender or SketchUp scene, or a DWG, DXF,
+        // STEP or IGES drawing named without an
+        // extension saved extensionless — the USDZ and
+        // Collada as plain zip and xml by their
+        // suffixes — and nothing opens it by extension.
+        "font/collection" to "ttc",
+        "application/vnd.ms-fontobject" to "eot",
+        "application/font-woff" to "woff",
+        "application/x-font-woff" to "woff",
+        "application/x-font-ttf" to "ttf",
+        "application/x-font-otf" to "otf",
+        "model/stl" to "stl",
+        "application/sla" to "stl",
+        "model/obj" to "obj",
+        "model/vnd.collada+xml" to "dae",
+        "model/vnd.usdz+zip" to "usdz",
+        "model/x3d+xml" to "x3d",
+        "model/x3d+binary" to "x3db",
+        "model/x3d+vrml" to "x3dv",
+        "application/vnd.ms-3mfdocument" to "3mf",
+        "application/x-blender" to "blend",
+        "application/vnd.sketchup.skp" to "skp",
+        "model/u3d" to "u3d",
+        "image/vnd.dwg" to "dwg",
+        "application/acad" to "dwg",
+        "image/x-dwg" to "dwg",
+        "image/vnd.dxf" to "dxf",
+        "application/dxf" to "dxf",
+        "model/step" to "step",
+        "application/step" to "stp",
+        "model/iges" to "igs",
+        "application/iges" to "igs",
+        "application/x-3ds" to "3ds",
+        "image/x-3ds" to "3ds",
+        // No certificate, key or signature type named
+        // its extension: a CA or user certificate, a
+        // PEM file, a PKCS#8, PKCS#12 or PKCS#7 bundle,
+        // a certificate request or revocation list, or
+        // a PGP key, signature or encrypted file named
+        // without an extension saved extensionless, and
+        // nothing opens it by extension.
+        "application/x-x509-ca-cert" to "crt",
+        "application/x-x509-user-cert" to "crt",
+        "application/pkix-cert" to "cer",
+        "application/x-pem-file" to "pem",
+        "application/pkcs8" to "p8",
+        "application/pkcs8-encrypted" to "p8e",
+        "application/x-pkcs12" to "p12",
+        "application/pkcs12" to "p12",
+        "application/x-pkcs7-certificates" to "p7b",
+        "application/x-pkcs7-certreqresp" to "p7r",
+        "application/pkcs7-mime" to "p7m",
+        "application/pkcs7-signature" to "p7s",
+        "application/x-pkcs7-signature" to "p7s",
+        "application/pkcs10" to "p10",
+        "application/pkix-crl" to "crl",
+        "application/x-pkix-crl" to "crl",
+        "application/pgp-keys" to "asc",
+        "application/pgp-signature" to "sig",
+        "application/pgp-encrypted" to "pgp",
+        "application/vnd.ms-pki.seccat" to "cat",
+        "image/x-canon-cr2" to "cr2",
+        "image/x-canon-crw" to "crw",
+        "image/x-nikon-nef" to "nef",
+        "image/x-sony-arw" to "arw",
+        "image/x-adobe-dng" to "dng",
+        "image/x-fuji-raf" to "raf",
+        "image/x-olympus-orf" to "orf",
+        "image/x-panasonic-rw2" to "rw2",
+        "image/x-pentax-pef" to "pef",
+        "image/x-sigma-x3f" to "x3f",
+        "image/x-tga" to "tga",
+        "image/x-targa" to "tga",
+        "image/vnd.radiance" to "hdr",
+        "image/x-exr" to "exr",
+        "image/jp2" to "jp2",
+        "image/jpx" to "jpx",
+        "image/vnd.ms-photo" to "jxr",
+        "image/vnd.djvu" to "djvu",
+        "image/x-djvu" to "djvu",
+        // The message, calendar and contact companions
+        // beside the calendar and vCard types above: a
+        // saved email, a mailbox, an Outlook message, a
+        // TNEF bundle or a web archive, a vCard or
+        // vCalendar in its other spellings, an xCal, jCal,
+        // xCard or jCard, or an LDIF directory entry named
+        // without an extension saved extensionless — the
+        // xCal and jCal as plain xml and json by their
+        // suffixes — and nothing opens it by extension.
+        "message/rfc822" to "eml",
+        "application/mbox" to "mbox",
+        "application/vnd.ms-outlook" to "msg",
+        "application/vnd.ms-tnef" to "tnef",
+        "application/ms-tnef" to "tnef",
+        "application/x-mimearchive" to "mhtml",
+        "text/x-vcard" to "vcf",
+        "text/x-vcalendar" to "vcs",
+        "application/calendar+xml" to "xcs",
+        "application/calendar+json" to "jcal",
+        "application/vcard+xml" to "xcard",
+        "application/vcard+json" to "jcard",
+        "application/ics" to "ics",
+        "text/x-icalendar" to "ics",
+        "application/x-ldif" to "ldif",
+        "text/x-ldif" to "ldif",
+    )
 
 /**
  * Character judgements for the filename sanitiser: which

@@ -5132,4 +5132,66 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesMessageCalendarAndContactCompanions() {
+        // The calendar and contact types named their
+        // extensions, but their companions did not: a saved
+        // email, a mailbox, an Outlook message, a TNEF
+        // attachment bundle or a web archive, a vCard or
+        // vCalendar in its other spellings, an xCal, jCal,
+        // xCard or jCard, or an LDIF directory entry served
+        // without an extension in its name — or from the
+        // site root, where the type names it — saved
+        // extensionless (the xCal and jCal as plain xml and
+        // json by their suffixes), and nothing opens it by
+        // extension. A name already carrying its extension
+        // gains no second.
+        val known =
+            mapOf(
+                "message/rfc822" to "eml",
+                "application/mbox" to "mbox",
+                "application/vnd.ms-outlook" to "msg",
+                "application/vnd.ms-tnef" to "tnef",
+                "application/ms-tnef" to "tnef",
+                "application/x-mimearchive" to "mhtml",
+                "text/x-vcard" to "vcf",
+                "text/x-vcalendar" to "vcs",
+                "application/calendar+xml" to "xcs",
+                "application/calendar+json" to "jcal",
+                "application/vcard+xml" to "xcard",
+                "application/vcard+json" to "jcard",
+                "application/ics" to "ics",
+                "text/x-icalendar" to "ics",
+                "application/x-ldif" to "ldif",
+                "text/x-ldif" to "ldif",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.eml",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "message/rfc822",
+            ),
+        )
+        assertEquals(
+            "invite.xcs",
+            BrowserDownload.filenameFor(
+                "https://example.com/invite",
+                null,
+                "application/calendar+xml",
+            ),
+        )
+        assertEquals(
+            "invite.xcs",
+            BrowserDownload.filenameFor(
+                "https://example.com/invite.xcs",
+                null,
+                "application/calendar+xml",
+            ),
+        )
+    }
 }
