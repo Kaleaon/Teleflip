@@ -6095,4 +6095,72 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingChemicalCompanions() {
+        // The remaining chemical companions were
+        // missing: a JCAMP spectrum, Kinemage,
+        // MacMolecule or MacroModel file, an MDL
+        // RD, RXN, SD or TGF file, an mmCIF, MOPAC
+        // graph, input, output or vibration file,
+        // an NCBI ASN.1 file, a Rosdal, Swiss-Prot,
+        // VAMAS, VMD or Xtel file served without an
+        // extension in its name — or from the site
+        // root, where the type names it — saved
+        // extensionless, and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "chemical/x-jcamp-dx" to "jdx",
+                "chemical/x-kinemage" to "kin",
+                "chemical/x-macmolecule" to "mcm",
+                "chemical/x-macromodel-input" to "mmod",
+                "chemical/x-mdl-rdfile" to "rd",
+                "chemical/x-mdl-rxnfile" to "rxn",
+                "chemical/x-mdl-sdfile" to "sd",
+                "chemical/x-mdl-tgf" to "tgf",
+                "chemical/x-mmcif" to "mcif",
+                "chemical/x-mopac-graph" to "gpt",
+                "chemical/x-mopac-input" to "mop",
+                "chemical/x-mopac-out" to "moo",
+                "chemical/x-mopac-vib" to "mvb",
+                "chemical/x-ncbi-asn1" to "asn",
+                "chemical/x-ncbi-asn1-ascii" to "prt",
+                "chemical/x-ncbi-asn1-binary" to "val",
+                "chemical/x-ncbi-asn1-spec" to "asn",
+                "chemical/x-rosdal" to "ros",
+                "chemical/x-swissprot" to "sw",
+                "chemical/x-vamas-iso14976" to "vms",
+                "chemical/x-vmd" to "vmd",
+                "chemical/x-xtel" to "xtel",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.jdx",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "chemical/x-jcamp-dx",
+            ),
+        )
+        assertEquals(
+            "structure.mcif",
+            BrowserDownload.filenameFor(
+                "https://example.com/structure",
+                null,
+                "chemical/x-mmcif",
+            ),
+        )
+        assertEquals(
+            "structure.mcif",
+            BrowserDownload.filenameFor(
+                "https://example.com/structure.mcif",
+                null,
+                "chemical/x-mmcif",
+            ),
+        )
+    }
 }
