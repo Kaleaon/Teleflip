@@ -450,6 +450,9 @@ data class CachedMessage(
     val dateSeconds: Int = 0,
     val secondaryMetadata: MessageSecondaryMetadata? = null,
 ) {
+    val forwardSourceChatId: Long get() = secondaryMetadata?.forwardSourceChatId ?: 0L
+    val forwardSourceMessageId: Long get() = secondaryMetadata?.forwardSourceMessageId ?: 0L
+    val forwardOriginUserId: Long get() = secondaryMetadata?.forwardOriginUserId ?: 0L
     val latitude: Double get() = secondaryMetadata?.latitude ?: 0.0
     val longitude: Double get() = secondaryMetadata?.longitude ?: 0.0
     val locationAccuracyMeters: Double get() = secondaryMetadata?.locationAccuracyMeters ?: 0.0
@@ -2248,6 +2251,9 @@ private fun writeMessageSecondaryMetadataFields(
     w.trueBooleanField("videoSupportsStreaming", meta.videoSupportsStreaming)
     w.trueBooleanField("videoHasStickers", meta.videoHasStickers)
     w.trueBooleanField("invoiceNeedShippingAddress", meta.invoiceNeedShippingAddress)
+    w.nonZeroLongField("forwardSourceChatId", meta.forwardSourceChatId)
+    w.nonZeroLongField("forwardSourceMessageId", meta.forwardSourceMessageId)
+    w.nonZeroLongField("forwardOriginUserId", meta.forwardOriginUserId)
     w.nonEmptyStringField("pollQuestion", meta.pollQuestion)
     if (meta.pollOptions.isNotEmpty()) {
         w.pollOptionsField("pollOptions", meta.pollOptions)

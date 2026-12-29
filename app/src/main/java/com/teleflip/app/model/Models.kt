@@ -1004,6 +1004,10 @@ data class MessageSecondaryMetadata(
     val venueTitle: String = "",
     val venueAddress: String = "",
     val venueType: String = "",
+    // Forward navigation (persisted)
+    val forwardSourceChatId: Long = 0L,
+    val forwardSourceMessageId: Long = 0L,
+    val forwardOriginUserId: Long = 0L,
     // Poll (persisted)
     val pollQuestion: String = "",
     val pollOptions: List<PollOption> = emptyList(),
@@ -1099,6 +1103,9 @@ data class MessageSecondaryMetadata(
             locationAccuracyMeters = locationAccuracyMeters,
             liveHeadingDegrees = liveHeadingDegrees,
             liveProximityRadiusMeters = liveProximityRadiusMeters,
+            forwardSourceChatId = forwardSourceChatId,
+            forwardSourceMessageId = forwardSourceMessageId,
+            forwardOriginUserId = forwardOriginUserId,
             pollQuestion = pollQuestion,
             pollOptions = pollOptions,
             pollIsAnonymous = pollIsAnonymous,
@@ -1221,6 +1228,9 @@ data class MessageModel(
     val venueTitle: String get() = secondaryMetadata?.venueTitle ?: ""
     val venueAddress: String get() = secondaryMetadata?.venueAddress ?: ""
     val venueType: String get() = secondaryMetadata?.venueType ?: ""
+    val forwardSourceChatId: Long get() = secondaryMetadata?.forwardSourceChatId ?: 0L
+    val forwardSourceMessageId: Long get() = secondaryMetadata?.forwardSourceMessageId ?: 0L
+    val forwardOriginUserId: Long get() = secondaryMetadata?.forwardOriginUserId ?: 0L
     val pollQuestion: String get() = secondaryMetadata?.pollQuestion ?: ""
     val pollOptions: List<PollOption> get() = secondaryMetadata?.pollOptions ?: emptyList()
     val pollIsAnonymous: Boolean get() = secondaryMetadata?.pollIsAnonymous ?: true

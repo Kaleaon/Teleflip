@@ -139,6 +139,9 @@ private class MessageSecondaryMetadataBuilder {
     var venueTitle: String = ""
     var venueAddress: String = ""
     var venueType: String = ""
+    var forwardSourceChatId: Long = 0L
+    var forwardSourceMessageId: Long = 0L
+    var forwardOriginUserId: Long = 0L
     var pollQuestion: String = ""
     var pollOptions: List<PollOption> = emptyList()
     var pollIsAnonymous: Boolean = true
@@ -175,6 +178,9 @@ private class MessageSecondaryMetadataBuilder {
             venueTitle = venueTitle,
             venueAddress = venueAddress,
             venueType = venueType,
+            forwardSourceChatId = forwardSourceChatId,
+            forwardSourceMessageId = forwardSourceMessageId,
+            forwardOriginUserId = forwardOriginUserId,
             pollQuestion = pollQuestion,
             pollOptions = pollOptions,
             pollIsAnonymous = pollIsAnonymous,
@@ -438,6 +444,12 @@ private inline fun secInt(
     crossinline assign: (MessageSecondaryMetadataBuilder, Int) -> Unit,
 ): Boolean = r.readInt(defaultValue) { if (it != defaultValue || b.secondary != null) assign(b.sec(), it) }
 
+private inline fun secLong(
+    b: CachedMessageBuilder,
+    r: JsonStreamReader,
+    crossinline assign: (MessageSecondaryMetadataBuilder, Long) -> Unit,
+): Boolean = r.readLong(0L) { if (it != 0L || b.secondary != null) assign(b.sec(), it) }
+
 private inline fun secBool(
     b: CachedMessageBuilder,
     r: JsonStreamReader,
@@ -466,6 +478,9 @@ private fun registerSecondaryMessageFieldsGroup1(map: MutableMap<String, (Cached
     map["videoSupportsStreaming"] = { b, r -> secBool(b, r) { s, v -> s.videoSupportsStreaming = v } }
     map["videoHasStickers"] = { b, r -> secBool(b, r) { s, v -> s.videoHasStickers = v } }
     map["invoiceNeedShippingAddress"] = { b, r -> secBool(b, r) { s, v -> s.invoiceNeedShippingAddress = v } }
+    map["forwardSourceChatId"] = { b, r -> secLong(b, r) { s, v -> s.forwardSourceChatId = v } }
+    map["forwardSourceMessageId"] = { b, r -> secLong(b, r) { s, v -> s.forwardSourceMessageId = v } }
+    map["forwardOriginUserId"] = { b, r -> secLong(b, r) { s, v -> s.forwardOriginUserId = v } }
 }
 
 private fun registerSecondaryMessageFieldsGroup2(map: MutableMap<String, (CachedMessageBuilder, JsonStreamReader) -> Boolean>) {

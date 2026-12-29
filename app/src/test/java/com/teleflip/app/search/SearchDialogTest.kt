@@ -510,11 +510,11 @@ class SearchDialogTest {
         assertEquals(View.GONE, progressBar.visibility)
         assertEquals(View.GONE, emptyLayout.visibility)
 
-        // Clear search input on CHATS tab: spinner stays hidden and blank-state recents return immediately
+        // Clear search input on CHATS tab: spinner stays hidden and offline getRecentlyFoundChats returns empty
         input.setText("")
         assertEquals(View.GONE, progressBar.visibility)
-        assertEquals(View.VISIBLE, recentChatsHeader.visibility)
-        assertEquals(View.GONE, emptyLayout.visibility)
+        assertEquals(View.GONE, recentChatsHeader.visibility)
+        assertEquals(View.VISIBLE, emptyLayout.visibility)
 
         // On CONTACTS tab (no recent chats section), clearing shows the text prompt immediately
         dialog.selectTab(SearchDialog.SearchTab.CONTACTS)
@@ -928,7 +928,7 @@ class SearchDialogTest {
             @Suppress("UNCHECKED_CAST")
             (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(recentChat))
             null
-        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
         doAnswer { invocation ->
             searchedQueries.add(invocation.getArgument(0) as String)
             @Suppress("UNCHECKED_CAST")
@@ -979,7 +979,7 @@ class SearchDialogTest {
             @Suppress("UNCHECKED_CAST")
             (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
             null
-        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
 
         val dialog = SearchDialog(context, tm, {}, { _, _ -> })
         dialog.show()
@@ -1006,7 +1006,7 @@ class SearchDialogTest {
             @Suppress("UNCHECKED_CAST")
             pendingRecentsCallback = invocation.getArgument(1) as (List<ChatModel>) -> Unit
             null
-        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(listOf(liveChat)))
@@ -1054,7 +1054,7 @@ class SearchDialogTest {
             @Suppress("UNCHECKED_CAST")
             (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(chats)
             null
-        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             (invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit)(SearchOutcome.Success(chats))
@@ -1288,7 +1288,7 @@ class SearchDialogTest {
             @Suppress("UNCHECKED_CAST")
             (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(emptyList())
             null
-        }.`when`(tm).getRecentlyOpenedChats(anyInt(), anyKotlin())
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
         doAnswer { invocation ->
             @Suppress("UNCHECKED_CAST")
             pendingChatsCallback = invocation.getArgument(1) as (SearchOutcome<ChatModel>) -> Unit
@@ -1404,6 +1404,281 @@ class SearchDialogTest {
         assertTrue("Contacts tab should be focused after D-pad Left from Messages result row", tabContacts.hasFocus())
 
         dialog.dismiss()
+    }
+
+    @Test
+    fun testRecentSearchQueryStoreRemoveQueryCaseInsensitiveAndClearsKeyWhenEmpty() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences(RecentSearchQueryStore.PREFS_NAME, Context.MODE_PRIVATE)
+        val store = RecentSearchQueryStore(prefs)
+        store.clear()
+        store.recordQuery("alpha")
+        store.recordQuery("Beta")
+        store.recordQuery("gamma")
+
+        assertFalse(store.removeQuery("missing"))
+        assertTrue(store.removeQuery("beta"))
+        assertEquals(listOf("gamma", "alpha"), store.getRecentQueries())
+
+        assertTrue(store.removeQuery("GAMMA"))
+        assertTrue(store.removeQuery("alpha"))
+        assertEquals(emptyList<String>(), store.getRecentQueries())
+        assertFalse(prefs.contains(RecentSearchQueryStore.KEY_RECENT_QUERIES))
+    }
+
+    @Test
+    fun testTdlibRecentlyFoundChatsDispatchAndOfflineEmptyFallback() {
+        // Offline (tdClient == null): getRecentlyFoundChats returns empty list even if chatMap has chats
+        val offlineTm = createTelegramManager()
+        var offlineResult: List<ChatModel>? = null
+        offlineTm.getRecentlyFoundChats(limit = 10) { offlineResult = it }
+        assertEquals(emptyList<ChatModel>(), offlineResult)
+
+        // Online: verify SearchChats("", null, limit), RemoveRecentlyFoundChat, and ClearRecentlyFoundChats
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val mockClient = mock(org.drinkless.tdlib.Client::class.java)
+        val captured = mutableListOf<Pair<org.drinkless.tdlib.TdApi.Function<*>, org.drinkless.tdlib.Client.ResultHandler>>()
+        doAnswer { invocation ->
+            val fn = invocation.getArgument<org.drinkless.tdlib.TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<org.drinkless.tdlib.Client.ResultHandler>(1)
+            captured.add(fn to handler)
+            null
+        }.`when`(mockClient).send(anyKotlin(), anyKotlin())
+
+        val tm = TelegramManager(context)
+        tm.setTdClientForTesting(mockClient)
+        tm.setChatsForTesting(
+            listOf(
+                ChatModel(711L, "Alice Found", "Hello", "12:00", 0, ChatType.DIRECT, "AF"),
+                ChatModel(712L, "Bob Found", "Hi", "12:01", 0, ChatType.DIRECT, "BF"),
+            ),
+        )
+
+        var foundChats: List<ChatModel>? = null
+        tm.getRecentlyFoundChats(limit = 5) { foundChats = it }
+        val searchSend = captured.first { it.first is org.drinkless.tdlib.TdApi.SearchChats }
+        val searchReq = searchSend.first as org.drinkless.tdlib.TdApi.SearchChats
+        assertEquals("", searchReq.query)
+        assertEquals(5, searchReq.limit)
+        searchSend.second.onResult(
+            org.drinkless.tdlib.TdApi.Chats().apply {
+                totalCount = 2
+                chatIds = longArrayOf(711L, 712L)
+            },
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(711L, 712L), foundChats?.map { it.id })
+
+        var removedOk: Boolean? = null
+        tm.removeRecentlyFoundChat(711L) { removedOk = it }
+        val removeSend = captured.first { it.first is org.drinkless.tdlib.TdApi.RemoveRecentlyFoundChat }
+        assertEquals(711L, (removeSend.first as org.drinkless.tdlib.TdApi.RemoveRecentlyFoundChat).chatId)
+        removeSend.second.onResult(org.drinkless.tdlib.TdApi.Ok())
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(true, removedOk)
+
+        var clearedOk: Boolean? = null
+        tm.clearRecentlyFoundChats { clearedOk = it }
+        val clearSend = captured.first { it.first is org.drinkless.tdlib.TdApi.ClearRecentlyFoundChats }
+        clearSend.second.onResult(org.drinkless.tdlib.TdApi.Ok())
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(true, clearedOk)
+    }
+
+    @Test
+    fun testClearAndClearAllHeaderButtonsClearRecentsAndRecoverFocus() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+        store.recordQuery("alice")
+        store.recordQuery("design")
+
+        val recentChats =
+            listOf(
+                ChatModel(11L, "Alex Rivera", "Sent mockups", "12:00", 0, ChatType.DIRECT, "AR"),
+                ChatModel(12L, "Family Group", "Dinner at 7", "12:05", 0, ChatType.GROUP, "FG"),
+            )
+        var clearChatsCalls = 0
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(recentChats)
+            null
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
+        doAnswer {
+            clearChatsCalls++
+            null
+        }.`when`(tm).clearRecentlyFoundChats(anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val recentQueriesLayout = dialog.findViewById<View>(R.id.layout_search_recent_queries)
+        val recentChatsHeader = dialog.findViewById<View>(R.id.tv_search_recent_chats_header)
+        val btnClearQueries = dialog.findViewById<View>(R.id.btn_search_clear_recent_queries)
+        val btnClearChats = dialog.findViewById<View>(R.id.btn_search_clear_recent_chats)
+        val emptyLayout = dialog.findViewById<View>(R.id.layout_search_empty)
+        val rvResults = dialog.findViewById<RecyclerView>(R.id.rv_search_results)
+
+        assertEquals(View.VISIBLE, recentQueriesLayout.visibility)
+        assertEquals(View.VISIBLE, recentChatsHeader.visibility)
+        assertEquals(View.GONE, emptyLayout.visibility)
+
+        // Click Clear on Recent Searches -> queries cleared, focus moves to Clear All, empty state still hidden
+        btnClearQueries.performClick()
+        assertEquals(View.GONE, recentQueriesLayout.visibility)
+        assertEquals(emptyList<String>(), store.getRecentQueries())
+        assertEquals(View.VISIBLE, recentChatsHeader.visibility)
+        assertEquals(View.GONE, emptyLayout.visibility)
+        assertTrue("Focus should move to Clear All button after clearing queries", btnClearChats.hasFocus())
+
+        // Click Clear All on Recent Chats -> TDLib clear dispatched, empty state shown, focus returns to input
+        btnClearChats.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, clearChatsCalls)
+        assertEquals(View.GONE, recentChatsHeader.visibility)
+        assertEquals(0, rvResults.adapter?.itemCount)
+        assertEquals(View.VISIBLE, emptyLayout.visibility)
+        assertTrue("Focus should return to search input when both recents sections are empty", input.hasFocus())
+
+        dialog.dismiss()
+        store.clear()
+    }
+
+    @Test
+    fun testClearSoftkeyRemovesFocusedQueryChipAndFocusedRecentChatAndClearsAllWhenElsewhere() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+        store.recordQuery("groceries")
+        store.recordQuery("Alex")
+
+        val recentChats =
+            listOf(
+                ChatModel(21L, "Alex Rivera", "Hello", "12:00", 0, ChatType.DIRECT, "AR"),
+                ChatModel(22L, "Design Team", "Standup", "12:05", 0, ChatType.GROUP, "DT"),
+            )
+        val removedChatIds = mutableListOf<Long>()
+        var clearAllChatsCalls = 0
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(recentChats)
+            null
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
+        doAnswer { invocation ->
+            removedChatIds.add(invocation.getArgument(0) as Long)
+            null
+        }.`when`(tm).removeRecentlyFoundChat(org.mockito.ArgumentMatchers.anyLong(), anyKotlin())
+        doAnswer {
+            clearAllChatsCalls++
+            null
+        }.`when`(tm).clearRecentlyFoundChats(anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        val rvResults = layoutSearchRecyclerView(dialog)
+
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+        val chipsRow = dialog.findViewById<LinearLayout>(R.id.layout_search_recent_query_chips)
+        val btnClearChats = dialog.findViewById<View>(R.id.btn_search_clear_recent_chats)
+        val emptyLayout = dialog.findViewById<View>(R.id.layout_search_empty)
+
+        // Move focus down to first query chip ("Alex") and press left Clear softkey -> removes only "Alex"
+        triggerDpadDown(dialog, 1)
+        assertTrue(chipsRow.getChildAt(0).hasFocus())
+        dialog.onKeyDown(KeyEvent.KEYCODE_MENU, KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU, 0))
+        assertEquals(listOf("groceries"), store.getRecentQueries())
+        assertEquals(1, chipsRow.childCount)
+        assertTrue("Remaining query chip should take focus", chipsRow.getChildAt(0).hasFocus())
+
+        // Navigate down to Clear All then down to first recent chat row and press Clear -> removes only chat 21
+        triggerDpadDown(dialog, 1)
+        assertTrue("Clear All button should be reachable via DPAD_DOWN from query chips", btnClearChats.hasFocus())
+        triggerDpadDown(dialog, 1)
+        assertNotNull("Focus should be inside recent chats RecyclerView", rvResults.findContainingItemView(dialog.currentFocus!!))
+        dialog.onKeyDown(KeyEvent.KEYCODE_MENU, KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU, 0))
+        val adapter = rvResults.adapter as com.teleflip.app.ui.ChatListAdapter
+        awaitAdapterCount(adapter, 1)
+        assertEquals(listOf(21L), removedChatIds)
+        assertEquals(listOf(22L), adapter.currentList.map { it.id })
+
+        // Return focus to search input and press Clear -> clears all remaining visible recents
+        input.requestFocus()
+        assertTrue(input.hasFocus())
+        dialog.onKeyDown(KeyEvent.KEYCODE_MENU, KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU, 0))
+        awaitAdapterCount(adapter, 0)
+        assertEquals(emptyList<String>(), store.getRecentQueries())
+        assertEquals(1, clearAllChatsCalls)
+        assertEquals(View.VISIBLE, emptyLayout.visibility)
+        assertTrue(input.hasFocus())
+
+        dialog.dismiss()
+        store.clear()
+    }
+
+    @Test
+    fun testDpadReachesClearQueriesButtonAndAccessibilityActionsRemoveSingleItems() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val store = RecentSearchQueryStore(context)
+        store.clear()
+        store.recordQuery("invoice")
+
+        val recentChat = ChatModel(31L, "Saved Messages", "Notes", "12:00", 0, ChatType.DIRECT, "SM")
+        val removedChatIds = mutableListOf<Long>()
+        val tm = mock(TelegramManager::class.java)
+        doAnswer { invocation ->
+            @Suppress("UNCHECKED_CAST")
+            (invocation.getArgument(1) as (List<ChatModel>) -> Unit)(listOf(recentChat))
+            null
+        }.`when`(tm).getRecentlyFoundChats(anyInt(), anyKotlin())
+        doAnswer { invocation ->
+            removedChatIds.add(invocation.getArgument(0) as Long)
+            null
+        }.`when`(tm).removeRecentlyFoundChat(org.mockito.ArgumentMatchers.anyLong(), anyKotlin())
+
+        val dialog = SearchDialog(context, tm, {}, { _, _ -> })
+        dialog.show()
+        val rvResults = layoutSearchRecyclerView(dialog)
+
+        val chipsRow = dialog.findViewById<LinearLayout>(R.id.layout_search_recent_query_chips)
+        val btnClearQueries = dialog.findViewById<View>(R.id.btn_search_clear_recent_queries)
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_search_input).editText
+
+        // DPAD_DOWN to chip, then DPAD_RIGHT reaches Clear button
+        triggerDpadDown(dialog, 1)
+        val chip = chipsRow.getChildAt(0)
+        assertTrue(chip.hasFocus())
+        dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0))
+        assertTrue("DPAD_RIGHT from last query chip should focus Clear button", btnClearQueries.hasFocus())
+
+        // Long-press on query chip removes it
+        assertTrue(chip.performLongClick())
+        assertEquals(emptyList<String>(), store.getRecentQueries())
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_search_recent_queries).visibility)
+
+        // Blank-state recent chat row exposes and executes R.id.action_search_remove_recent_chat
+        val holder = rvResults.findViewHolderForAdapterPosition(0)
+        assertNotNull(holder)
+        val nodeInfo = androidx.core.view.accessibility.AccessibilityNodeInfoCompat.obtain()
+        androidx.core.view.ViewCompat.onInitializeAccessibilityNodeInfo(holder!!.itemView, nodeInfo)
+        assertTrue(
+            "Recent chat row should expose remove-from-recent-chats accessibility action",
+            nodeInfo.actionList.any { it.id == R.id.action_search_remove_recent_chat },
+        )
+        assertTrue(holder.itemView.performAccessibilityAction(R.id.action_search_remove_recent_chat, null))
+        val adapter = rvResults.adapter as com.teleflip.app.ui.ChatListAdapter
+        awaitAdapterCount(adapter, 0)
+        assertEquals(listOf(31L), removedChatIds)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_search_empty).visibility)
+        assertTrue("Focus should return to search input after last recent chat is removed", input.hasFocus())
+
+        dialog.dismiss()
+        store.clear()
     }
 }
 
