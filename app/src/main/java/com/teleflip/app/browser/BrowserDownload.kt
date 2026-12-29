@@ -1891,6 +1891,34 @@ private val mimeExtensions =
         "audio/vnd.rip" to "rip",
         "audio/vnd.sealedmedia.softseal.mpeg" to "smp3",
         "audio/x-sd2" to "sd2",
+        // The remaining video types: an Annodex, FLI
+        // or GL clip, a DECE, DVB, FVT, MPEG URL,
+        // PlayReady, Nokia, sealed, Vivo or YouTube
+        // file, or an LA-ASF or SGI movie named
+        // without an extension saved extensionless,
+        // and nothing opens it by extension.
+        "video/annodex" to "axv",
+        "video/fli" to "fli",
+        "video/gl" to "gl",
+        "video/vnd.dece.hd" to "uvh",
+        "video/vnd.dece.mobile" to "uvm",
+        "video/vnd.dece.mp4" to "uvu",
+        "video/vnd.dece.pd" to "uvp",
+        "video/vnd.dece.sd" to "uvs",
+        "video/vnd.dece.video" to "uvv",
+        "video/vnd.dvb.file" to "dvb",
+        "video/vnd.fvt" to "fvt",
+        "video/vnd.mpegurl" to "mxu",
+        "video/vnd.ms-playready.media.pyv" to "pyv",
+        "video/vnd.nokia.interleaved-multimedia" to "nim",
+        "video/vnd.sealed.mpeg1" to "smpg",
+        "video/vnd.sealed.mpeg4" to "s14",
+        "video/vnd.sealed.swf" to "sswf",
+        "video/vnd.sealedmedia.softseal.mov" to "smov",
+        "video/vnd.vivo" to "viv",
+        "video/vnd.youtube.yt" to "yt",
+        "video/x-la-asf" to "lsf",
+        "video/x-sgi-movie" to "movie",
     )
 
 /**

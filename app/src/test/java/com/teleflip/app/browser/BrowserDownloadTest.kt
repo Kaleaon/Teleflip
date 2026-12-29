@@ -6621,4 +6621,69 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingVideoCompanions() {
+        // The remaining video types were missing: an
+        // Annodex, FLI or GL clip, a DECE, DVB, FVT,
+        // MPEG URL, PlayReady, Nokia, sealed, Vivo or
+        // YouTube file, or an LA-ASF or SGI movie
+        // served without an extension in its name —
+        // or from the site root, where the type names
+        // it — saved extensionless, and nothing opens
+        // it by extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "video/annodex" to "axv",
+                "video/fli" to "fli",
+                "video/gl" to "gl",
+                "video/vnd.dece.hd" to "uvh",
+                "video/vnd.dece.mobile" to "uvm",
+                "video/vnd.dece.mp4" to "uvu",
+                "video/vnd.dece.pd" to "uvp",
+                "video/vnd.dece.sd" to "uvs",
+                "video/vnd.dece.video" to "uvv",
+                "video/vnd.dvb.file" to "dvb",
+                "video/vnd.fvt" to "fvt",
+                "video/vnd.mpegurl" to "mxu",
+                "video/vnd.ms-playready.media.pyv" to "pyv",
+                "video/vnd.nokia.interleaved-multimedia" to "nim",
+                "video/vnd.sealed.mpeg1" to "smpg",
+                "video/vnd.sealed.mpeg4" to "s14",
+                "video/vnd.sealed.swf" to "sswf",
+                "video/vnd.sealedmedia.softseal.mov" to "smov",
+                "video/vnd.vivo" to "viv",
+                "video/vnd.youtube.yt" to "yt",
+                "video/x-la-asf" to "lsf",
+                "video/x-sgi-movie" to "movie",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.axv",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "video/annodex",
+            ),
+        )
+        assertEquals(
+            "clip.movie",
+            BrowserDownload.filenameFor(
+                "https://example.com/clip",
+                null,
+                "video/x-sgi-movie",
+            ),
+        )
+        assertEquals(
+            "clip.movie",
+            BrowserDownload.filenameFor(
+                "https://example.com/clip.movie",
+                null,
+                "video/x-sgi-movie",
+            ),
+        )
+    }
 }
