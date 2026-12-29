@@ -3023,6 +3023,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     etRegisterFirstName = { etRegisterFirstName },
                     etRegisterLastName = { etRegisterLastName },
                 ),
+            updateLoginFocusChain = { updateLoginFocusChain() },
         )
     }
 
@@ -3044,6 +3045,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     getResendCountdownJob = { resendCountdownJob },
                     setResendCountdownJob = { resendCountdownJob = it },
                 ),
+            updateLoginFocusChain = { updateLoginFocusChain() },
         )
     }
 
