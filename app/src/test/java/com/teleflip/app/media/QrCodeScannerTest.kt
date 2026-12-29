@@ -327,6 +327,55 @@ class QrCodeScannerTest {
         assertNull(QrCodeScanner.choosePreviewSize(emptyList()))
     }
 
+    @Test
+    fun startScanning_lateOnOpenedAfterTimeoutClosesCameraOnceWithoutStopScanning() {
+        val env = mockCamera2Environment(640, 480)
+        val capturedCallback = AtomicReference<CameraDevice.StateCallback?>()
+        val scanner =
+            createScanner(env).apply {
+                cameraLifecycleHelper.callbackTimeoutMs = 25L
+                cameraOpener = { _, callback, _ -> capturedCallback.set(callback) }
+            }
+
+        val started = startAndAwait(scanner, mockSurfaceHolder())
+
+        assertFalse(started)
+        assertFalse(scanner.isScanning())
+        assertNull(scanner.cameraDevice)
+        assertNotNull("Expected cameraOpener callback to be captured", capturedCallback.get())
+
+        // Simulate late onOpened without QrScannerDialog ever calling stopScanning()
+        capturedCallback.get()!!.onOpened(env.device)
+
+        verify(env.device, times(1)).close()
+        assertNull(scanner.cameraDevice)
+    }
+
+    @Test
+    fun startScanning_lateOnConfiguredAfterTimeoutClosesCaptureSessionOnce() {
+        val env = mockCamera2Environment(640, 480)
+        val capturedCallback = AtomicReference<CameraCaptureSession.StateCallback?>()
+        val scanner =
+            createScanner(env).apply {
+                cameraLifecycleHelper.callbackTimeoutMs = 25L
+                captureSessionCreator = { _, _, callback, _ -> capturedCallback.set(callback) }
+            }
+
+        val started = startAndAwait(scanner, mockSurfaceHolder())
+
+        assertFalse(started)
+        assertFalse(scanner.isScanning())
+        assertNull(scanner.captureSession)
+        assertNull(scanner.cameraDevice)
+        assertNotNull("Expected captureSessionCreator callback to be captured", capturedCallback.get())
+        verify(env.device, times(1)).close()
+
+        capturedCallback.get()!!.onConfigured(env.session)
+
+        verify(env.session, times(1)).close()
+        assertNull(scanner.captureSession)
+    }
+
     private data class Camera2Env(
         val characteristics: CameraCharacteristics,
         val device: CameraDevice,
