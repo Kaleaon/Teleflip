@@ -8189,4 +8189,65 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesUmajinToWolframCompanions() {
+        // The next application types were missing: an Umajin,
+        // UOML, URI map, VCX, VD study, Veritone AION,
+        // Veryant Thin, VES encrypted, Vidsoft
+        // vidconference, Visionary, VSF, WAP SIC, SLC,
+        // WBXML, WMLC or WMLScriptC, Wasmflow WAFL,
+        // WebTurbo, WFA P2P or WSC, WMC, or Wolfram
+        // Mathematica package file served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless
+        // (the XML and JSON types as plain xml or json by
+        // their suffix), and nothing opens it by extension.
+        // A name already carrying its extension gains no
+        // second.
+        val known =
+            mapOf(
+                "application/vnd.umajin" to "umj",
+                "application/vnd.uoml+xml" to "uoml",
+                "application/vnd.uri-map" to "urim",
+                "application/vnd.vcx" to "vcx",
+                "application/vnd.vd-study" to "mxi",
+                "application/vnd.veritone.aion+json" to "aion",
+                "application/vnd.veryant.thin" to "istc",
+                "application/vnd.ves.encrypted" to "ves",
+                "application/vnd.vidsoft.vidconference" to "vsc",
+                "application/vnd.visionary" to "vis",
+                "application/vnd.vsf" to "vsf",
+                "application/vnd.wap.sic" to "sic",
+                "application/vnd.wap.slc" to "slc",
+                "application/vnd.wap.wbxml" to "wbxml",
+                "application/vnd.wap.wmlc" to "wmlc",
+                "application/vnd.wap.wmlscriptc" to "wmlsc",
+                "application/vnd.wasmflow.wafl" to "wafl",
+                "application/vnd.webturbo" to "wtb",
+                "application/vnd.wfa.p2p" to "p2p",
+                "application/vnd.wfa.wsc" to "wsc",
+                "application/vnd.wmc" to "wmc",
+                "application/vnd.wolfram.mathematica.package" to "m",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.umj",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.umajin",
+            ),
+        )
+        assertEquals(
+            "data.m",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.m",
+                null,
+                "application/vnd.wolfram.mathematica.package",
+            ),
+        )
+    }
 }

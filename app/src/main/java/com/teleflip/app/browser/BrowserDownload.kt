@@ -2711,6 +2711,38 @@ private val mimeExtensions =
         "application/vnd.trueapp" to "tra",
         "application/vnd.ufdl" to "ufdl",
         "application/vnd.uiq.theme" to "utz",
+        // The next application companions: an Umajin,
+        // UOML, URI map, VCX, VD study, Veritone AION,
+        // Veryant Thin, VES encrypted, Vidsoft
+        // vidconference, Visionary, VSF, WAP SIC, SLC,
+        // WBXML, WMLC or WMLScriptC, Wasmflow WAFL,
+        // WebTurbo, WFA P2P or WSC, WMC, or Wolfram
+        // Mathematica package file named without an
+        // extension saved extensionless (the XML and
+        // JSON types as plain xml or json by their
+        // suffix), and nothing opens it by extension.
+        "application/vnd.umajin" to "umj",
+        "application/vnd.uoml+xml" to "uoml",
+        "application/vnd.uri-map" to "urim",
+        "application/vnd.vcx" to "vcx",
+        "application/vnd.vd-study" to "mxi",
+        "application/vnd.veritone.aion+json" to "aion",
+        "application/vnd.veryant.thin" to "istc",
+        "application/vnd.ves.encrypted" to "ves",
+        "application/vnd.vidsoft.vidconference" to "vsc",
+        "application/vnd.visionary" to "vis",
+        "application/vnd.vsf" to "vsf",
+        "application/vnd.wap.sic" to "sic",
+        "application/vnd.wap.slc" to "slc",
+        "application/vnd.wap.wbxml" to "wbxml",
+        "application/vnd.wap.wmlc" to "wmlc",
+        "application/vnd.wap.wmlscriptc" to "wmlsc",
+        "application/vnd.wasmflow.wafl" to "wafl",
+        "application/vnd.webturbo" to "wtb",
+        "application/vnd.wfa.p2p" to "p2p",
+        "application/vnd.wfa.wsc" to "wsc",
+        "application/vnd.wmc" to "wmc",
+        "application/vnd.wolfram.mathematica.package" to "m",
     )
 
 /**
