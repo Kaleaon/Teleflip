@@ -744,4 +744,17 @@
     <string name="layout_view_profile_more_chat_details">More Chat Details</string>
     <string name="layout_dialog_chat_details_title">More Chat Details</string>
     <string name="layout_dialog_chat_details_empty">No additional details available for this chat.</string>
+
+    <!-- dialog_forward_compose.xml -->
+    <string name="layout_dialog_forward_compose_title">Forward</string>
+    <string name="layout_dialog_forward_compose_comment">Comment</string>
+    <string name="layout_dialog_forward_compose_write_comment">Write a comment...</string>
+    <string name="layout_dialog_forward_compose_keypad_hint">#: Case • *: Symbols</string>
+    <string name="layout_dialog_forward_compose_hide_sender">Hide Sender Name</string>
+    <string name="layout_dialog_forward_compose_hide_sender_checked">✓ Hide Sender Name</string>
+    <string name="layout_dialog_forward_compose_remove_caption">Remove Caption</string>
+    <string name="layout_dialog_forward_compose_remove_caption_checked">✓ Remove Caption</string>
+    <string name="layout_dialog_forward_compose_check_mark">✓</string>
+    <string name="softkey_send">Send</string>
+    <string name="softkey_edit">Edit</string>
 </resources>
