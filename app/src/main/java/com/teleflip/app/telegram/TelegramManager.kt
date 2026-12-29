@@ -3095,7 +3095,19 @@ class TelegramManager(
         onResult: (List<ChatModel>) -> Unit,
     ) = searchFlow.getRecentlyOpenedChats(limit, onResult)
 
+    fun getRecentlyFoundChats(
+        limit: Int = 20,
+        onResult: (List<ChatModel>) -> Unit,
+    ) = searchFlow.getRecentlyFoundChats(limit, onResult)
+
     fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
+
+    fun removeRecentlyFoundChat(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = searchFlow.removeRecentlyFoundChat(chatId, onResult)
+
+    fun clearRecentlyFoundChats(onResult: ((Boolean) -> Unit)? = null) = searchFlow.clearRecentlyFoundChats(onResult)
 
     fun hasCachedChat(chatId: Long): Boolean = searchFlow.hasCachedChat(chatId)
 

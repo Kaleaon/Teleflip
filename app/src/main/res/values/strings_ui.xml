@@ -123,6 +123,11 @@
     <string name="ui_searchdialog_sender">Sender: %1$s</string>
     <string name="ui_searcherrorviewhelper_text">⚠ %1$s</string>
     <string name="ui_searchrecentsviewhelper_text">🕒 %1$s</string>
+    <string name="ui_searchrecentsviewhelper_text_focused">🕒 %1$s ×</string>
+    <string name="ui_searchrecentsviewhelper_remove_query_action">Remove recent search</string>
+    <string name="ui_searchrecentsviewhelper_remove_chat_action">Remove from recent chats</string>
+    <string name="ui_searchrecentsviewhelper_clear_searches_cd">Clear recent searches</string>
+    <string name="ui_searchrecentsviewhelper_clear_chats_cd">Clear all recent chats</string>
     <string name="ui_settingsrenderflow_account">Account: %1$s%2$s</string>
     <string name="ui_settingsrenderflow_storage">💾 Storage: %1$s</string>
     <string name="ui_settingsrenderflow_keep_media">⏳ Keep Media: %1$s</string>
