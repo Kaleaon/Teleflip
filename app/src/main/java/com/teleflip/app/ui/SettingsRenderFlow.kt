@@ -16,6 +16,7 @@ import com.teleflip.app.BuildConfig
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.accessibility.AccessibilitySemantics
+import com.teleflip.app.browser.LinkRoutingMode
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.KeypadShortcutPolicy
@@ -29,6 +30,7 @@ import com.teleflip.app.model.UiText
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.MediaCacheSizeOptions
@@ -418,6 +420,7 @@ class SettingsRenderFlow(
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
         val btnQuickReaction = container.findViewById<Button>(R.id.btn_quick_reaction)
+        val btnLinkRouting = container.findViewById<Button>(R.id.btn_link_routing)
         val btnSingleKeyShortcuts = container.findViewById<Button>(R.id.btn_single_key_shortcuts)
         val btnKeypad = container.findViewById<Button>(R.id.btn_keypad)
 
@@ -496,6 +499,12 @@ class SettingsRenderFlow(
             btnQuickReaction = btnQuickReaction,
             binding = binding,
             telegramManager = stateA.telegramManager(),
+            showToast = actionsA.showToast,
+        )
+        bindLinkRoutingButton(
+            activity = activity,
+            button = btnLinkRouting,
+            binding = binding,
             showToast = actionsA.showToast,
         )
         bindSingleKeyShortcutsButton(
@@ -890,6 +899,56 @@ private fun updateSyncContactsButton(
 ) {
     button?.text = if (enabled) "👥 Sync Contacts: ON" else "👥 Sync Contacts: OFF"
     applySettingsSwitch(button, enabled, "Sync Contacts")
+}
+
+private fun bindLinkRoutingButton(
+    activity: AppCompatActivity,
+    button: Button?,
+    binding: SettingsBinding,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (button == null) return
+
+    fun render(mode: LinkRoutingMode) {
+        button.text = activity.getString(R.string.ui_settings_link_routing_label, mode.label)
+    }
+
+    fun restoreFocus() {
+        if (!binding.isUnbound && !activity.isDestroyed) {
+            button.post { button.requestFocus() }
+        }
+    }
+    val orderedModes =
+        listOf(
+            LinkRoutingMode.NATIVE_APPS_FIRST,
+            LinkRoutingMode.IN_APP_BROWSER,
+            LinkRoutingMode.EXTERNAL_BROWSER,
+        )
+    render(BrowserStorage.getLinkRoutingMode(activity))
+    button.setOnClickListener {
+        val current = BrowserStorage.getLinkRoutingMode(activity)
+        val options =
+            orderedModes.mapIndexed { index, mode ->
+                val titleRes =
+                    if (mode == current) {
+                        R.string.ui_settings_link_routing_option_selected
+                    } else {
+                        R.string.ui_settings_link_routing_option
+                    }
+                MenuOption(index + 1, activity.getString(titleRes, mode.label)) {
+                    BrowserStorage.setLinkRoutingMode(activity, mode)
+                    render(mode)
+                    showToast(activity.getString(R.string.ui_settings_link_routing_updated, mode.label), false)
+                    restoreFocus()
+                }
+            }
+        OptionsMenuDialog(
+            activity,
+            activity.getString(R.string.ui_settings_link_routing_title),
+            options,
+            onCancel = { restoreFocus() },
+        ).show()
+    }
 }
 
 private fun bindSingleKeyShortcutsButton(

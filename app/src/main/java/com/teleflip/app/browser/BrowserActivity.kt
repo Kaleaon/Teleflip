@@ -755,6 +755,8 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      */
     internal fun resolveDownloadDirectory(): File = resolveBrowserDownloadDirectory(this)
 
+    internal fun resolveLinkRoutingMode(): LinkRoutingMode = ExternalLinkLauncher.resolveLinkRoutingMode(this)
+
     private fun startBrowserDownload(
         url: String,
         userAgent: String,
@@ -1115,6 +1117,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
         const val EXTRA_SD_DOWNLOADS_SELECTED = "sd_downloads_selected"
+        const val EXTRA_LINK_ROUTING_MODE = "com.teleflip.app.browser.EXTRA_LINK_ROUTING_MODE"
 
         /**
          * Device capability check: is there a System WebView package to host?

@@ -111,6 +111,51 @@ class ChatResolveFlow(
     }
 
     /**
+     * Resolve a chat by its TDLib chat id: returns the cached model
+     * immediately when present, otherwise fetches it via [TdApi.GetChat]
+     * without auto-joining private channels or bypassing access controls.
+     */
+    fun resolveChatById(
+        chatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) {
+        if (chatId == 0L) {
+            onResult(null, "Original chat is unavailable")
+            return
+        }
+        val cached = chats.value.find { it.id == chatId }
+        if (cached != null) {
+            onResult(cached, null)
+            return
+        }
+        if (tdClient() == null) {
+            onResult(null, TelegramCallbackErrors.notInitialized("ChatResolveFlow"))
+            return
+        }
+        scope.launch {
+            try {
+                val result = sendQuery(TdApi.GetChat(chatId))
+                val chat = result as? TdApi.Chat
+                if (chat == null) {
+                    val errorMessage =
+                        (result as? TdApi.Error)?.message?.takeIf { it.isNotBlank() }
+                            ?: "Original chat is inaccessible"
+                    withContext(Dispatchers.Main) {
+                        onResult(null, errorMessage)
+                    }
+                    return@launch
+                }
+                val model = cacheCreatedChat(chat)
+                withContext(Dispatchers.Main) { onResult(model, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    onResult(null, e.message ?: "Original chat is inaccessible")
+                }
+            }
+        }
+    }
+
+    /**
      * Open (creating if needed) the 1:1 chat with a known user id —
      * the member-list / message-options "Message <person>" path.
      * Resolution by display name cannot work (SearchPublicChat
