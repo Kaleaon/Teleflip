@@ -1484,6 +1484,7 @@ class TelegramManager(
         showCaptionAboveMedia,
     )
 
+    @Suppress("LongParameterList")
     fun sendDocument(
         chatId: Long,
         filePath: String,
@@ -1500,6 +1501,28 @@ class TelegramManager(
         schedulingState,
         replyToMessageId,
         paidMessageStarCount,
+        disableContentTypeDetection = false,
+    )
+
+    @Suppress("LongParameterList")
+    fun sendDocument(
+        chatId: Long,
+        filePath: String,
+        caption: String = "",
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
+        disableContentTypeDetection: Boolean,
+    ) = mediaSendFlow.sendDocument(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+        disableContentTypeDetection,
     )
 
     /**
