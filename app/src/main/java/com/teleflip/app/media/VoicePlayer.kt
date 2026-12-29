@@ -27,6 +27,8 @@ class VoicePlayer(context: Context) {
         internal const val VOICE_SPEED_KEY = "voice_playback_speed"
         internal val PLAYBACK_SPEED_STEPS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
         private const val DEFAULT_SPEED = 1.0f
+        private val sharedReleaseExecutor: ExecutorService =
+            IdleTimeoutExecutors.newSingleThreadExecutor("VoicePlayerReleaseWorker")
     }
 
     private val appContext: Context = context.applicationContext ?: context
@@ -476,9 +478,4 @@ class VoicePlayer(context: Context) {
 
     /** Playing or paused on this path — the player still holds the file. */
     fun isActivePath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null
-
-    companion object {
-        private val sharedReleaseExecutor: ExecutorService =
-            IdleTimeoutExecutors.newSingleThreadExecutor("VoicePlayerReleaseWorker")
-    }
 }

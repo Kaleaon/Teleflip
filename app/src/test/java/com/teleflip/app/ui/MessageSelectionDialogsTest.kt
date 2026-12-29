@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.RecyclerView
@@ -282,24 +283,18 @@ class MessageSelectionDialogsTest {
         chatPicker.handleConfirmPress()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        // Forward Options dialog should offer Hide Sender Name AND Remove Caption
-        val options1 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("Hide Sender Name", "Remove Caption", "Send 2 Messages"), visibleRowTitles(options1))
+        // ForwardComposeDialog should offer Hide Sender Name AND Remove Caption
+        val composeDialog = ShadowDialog.getLatestDialog() as ForwardComposeDialog
+        assertEquals(View.VISIBLE, composeDialog.rowHideSender.visibility)
+        assertEquals(View.VISIBLE, composeDialog.rowRemoveCaption.visibility)
 
-        // Toggle Hide Sender Name (key 1)
-        options1.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        // Toggle Hide Sender Name and Remove Caption
+        composeDialog.rowHideSender.performClick()
+        composeDialog.rowRemoveCaption.performClick()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val options2 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("✓ Hide Sender Name", "Remove Caption", "Send 2 Messages"), visibleRowTitles(options2))
 
-        // Toggle Remove Caption (key 2)
-        options2.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val options3 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("✓ Hide Sender Name", "✓ Remove Caption", "Send 2 Messages"), visibleRowTitles(options3))
-
-        // Send 2 Messages (key 3)
-        options3.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        // Send via left softkey
+        composeDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val forward = sentRequests.filterIsInstance<TdApi.ForwardMessages>().single()
@@ -348,9 +343,10 @@ class MessageSelectionDialogsTest {
         chatPicker.handleConfirmPress()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
-        val optionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("Hide Sender Name", "Send Message"), visibleRowTitles(optionsDialog))
-        optionsDialog.dismiss()
+        val composeDialog = ShadowDialog.getLatestDialog() as ForwardComposeDialog
+        assertEquals(View.VISIBLE, composeDialog.rowHideSender.visibility)
+        assertEquals(View.GONE, composeDialog.rowRemoveCaption.visibility)
+        composeDialog.dismiss()
     }
 
     private fun pressLeftSoftkey(dialog: OptionsMenuDialog) {
@@ -424,7 +420,7 @@ class MessageSelectionDialogsTest {
 
                 override fun summarize(msg: MessageModel) = Unit
 
-                override fun hasLocalPhotoFile(msg: MessageModel): Boolean = false
+                override suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean = false
 
                 override fun describeImage(msg: MessageModel) = Unit
             }

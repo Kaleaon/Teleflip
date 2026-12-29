@@ -305,7 +305,7 @@ class GroupMembersFlowPaginationAndAdminsTest {
             secondPage = page
         }
         assertEquals(GroupMembersFlow.DEFAULT_PAGE_LIMIT, secondPage!!.members.size)
-        assertEquals(201L, secondPage.members.first().userId)
+        assertEquals(201L, secondPage!!.members.first().userId)
         assertSame(
             "Subsequent offset > 0 page must return early without replacing the full cache list",
             cachedAfterFirst,

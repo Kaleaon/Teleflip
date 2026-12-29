@@ -38,10 +38,7 @@ internal class ShareContentSender(
         targetChats: List<ChatModel>,
     ) {
         if (targetChats.isEmpty() || parsed is ShareIntentParser.ParsedShare.NothingToShare) {
-            files.forEach {
-                StagedUploadCachePruner.unmarkActive(it)
-                it.delete()
-            }
+            deleteShareFilesAsync(files)
             return
         }
         files.forEach(StagedUploadCachePruner::markActive)
@@ -58,10 +55,7 @@ internal class ShareContentSender(
         index: Int,
     ) {
         if (activity.isDestroyed || activity.isFinishing) {
-            state.files.forEach {
-                StagedUploadCachePruner.unmarkActive(it)
-                it.delete()
-            }
+            deleteShareFilesAsync(state.files)
             return
         }
         if (index >= state.targets.size) {
@@ -178,10 +172,7 @@ internal class ShareContentSender(
         ) { result ->
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing) {
-                    state.files.forEach {
-                        StagedUploadCachePruner.unmarkActive(it)
-                        it.delete()
-                    }
+                    deleteShareFilesAsync(state.files)
                     return@runOnUiThread
                 }
                 if (result.isSuccess) {
@@ -210,7 +201,7 @@ internal class ShareContentSender(
     private fun finishDelivery(state: DeliveryState) {
         state.files.forEach(StagedUploadCachePruner::unmarkActive)
         if (state.deleteFilesOnComplete || state.succeededChats.isEmpty()) {
-            state.files.forEach { it.delete() }
+            deleteShareFilesAsync(state.files)
         }
         val firstSucceeded = state.succeededChats.firstOrNull()
         when {

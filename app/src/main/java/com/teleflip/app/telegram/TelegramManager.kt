@@ -1589,24 +1589,28 @@ class TelegramManager(
         schedulingState: TdApi.MessageSchedulingState? = null,
         paidMessageStarCount: Long = 0L,
     ) {
-        try {
-            val file =
-                java.io.File(
-                    StorageManager.getCacheSubdirectory(context, StagedUploadCachePruner.SUBDIR_NAME),
-                    com.teleflip.app.ui.LargePastePolicy.fileName(System.currentTimeMillis()),
+        scope.launch {
+            try {
+                val file =
+                    java.io.File(
+                        StorageManager.getCacheSubdirectory(context, StagedUploadCachePruner.SUBDIR_NAME),
+                        com.teleflip.app.ui.LargePastePolicy.fileName(System.currentTimeMillis()),
+                    )
+                file.writeText(text, Charsets.UTF_8)
+                sendDocument(
+                    chatId = chatId,
+                    filePath = file.absolutePath,
+                    disableNotification = disableNotification,
+                    schedulingState = schedulingState,
+                    replyToMessageId = replyToMessageId,
+                    paidMessageStarCount = paidMessageStarCount,
                 )
-            file.writeText(text, Charsets.UTF_8)
-            sendDocument(
-                chatId = chatId,
-                filePath = file.absolutePath,
-                disableNotification = disableNotification,
-                schedulingState = schedulingState,
-                replyToMessageId = replyToMessageId,
-                paidMessageStarCount = paidMessageStarCount,
-            )
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to send text as document: ${e.message}")
-            reportOperationError(e.message ?: "Could not send paste as .txt")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Failed to send text as document: ${e.message}")
+                reportOperationError(e.message ?: "Could not send paste as .txt")
+            }
         }
     }
 

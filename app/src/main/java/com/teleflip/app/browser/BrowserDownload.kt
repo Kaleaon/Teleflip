@@ -512,7 +512,7 @@ object BrowserDownload {
                 // The sidecar learns a size stated now; a
                 // known size is never forgotten for an
                 // unknown one.
-                if (identity.second < 0 && contentLength >= 0) {
+                if (identity != null && identity.second < 0 && contentLength >= 0) {
                     DownloadIdentity.writeIdentity(candidate, url, contentLength)
                 }
                 return candidate
