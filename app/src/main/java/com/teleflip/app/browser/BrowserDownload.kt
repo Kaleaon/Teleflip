@@ -602,6 +602,38 @@ object BrowserDownload {
             "application/x-mpegurl" to "m3u",
             "text/vtt" to "vtt",
             "application/x-subrip" to "srt",
+            // The rest of the installer family beside the
+            // Android package and the AppImage above: a
+            // Debian or Red Hat package, a Mac disk image
+            // or installer package, a Windows installer,
+            // cabinet or program, an iOS app or a disc
+            // image named without an extension saved
+            // extensionless — the Apple installer package
+            // as plain xml by its suffix — and nothing
+            // opens it by extension. The archive
+            // companions beside tar and the compressors
+            // above name theirs too.
+            "application/vnd.debian.binary-package" to "deb",
+            "application/x-debian-package" to "deb",
+            "application/x-redhat-package-manager" to "rpm",
+            "application/x-rpm" to "rpm",
+            "application/x-apple-diskimage" to "dmg",
+            "application/vnd.apple.installer+xml" to "pkg",
+            "application/x-msi" to "msi",
+            "application/vnd.ms-cab-compressed" to "cab",
+            "application/vnd.microsoft.portable-executable" to "exe",
+            "application/x-itunes-ipa" to "ipa",
+            "application/x-cd-image" to "iso",
+            "application/x-cpio" to "cpio",
+            "application/x-shar" to "shar",
+            "application/x-lzip" to "lz",
+            "application/x-lzma" to "lzma",
+            "application/x-bzip" to "bz",
+            "application/x-stuffit" to "sit",
+            "application/x-lha" to "lha",
+            "application/x-lzh-compressed" to "lzh",
+            "application/x-ace-compressed" to "ace",
+            "application/x-zoo" to "zoo",
         )
 
     /**

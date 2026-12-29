@@ -4656,4 +4656,73 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesInstallersAndPackages() {
+        // The Android package and the AppImage named
+        // their extensions, but the rest of the installer
+        // family did not: a Debian or Red Hat package, a
+        // Mac disk image or installer package, a Windows
+        // installer, cabinet or program, an iOS app or a
+        // disc image served without an extension in its
+        // name — or from the site root, where the type
+        // names it — saved extensionless (the Apple
+        // installer package even saved as plain xml by
+        // its suffix), and nothing on the phone or a PC
+        // would open it by extension. The archive
+        // companions beside tar and the compressors
+        // already listed name theirs too, and a name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.debian.binary-package" to "deb",
+                "application/x-debian-package" to "deb",
+                "application/x-redhat-package-manager" to "rpm",
+                "application/x-rpm" to "rpm",
+                "application/x-apple-diskimage" to "dmg",
+                "application/vnd.apple.installer+xml" to "pkg",
+                "application/x-msi" to "msi",
+                "application/vnd.ms-cab-compressed" to "cab",
+                "application/vnd.microsoft.portable-executable" to "exe",
+                "application/x-itunes-ipa" to "ipa",
+                "application/x-cd-image" to "iso",
+                "application/x-cpio" to "cpio",
+                "application/x-shar" to "shar",
+                "application/x-lzip" to "lz",
+                "application/x-lzma" to "lzma",
+                "application/x-bzip" to "bz",
+                "application/x-stuffit" to "sit",
+                "application/x-lha" to "lha",
+                "application/x-lzh-compressed" to "lzh",
+                "application/x-ace-compressed" to "ace",
+                "application/x-zoo" to "zoo",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.deb",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.debian.binary-package",
+            ),
+        )
+        assertEquals(
+            "installer.pkg",
+            BrowserDownload.filenameFor(
+                "https://example.com/installer",
+                null,
+                "application/vnd.apple.installer+xml",
+            ),
+        )
+        assertEquals(
+            "setup.deb",
+            BrowserDownload.filenameFor(
+                "https://example.com/setup.deb",
+                null,
+                "application/vnd.debian.binary-package",
+            ),
+        )
+    }
 }
