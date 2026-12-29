@@ -7,7 +7,6 @@ import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.browser.BrowserActivity
-import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.ExternalLinkLauncher
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
@@ -180,17 +179,21 @@ class TelegramFeatureMenus(
     }
 
     private fun browse(url: String) {
+        val normalizedUrl = LinkRouter.normalizeUrl(url)
+        if (normalizedUrl == null) {
+            notify("Unsupported link type", true)
+            return
+        }
         val mode = BrowserStorage.getLinkRoutingMode(activity)
-        when (LinkRouter.route(url, BrowserActivity.isWebViewAvailable(), mode)) {
-            LinkDestination.InAppBrowser -> openBrowserUrl(BrowserUrl.normalize(url) ?: url)
+        when (LinkRouter.route(normalizedUrl, BrowserActivity.isWebViewAvailable(), mode)) {
+            LinkDestination.InAppBrowser -> openBrowserUrl(normalizedUrl)
             LinkDestination.NativeAppOrInAppBrowser -> {
-                val normalized = BrowserUrl.normalize(url) ?: url
-                if (!ExternalLinkLauncher.tryLaunchNativeApp(activity, normalized)) {
-                    openBrowserUrl(normalized)
+                if (!ExternalLinkLauncher.tryLaunchNativeApp(activity, normalizedUrl)) {
+                    openBrowserUrl(normalizedUrl)
                 }
             }
-            LinkDestination.ExternalBrowser -> openExternally(BrowserUrl.normalize(url) ?: url)
-            LinkDestination.TelegramInternal -> openTelegramInternal(url)
+            LinkDestination.ExternalBrowser -> openExternally(normalizedUrl)
+            LinkDestination.TelegramInternal -> openTelegramInternal(normalizedUrl)
             LinkDestination.Unsupported -> notify("Unsupported link type", true)
         }
     }
@@ -211,17 +214,16 @@ class TelegramFeatureMenus(
         // in messages and as typed into "Open a Telegram link") carry no
         // scheme, so Uri.parse finds no host and the old code fell through
         // to the external browser, which cannot open a schemeless URL
-        // either. Normalise first; BrowserUrl only prepends https:// for
-        // dotted input, which a routed Telegram link always is, and leaves
-        // tg:// links untouched.
-        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink, stickerPacks::tryOpenLink).any { it(url) }) return
-        val normalizedUrl = BrowserUrl.normalize(url) ?: url
+        // either. Normalize first via LinkRouter.normalizeUrl so every
+        // downstream parser and Uri.parse receives an explicit scheme.
+        val normalizedUrl = LinkRouter.normalizeUrl(url) ?: url
+        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink, stickerPacks::tryOpenLink).any { it(normalizedUrl) }) return
         MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
             miniApps.openLink(it)
             return
         }
         val uri = Uri.parse(normalizedUrl)
-        if (uri.host in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
+        if (uri.host?.lowercase() in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
             val path = uri.pathSegments
             val first = path.firstOrNull().orEmpty()
             if (first.startsWith("+") || first == "joinchat") {
@@ -242,7 +244,7 @@ class TelegramFeatureMenus(
         // not match them (host is "resolve"), so handle them here
         // instead of falling through to the system, which has no
         // Telegram to hand them to on Joe's phone.
-        if (uri.scheme == "tg" && uri.host == "resolve") {
+        if (uri.scheme?.lowercase() == "tg" && uri.host?.lowercase() == "resolve") {
             val domain = uri.getQueryParameter("domain")
             if (!domain.isNullOrBlank()) {
                 openTelegramChat(domain)
