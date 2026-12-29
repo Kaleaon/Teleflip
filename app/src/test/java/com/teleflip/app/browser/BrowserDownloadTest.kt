@@ -6302,4 +6302,67 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingImageMessageMultipart() {
+        // The last image companions, the global
+        // message types and the multipart types were
+        // missing: an FST, Fujixerox EDMICS, PGB,
+        // PCO B16, sealed PNG/GIF/JPEG, Tencent TAP
+        // or XIFF picture, a global message, delivery
+        // status, disposition notification or header
+        // file, or a Bint med-plus or voice-message
+        // file served without an extension in its
+        // name — or from the site root, where the
+        // type names it — saved extensionless, and
+        // nothing opens it by extension. A name
+        // already carrying its extension gains no
+        // second.
+        val known =
+            mapOf(
+                "image/vnd.fst" to "fst",
+                "image/vnd.fujixerox.edmics-mmr" to "mmr",
+                "image/vnd.fujixerox.edmics-rlc" to "rlc",
+                "image/vnd.globalgraphics.pgb" to "pgb",
+                "image/vnd.pco.b16" to "b16",
+                "image/vnd.sealed.png" to "spng",
+                "image/vnd.sealedmedia.softseal.gif" to "sgif",
+                "image/vnd.sealedmedia.softseal.jpg" to "sjpg",
+                "image/vnd.tencent.tap" to "tap",
+                "image/vnd.xiff" to "xif",
+                "message/global" to "u8msg",
+                "message/global-delivery-status" to "u8dsn",
+                "message/global-disposition-notification" to "u8mdn",
+                "message/global-headers" to "u8hdr",
+                "multipart/vnd.bint.med-plus" to "bmed",
+                "multipart/voice-message" to "vpm",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.fst",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "image/vnd.fst",
+            ),
+        )
+        assertEquals(
+            "note.u8msg",
+            BrowserDownload.filenameFor(
+                "https://example.com/note",
+                null,
+                "message/global",
+            ),
+        )
+        assertEquals(
+            "note.u8msg",
+            BrowserDownload.filenameFor(
+                "https://example.com/note.u8msg",
+                null,
+                "message/global",
+            ),
+        )
+    }
 }
