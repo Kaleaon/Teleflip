@@ -1605,6 +1605,41 @@ private val mimeExtensions =
         "application/vnd.gentoo.xpak" to "xpak",
         "application/x-scilab" to "sci",
         "application/x-scilab-xcos" to "xcos",
+        // The chemical companions beside the protein,
+        // molecule and crystal files above: an
+        // Alchemy, CACHE, Cactvs, ChemDraw or Chem3D
+        // file, a CMDF, Compass, CrossFire, CSML, CTX
+        // or CXF file, an EMBL sequence, a Galactic
+        // spectrum, a GAMESS or Gaussian input,
+        // checkpoint, cube or log file, a GCG or
+        // GenBank sequence, a HIN file, or an IsoStar
+        // file named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "chemical/x-alchemy" to "alc",
+        "chemical/x-cache" to "cac",
+        "chemical/x-cache-csf" to "csf",
+        "chemical/x-cactvs-binary" to "cbin",
+        "chemical/x-cdx" to "cdx",
+        "chemical/x-chem3d" to "c3d",
+        "chemical/x-chemdraw" to "chm",
+        "chemical/x-cmdf" to "cmdf",
+        "chemical/x-compass" to "cpa",
+        "chemical/x-crossfire" to "bsd",
+        "chemical/x-csml" to "csml",
+        "chemical/x-ctx" to "ctx",
+        "chemical/x-cxf" to "cxf",
+        "chemical/x-embl-dl-nucleotide" to "emb",
+        "chemical/x-galactic-spc" to "spc",
+        "chemical/x-gamess-input" to "inp",
+        "chemical/x-gaussian-checkpoint" to "fch",
+        "chemical/x-gaussian-cube" to "cub",
+        "chemical/x-gaussian-input" to "gau",
+        "chemical/x-gaussian-log" to "gal",
+        "chemical/x-gcg8-sequence" to "gcg",
+        "chemical/x-genbank" to "gen",
+        "chemical/x-hin" to "hin",
+        "chemical/x-isostar" to "istr",
     )
 
 /**

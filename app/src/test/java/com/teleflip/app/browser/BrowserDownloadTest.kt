@@ -6023,4 +6023,76 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesChemicalCompanions() {
+        // The chemical companions beside the protein,
+        // molecule and crystal files above were
+        // missing: an Alchemy, CACHE, Cactvs, ChemDraw
+        // or Chem3D file, a CMDF, Compass, CrossFire,
+        // CSML, CTX or CXF file, an EMBL sequence, a
+        // Galactic spectrum, a GAMESS or Gaussian
+        // input, checkpoint, cube or log file, a GCG
+        // or GenBank sequence, a HIN file, or an
+        // IsoStar file served without an extension in
+        // its name — or from the site root, where the
+        // type names it — saved extensionless, and
+        // nothing opens it by extension. A name
+        // already carrying its extension gains no
+        // second.
+        val known =
+            mapOf(
+                "chemical/x-alchemy" to "alc",
+                "chemical/x-cache" to "cac",
+                "chemical/x-cache-csf" to "csf",
+                "chemical/x-cactvs-binary" to "cbin",
+                "chemical/x-cdx" to "cdx",
+                "chemical/x-chem3d" to "c3d",
+                "chemical/x-chemdraw" to "chm",
+                "chemical/x-cmdf" to "cmdf",
+                "chemical/x-compass" to "cpa",
+                "chemical/x-crossfire" to "bsd",
+                "chemical/x-csml" to "csml",
+                "chemical/x-ctx" to "ctx",
+                "chemical/x-cxf" to "cxf",
+                "chemical/x-embl-dl-nucleotide" to "emb",
+                "chemical/x-galactic-spc" to "spc",
+                "chemical/x-gamess-input" to "inp",
+                "chemical/x-gaussian-checkpoint" to "fch",
+                "chemical/x-gaussian-cube" to "cub",
+                "chemical/x-gaussian-input" to "gau",
+                "chemical/x-gaussian-log" to "gal",
+                "chemical/x-gcg8-sequence" to "gcg",
+                "chemical/x-genbank" to "gen",
+                "chemical/x-hin" to "hin",
+                "chemical/x-isostar" to "istr",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.alc",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "chemical/x-alchemy",
+            ),
+        )
+        assertEquals(
+            "structure.cdx",
+            BrowserDownload.filenameFor(
+                "https://example.com/structure",
+                null,
+                "chemical/x-cdx",
+            ),
+        )
+        assertEquals(
+            "structure.cdx",
+            BrowserDownload.filenameFor(
+                "https://example.com/structure.cdx",
+                null,
+                "chemical/x-cdx",
+            ),
+        )
+    }
 }
