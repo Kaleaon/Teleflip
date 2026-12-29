@@ -4933,4 +4933,78 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesFontAndModelCompanions() {
+        // The woff/woff2/ttf/otf fonts and the glTF models
+        // named their extensions, but their companions did
+        // not: a font collection or embedded font, an STL,
+        // OBJ, Collada, USDZ, X3D or 3MF model, a Blender
+        // or SketchUp scene, or a DWG, DXF, STEP or IGES
+        // drawing served without an extension in its name
+        // — or from the site root, where the type names it
+        // — saved extensionless (the USDZ and Collada as
+        // plain zip and xml by their suffixes), and nothing
+        // opens it by extension. A name already carrying
+        // its extension gains no second.
+        val known =
+            mapOf(
+                "font/collection" to "ttc",
+                "application/vnd.ms-fontobject" to "eot",
+                "application/font-woff" to "woff",
+                "application/x-font-woff" to "woff",
+                "application/x-font-ttf" to "ttf",
+                "application/x-font-otf" to "otf",
+                "model/stl" to "stl",
+                "application/sla" to "stl",
+                "model/obj" to "obj",
+                "model/vnd.collada+xml" to "dae",
+                "model/vnd.usdz+zip" to "usdz",
+                "model/x3d+xml" to "x3d",
+                "model/x3d+binary" to "x3db",
+                "model/x3d+vrml" to "x3dv",
+                "application/vnd.ms-3mfdocument" to "3mf",
+                "application/x-blender" to "blend",
+                "application/vnd.sketchup.skp" to "skp",
+                "model/u3d" to "u3d",
+                "image/vnd.dwg" to "dwg",
+                "application/acad" to "dwg",
+                "image/x-dwg" to "dwg",
+                "image/vnd.dxf" to "dxf",
+                "application/dxf" to "dxf",
+                "model/step" to "step",
+                "application/step" to "stp",
+                "model/iges" to "igs",
+                "application/iges" to "igs",
+                "application/x-3ds" to "3ds",
+                "image/x-3ds" to "3ds",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.usdz",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "model/vnd.usdz+zip",
+            ),
+        )
+        assertEquals(
+            "bracket.stl",
+            BrowserDownload.filenameFor(
+                "https://example.com/bracket",
+                null,
+                "model/stl",
+            ),
+        )
+        assertEquals(
+            "bracket.stl",
+            BrowserDownload.filenameFor(
+                "https://example.com/bracket.stl",
+                null,
+                "model/stl",
+            ),
+        )
+    }
 }
