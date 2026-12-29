@@ -248,6 +248,57 @@
             android:layout_height="wrap_content"
             android:layout_weight="1">
 
+            <!-- Live Group Voice Chat Banner (Priority 0) -->
+            <LinearLayout
+                android:id="@+id/layout_voice_chat_banner"
+                style="@style/Widget.TeleFlip.HeaderBar.Bar32"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_item_selector"
+                android:paddingStart="8dp"
+                android:paddingEnd="6dp"
+                android:focusable="true"
+                android:clickable="true"
+                android:contentDescription="@string/voice_chat_banner_cd"
+                android:nextFocusDown="@+id/rv_messages"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_voice_chat_banner_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/voice_chat_banner_live_default"
+                    android:textColor="?attr/tfTextAccent"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:focusable="false" />
+
+                <TextView
+                    android:id="@+id/tv_voice_chat_banner_action"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_tab_indicator"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:paddingTop="1dp"
+                    android:paddingBottom="1dp"
+                    android:text="@string/voice_chat_banner_join"
+                    android:textColor="?attr/tfFocus"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:focusable="false" />
+
+            </LinearLayout>
+
             <!-- In-Chat Action Banner (Priority 1) -->
             <LinearLayout
                 android:id="@+id/layout_chat_action_banner"

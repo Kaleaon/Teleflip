@@ -331,6 +331,19 @@ class AttachMenuDialogs(
                     composeHost.initiateCall(chat)
                 },
             )
+        } else if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
+            val latestChat = telegramManager.chats?.value?.firstOrNull { it.id == chat.id } ?: chat
+            val labelRes =
+                if (latestChat.videoChatGroupCallId != 0) {
+                    R.string.menu_voice_chat_join
+                } else {
+                    R.string.menu_voice_chat_entry
+                }
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(labelRes)) {
+                    composeHost.initiateCall(latestChat)
+                },
+            )
         }
         options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_attach_menu_dialogs_more_attachments)) {

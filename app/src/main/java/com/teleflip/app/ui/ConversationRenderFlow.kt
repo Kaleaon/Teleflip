@@ -149,6 +149,7 @@ class ConversationRenderSiblingsB(
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
     val inChatSearchController: () -> InChatSearchSessionController? = { null },
+    val updateVoiceChatBanner: (ChatModel) -> Unit = {},
 )
 
 /**
@@ -189,6 +190,7 @@ class ConversationRenderFlow(
         binding.tvTopBannerCounter?.setOnClickListener {
             siblingsB.bannerCoordinator()?.cycleTopBanner(1)
         }
+        siblingsB.updateVoiceChatBanner(chat)
         state.setActiveChat(chat)
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)

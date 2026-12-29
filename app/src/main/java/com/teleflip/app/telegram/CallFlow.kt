@@ -68,6 +68,7 @@ class CallFlow(
     private val callTaskDispatcher: CoroutineDispatcher?,
     private val tonePlayerFactory: (Context) -> CallTonePlayer,
     private val protocolProvider: () -> TdApi.CallProtocol = { NtgCallTransport.supportedProtocol() },
+    private val hasOngoingGroupCall: () -> Boolean = { false },
 ) {
     private val transportLock = Any()
     private var transportGeneration = 0L
@@ -88,7 +89,8 @@ class CallFlow(
 
     @Volatile private var cancelCallRequest = false
 
-    val hasOngoingCall: Boolean get() = callRequestPending || activeCall.value?.state?.let { it != CallState.ERROR && it != CallState.DISCARDED } == true
+    val hasOngoingCall: Boolean
+        get() = callRequestPending || hasOngoingGroupCall() || activeCall.value?.state?.let { it != CallState.ERROR && it != CallState.DISCARDED } == true
 
     internal val hasActiveTransportForTesting: Boolean
         get() = synchronized(transportLock) { transportController != null }

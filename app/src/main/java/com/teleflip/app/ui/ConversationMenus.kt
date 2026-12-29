@@ -71,6 +71,7 @@ class ConversationMenusViews(
  * picker launchers, screen refresh, and call start stay in
  * `MainActivity` behind [ConversationMenusHost].
  */
+@Suppress("LongParameterList")
 class ConversationMenus(
     private val activity: AppCompatActivity,
     private val telegramManager: TelegramManager,
@@ -81,6 +82,7 @@ class ConversationMenus(
     private val sendOptionsDialogs: (() -> SendOptionsDialogs)? = null,
     private val starsTopUpRecovery: (() -> StarsTopUpRecoveryCoordinator)? = null,
     private val paidMessageSendCoordinator: (() -> PaidMessageSendCoordinator)? = null,
+    private val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
 ) {
     private val defaultLegacyAttachmentScanner: suspend (List<File?>, Set<String>?) -> List<File> = { dirs, allowedExts ->
         RecentAttachmentScanner.scanRecentFiles(roots = dirs, allowedExtensions = allowedExts)
@@ -634,6 +636,10 @@ class ConversationMenus(
     }
 
     fun initiateCallFlow(chat: ChatModel) {
+        if (chat.chatType == ChatType.GROUP || chat.chatType == ChatType.CHANNEL) {
+            showGroupVoiceChatMenu(chat)
+            return
+        }
         if (chat.chatType != ChatType.DIRECT) {
             notify("Direct voice calling is only available for 1-on-1 chats", false)
             return
@@ -691,6 +697,16 @@ class ConversationMenus(
         )
 
         OptionsMenuDialog(activity, "Call ${chat.title}", options).show()
+    }
+
+    fun showGroupVoiceChatMenu(chat: ChatModel) {
+        GroupVoiceChatMenuHelper.showMenu(
+            activity = activity,
+            telegramManager = telegramManager,
+            chat = chat,
+            groupVoiceChatScreen = groupVoiceChatScreen,
+            notify = notify,
+        )
     }
 }
 

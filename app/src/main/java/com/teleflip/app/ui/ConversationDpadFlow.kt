@@ -98,6 +98,7 @@ class ConversationDpadFlow(
             R.id.btn_in_chat_search_list,
             R.id.btn_in_chat_search_close,
             -> handleInChatSearchBannerDpad(keyCode, focused, count)
+            R.id.layout_voice_chat_banner,
             R.id.layout_translation_banner,
             R.id.layout_pinned_banner,
             R.id.layout_saved_filter_banner,

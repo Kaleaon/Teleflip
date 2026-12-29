@@ -287,6 +287,7 @@ data class ChatSecondaryMetadata(
     val welcomeMessageCount: Int = 0,
     val defaultDisableNotification: Boolean = false,
     val videoChatState: Int = 0,
+    val videoChatGroupCallId: Int = 0,
     val videoChatHasDefaultParticipant: Boolean = false,
     val pendingJoinRequestCount: Int = 0,
     val hasEmojiStatus: Boolean = false,
@@ -655,6 +656,7 @@ data class ChatModel(
     val welcomeMessageCount: Int get() = secondaryMetadata?.welcomeMessageCount ?: 0
     val defaultDisableNotification: Boolean get() = secondaryMetadata?.defaultDisableNotification ?: false
     val videoChatState: Int get() = secondaryMetadata?.videoChatState ?: 0
+    val videoChatGroupCallId: Int get() = secondaryMetadata?.videoChatGroupCallId ?: 0
     val videoChatHasDefaultParticipant: Boolean get() = secondaryMetadata?.videoChatHasDefaultParticipant ?: false
     val pendingJoinRequestCount: Int get() = secondaryMetadata?.pendingJoinRequestCount ?: 0
     val hasEmojiStatus: Boolean get() = secondaryMetadata?.hasEmojiStatus ?: false
