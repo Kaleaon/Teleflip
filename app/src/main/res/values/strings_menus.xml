@@ -577,6 +577,15 @@
     <string name="menu_stories_dialogs_edit_caption">✏️ Edit caption</string>
     <string name="menu_stories_dialogs_start_report">🚩 Start report</string>
     <string name="menu_stories_dialogs_cancel">Cancel</string>
+    <string name="menu_stories_dialogs_links_and_locations">🔗 Links &amp; locations (%1$d)</string>
+    <string name="menu_stories_dialogs_open_link">🔗 Open link</string>
+    <string name="menu_stories_dialogs_open_links">🔗 Open links (%1$d)</string>
+    <string name="menu_stories_dialogs_open_location">📍 Open location</string>
+    <string name="menu_stories_dialogs_open_locations">📍 Open locations (%1$d)</string>
+    <string name="menu_stories_dialogs_link_item">🔗 %1$s</string>
+    <string name="menu_stories_dialogs_location_item">📍 %1$s</string>
+    <string name="menu_stories_dialogs_open_link_subtitle">Open link</string>
+    <string name="menu_stories_dialogs_open_in_maps_subtitle">Open in maps</string>
 
     <!-- TelegramFeatureMenus.kt -->
     <string name="menu_telegram_feature_menus_cancel">Cancel</string>

@@ -2560,6 +2560,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun showChatPickerDialog(config: ChatPickerConfig) {
                         shareDeepLinkDialogs.showChatPickerDialog(config)
                     }
+
+                    override fun openUrl(url: String) {
+                        featureMenus.openTelegramLink(url)
+                    }
+
+                    override fun openLocation(
+                        latitude: Double,
+                        longitude: Double,
+                    ) {
+                        LocationHelper.openInOrganicMaps(this@MainActivity, latitude, longitude)
+                    }
                 },
         )
     }
