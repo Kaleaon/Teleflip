@@ -3,6 +3,7 @@ package com.teleflip.app.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.text.Spannable
@@ -38,6 +39,7 @@ import com.teleflip.app.model.ChecklistPolicy
 import com.teleflip.app.model.DateDividerPolicy
 import com.teleflip.app.model.DocumentMediaPolicy
 import com.teleflip.app.model.FactCheckLabel
+import com.teleflip.app.model.ForwardNavigationPolicy
 import com.teleflip.app.model.ImportedMessageLabel
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.LiveLocationLabel
@@ -97,6 +99,7 @@ class MessageAdapter(
     private val onQuoteClick: ((Long) -> Unit)? = null,
     private val onReactionsClick: ((MessageModel) -> Unit)? = null,
     private val onInlineControlFocused: ((MessageModel, Int) -> Unit)? = null,
+    private val onForwardHeaderClick: ((MessageModel) -> Unit)? = null,
 ) : RecyclerView.Adapter<MessageAdapter.MessageViewHolder>() {
     private val differ = BoundedListDiffer(this, MessageDiffCallback())
 
@@ -456,6 +459,54 @@ class MessageAdapter(
         }
     }
 
+    private fun bindForwardedHeader(
+        tvForwarded: TextView?,
+        message: MessageModel,
+    ) {
+        if (tvForwarded == null) return
+        if (message.forwardedFrom.isBlank()) {
+            tvForwarded.visibility = View.GONE
+            tvForwarded.contentDescription = null
+            tvForwarded.setOnClickListener(null)
+            tvForwarded.isFocusable = false
+            tvForwarded.isClickable = false
+            bindInlineControlFocus(tvForwarded, message, visible = false)
+            return
+        }
+        val context = tvForwarded.context
+        val isNavigable = ForwardNavigationPolicy.isNavigable(message)
+        tvForwarded.visibility = View.VISIBLE
+        if (isNavigable) {
+            val density = context.resources.displayMetrics.density
+            val padH = (6 * density).toInt()
+            val padV = (2 * density).toInt()
+            tvForwarded.text = context.getString(R.string.ui_messageadapter_forwarded_from_navigable, message.forwardedFrom)
+            tvForwarded.contentDescription =
+                context.getString(R.string.ui_messageadapter_forwarded_from_navigable_cd, message.forwardedFrom)
+            tvForwarded.background = ContextCompat.getDrawable(context, R.drawable.bg_tab_indicator)
+            tvForwarded.setPadding(padH, padV, padH, padV)
+            tvForwarded.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocusGold))
+            tvForwarded.setTypeface(null, Typeface.BOLD)
+            tvForwarded.isFocusable = true
+            tvForwarded.isClickable = true
+            tvForwarded.setOnClickListener {
+                onForwardHeaderClick?.invoke(message)
+            }
+            bindInlineControlFocus(tvForwarded, message, visible = true)
+        } else {
+            tvForwarded.text = context.getString(R.string.ui_messageadapter_forwarded_from, message.forwardedFrom)
+            tvForwarded.contentDescription = null
+            tvForwarded.background = null
+            tvForwarded.setPadding(0, 0, 0, 0)
+            tvForwarded.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
+            tvForwarded.setTypeface(null, Typeface.ITALIC)
+            tvForwarded.setOnClickListener(null)
+            tvForwarded.isFocusable = false
+            tvForwarded.isClickable = false
+            bindInlineControlFocus(tvForwarded, message, visible = false)
+        }
+    }
+
     private fun bindTranscribeButton(
         btnTranscribe: TextView?,
         tvTranscript: TextView?,
@@ -661,12 +712,7 @@ class MessageAdapter(
                 tvStatus.visibility = View.GONE
             }
 
-            if (message.forwardedFrom.isNotBlank()) {
-                tvForwarded?.visibility = View.VISIBLE
-                tvForwarded?.let { it.text = it.context.getString(R.string.ui_messageadapter_forwarded_from, message.forwardedFrom) }
-            } else {
-                tvForwarded?.visibility = View.GONE
-            }
+            bindForwardedHeader(tvForwarded, message)
 
             if (message.replyToPreview.isNotBlank()) {
                 tvReplyQuote?.visibility = View.VISIBLE

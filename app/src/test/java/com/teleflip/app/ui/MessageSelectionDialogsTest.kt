@@ -411,7 +411,10 @@ class MessageSelectionDialogsTest {
 
                 override fun currentChat(): ChatModel = activeChat
 
-                override fun openConversation(chat: ChatModel) = Unit
+                override fun openConversation(
+                    chat: ChatModel,
+                    targetMessageId: Long?,
+                ) = Unit
             }
         val assistHost =
             object : MessageAssistHost {

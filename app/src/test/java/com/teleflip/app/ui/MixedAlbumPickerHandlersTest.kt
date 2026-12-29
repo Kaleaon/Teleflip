@@ -250,9 +250,9 @@ class MixedAlbumPickerHandlersTest {
             dialog.findViewById<TextView>(R.id.tv_menu_banner)?.text?.toString(),
         )
 
-        // Toggle Spoiler (index 1) and Caption Above Media (index 2), then confirm with LSK Send
-        clickOption(dialog, 1)
+        // Toggle Spoiler (index 2) and Caption Above Media (index 3), then confirm with LSK Send
         clickOption(dialog, 2)
+        clickOption(dialog, 3)
         dialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
         awaitCondition { capturedAlbumRequest != null }
 
@@ -328,5 +328,39 @@ class MixedAlbumPickerHandlersTest {
     fun albumMediaItemDefaultsToPhoto() {
         val item = AlbumMediaItem("/tmp/a.jpg")
         assertFalse(item.isVideo)
+    }
+
+    @Test
+    fun uncompressedAlbumSendsDocumentAlbumWithDisableContentTypeDetectionAndPreservedExtensions() {
+        composeEditText.setText("Scanned receipts")
+        val handlers = createHandlers()
+        handlers.pickPhotoAlbum(directChat)
+
+        val uri1 = registerContent("content://test/page1", "image/jpeg")
+        val uri2 = registerContent("content://test/page2", "image/png")
+        val uri3 = registerContent("content://test/clip3", "video/mp4")
+
+        handlers.receivePhotoAlbum(Activity.RESULT_OK, clipIntent(listOf(uri1, uri2, uri3)))
+        awaitCondition { ShadowDialog.getLatestDialog() is OptionsMenuDialog }
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        // Toggle Send Without Compression ON (index 1) and Send Silently ON (index 4), then click row 0 ("Send Album as Files")
+        clickOption(dialog, 1)
+        clickOption(dialog, 4)
+        clickOption(dialog, 0)
+        awaitCondition { capturedAlbumRequest != null }
+
+        val req = capturedAlbumRequest!!
+        assertTrue(req.options.disableNotification)
+        assertEquals(3, req.inputMessageContents.size)
+        val docs = req.inputMessageContents.map { it as TdApi.InputMessageDocument }
+        assertTrue(docs.all { it.document.disableContentTypeDetection })
+        assertTrue((docs[0].document.document as TdApi.InputFileLocal).path.endsWith(".jpg"))
+        assertTrue((docs[1].document.document as TdApi.InputFileLocal).path.endsWith(".png"))
+        assertTrue((docs[2].document.document as TdApi.InputFileLocal).path.endsWith(".mp4"))
+        assertEquals("Scanned receipts", docs[0].caption.text)
+        assertEquals("", docs[1].caption.text)
+        assertEquals("", docs[2].caption.text)
+        assertTrue(notifications.any { !it.second && it.first.contains("without compression", ignoreCase = true) })
     }
 }
