@@ -121,7 +121,7 @@ class PrivacyMenusTest {
             listOf(
                 "Forwarded-message link",
                 "Voice and video messages",
-                "Archive & mute non-contacts",
+                "Archive Settings",
             ),
             page2,
         )
@@ -310,11 +310,125 @@ class PrivacyMenusTest {
         pressKey(dialog, KeyEvent.KEYCODE_DPAD_RIGHT)
         pressKey(dialog, KeyEvent.KEYCODE_3)
 
+        val archiveDialog = latestOptionsDialog()
+        assertEquals(
+            listOf(
+                "Archive & mute non-contacts: OFF",
+                "Keep unmuted archived: ON",
+                "Keep folder chats archived: ON",
+            ),
+            optionLabels(archiveDialog),
+        )
+        pressKey(archiveDialog, KeyEvent.KEYCODE_1)
+
         val setReq = sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().single()
         assertTrue(setReq.settings.archiveAndMuteNewChatsFromUnknownUsers)
         assertTrue(setReq.settings.keepUnmutedChatsArchived)
         assertTrue(setReq.settings.keepChatsFromFoldersArchived)
         assertEquals("Archive & mute non-contacts enabled" to false, toasts.last())
+    }
+
+    @Test
+    fun archiveSettingsSubmenuLoadsAndTogglesKeepArchivedWhenNonContactsGateIsFalse() {
+        val activity = createActivity()
+        val sentRequests = mutableListOf<TdApi.Function<*>>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                sentRequests += req
+                when (req) {
+                    is TdApi.GetOption -> done(TdApi.OptionValueBoolean(false))
+                    is TdApi.GetArchiveChatListSettings -> done(TdApi.ArchiveChatListSettings(false, false, true))
+                    is TdApi.SetArchiveChatListSettings -> done(TdApi.Ok())
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacyMenus.openArchiveSettings()
+        val archiveDialog = latestOptionsDialog()
+        assertEquals(
+            listOf(
+                "Archive & mute non-contacts: Unavailable",
+                "Keep unmuted archived: OFF",
+                "Keep folder chats archived: ON",
+            ),
+            optionLabels(archiveDialog),
+        )
+
+        // Toggle Keep unmuted archived ON
+        pressKey(archiveDialog, KeyEvent.KEYCODE_2)
+        val firstSet = sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().last()
+        assertFalse(firstSet.settings.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(firstSet.settings.keepUnmutedChatsArchived)
+        assertTrue(firstSet.settings.keepChatsFromFoldersArchived)
+        assertEquals("Keep unmuted archived enabled" to false, toasts.last())
+
+        // Toggle Keep folder chats archived OFF from refreshed submenu
+        val refreshedDialog = latestOptionsDialog()
+        assertEquals(
+            listOf(
+                "Archive & mute non-contacts: Unavailable",
+                "Keep unmuted archived: ON",
+                "Keep folder chats archived: ON",
+            ),
+            optionLabels(refreshedDialog),
+        )
+        pressKey(refreshedDialog, KeyEvent.KEYCODE_3)
+        val secondSet = sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().last()
+        assertFalse(secondSet.settings.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(secondSet.settings.keepUnmutedChatsArchived)
+        assertFalse(secondSet.settings.keepChatsFromFoldersArchived)
+        assertEquals("Keep folder chats archived disabled" to false, toasts.last())
+
+        // Non-contacts option stays unavailable and skips SetArchiveChatListSettings
+        val setCountBefore = sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().size
+        pressKey(latestOptionsDialog(), KeyEvent.KEYCODE_1)
+        assertEquals(setCountBefore, sentRequests.filterIsInstance<TdApi.SetArchiveChatListSettings>().size)
+        assertEquals("Archive & mute non-contacts is unavailable for this account" to false, toasts.last())
+    }
+
+    @Test
+    fun keepArchivedTogglesWorkWithoutCachedSettingsAndHandleSaveFailure() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var failSaves = false
+        val savedSettings = mutableListOf<TdApi.ArchiveChatListSettings>()
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                when (req) {
+                    is TdApi.GetArchiveChatListSettings -> done(TdApi.ArchiveChatListSettings(false, true, false))
+                    is TdApi.SetArchiveChatListSettings -> {
+                        if (failSaves) {
+                            done(TdApi.Error(500, "Save failed"))
+                        } else {
+                            savedSettings += req.settings
+                            done(TdApi.Ok())
+                        }
+                    }
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        var updatedFromUnmuted: TdApi.ArchiveChatListSettings? = null
+        menus.privacyMenus.toggleKeepUnmutedChatsArchived(onUpdated = { updatedFromUnmuted = it })
+        ShadowLooper.idleMainLooper()
+        assertEquals(false, updatedFromUnmuted?.keepUnmutedChatsArchived)
+        assertEquals(false, updatedFromUnmuted?.keepChatsFromFoldersArchived)
+        assertEquals("Keep unmuted archived disabled" to false, toasts.last())
+
+        failSaves = true
+        var updatedOnFailure = false
+        var doneOnFailure = false
+        menus.privacyMenus.toggleKeepChatsFromFoldersArchived(
+            cachedSettings = TdApi.ArchiveChatListSettings(false, false, false),
+            onUpdated = { updatedOnFailure = true },
+            onDone = { doneOnFailure = true },
+        )
+        ShadowLooper.idleMainLooper()
+        assertFalse(updatedOnFailure)
+        assertTrue(doneOnFailure)
+        assertEquals("Save failed" to true, toasts.last())
+        assertEquals(1, savedSettings.size)
     }
 
     @Test

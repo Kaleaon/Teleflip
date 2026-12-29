@@ -414,7 +414,7 @@
     <string name="menu_picker_result_handlers_choose_document">📄 Choose Document</string>
 
     <!-- PrivacyMenus.kt -->
-    <string name="menu_privacy_menus_archive_mute_non_contacts">Archive &amp; mute non-contacts</string>
+    <string name="menu_privacy_menus_archive_settings">Archive Settings</string>
     <string name="menu_privacy_menus_option">%1$s%2$s</string>
     <string name="menu_privacy_menus_save">Save (%1$s)</string>
     <string name="menu_privacy_menus_option_2">%1$s %2$s</string>

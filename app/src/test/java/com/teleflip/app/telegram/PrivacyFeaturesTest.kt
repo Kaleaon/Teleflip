@@ -270,4 +270,54 @@ class PrivacyFeaturesTest {
             PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = true, available = false),
         )
     }
+
+    @Test
+    fun toggleKeepUnmutedAndFolderChatsArchivedPreserveOtherFieldsAndFormatLabels() {
+        val initial = TdApi.ArchiveChatListSettings(true, false, true)
+
+        val unmutedOn = PrivacyRulePolicy.toggleKeepUnmutedChatsArchived(initial)
+        assertTrue(unmutedOn.archiveAndMuteNewChatsFromUnknownUsers)
+        assertTrue(unmutedOn.keepUnmutedChatsArchived)
+        assertTrue(unmutedOn.keepChatsFromFoldersArchived)
+
+        val unmutedOff = PrivacyRulePolicy.toggleKeepUnmutedChatsArchived(unmutedOn)
+        assertTrue(unmutedOff.archiveAndMuteNewChatsFromUnknownUsers)
+        assertFalse(unmutedOff.keepUnmutedChatsArchived)
+        assertTrue(unmutedOff.keepChatsFromFoldersArchived)
+
+        val foldersOff = PrivacyRulePolicy.toggleKeepChatsFromFoldersArchived(initial)
+        assertTrue(foldersOff.archiveAndMuteNewChatsFromUnknownUsers)
+        assertFalse(foldersOff.keepUnmutedChatsArchived)
+        assertFalse(foldersOff.keepChatsFromFoldersArchived)
+
+        val foldersOn = PrivacyRulePolicy.toggleKeepChatsFromFoldersArchived(foldersOff)
+        assertTrue(foldersOn.archiveAndMuteNewChatsFromUnknownUsers)
+        assertFalse(foldersOn.keepUnmutedChatsArchived)
+        assertTrue(foldersOn.keepChatsFromFoldersArchived)
+
+        assertEquals(
+            "Keep unmuted archived: ON",
+            PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(enabled = true),
+        )
+        assertEquals(
+            "Keep unmuted archived: OFF",
+            PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(enabled = false),
+        )
+        assertEquals(
+            "Keep unmuted archived",
+            PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(enabled = null),
+        )
+        assertEquals(
+            "Keep folder chats archived: ON",
+            PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(enabled = true),
+        )
+        assertEquals(
+            "Keep folder chats archived: OFF",
+            PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(enabled = false),
+        )
+        assertEquals(
+            "Keep folder chats archived",
+            PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(enabled = null),
+        )
+    }
 }

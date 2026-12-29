@@ -238,6 +238,8 @@ class ThemeSettingsLayoutTest {
             listOf(
                 "@+id/btn_telegram_privacy",
                 "@+id/btn_archive_mute_non_contacts",
+                "@+id/btn_keep_unmuted_archived",
+                "@+id/btn_keep_folder_chats_archived",
                 "@+id/btn_account_ttl",
                 "@+id/btn_two_step",
             )

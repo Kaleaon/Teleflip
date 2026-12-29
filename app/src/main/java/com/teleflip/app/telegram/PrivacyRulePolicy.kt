@@ -24,6 +24,7 @@ data class AccountTtlPreset(
  * and chat exceptions before base audience rules) and retains unrecognized or
  * Premium-only rules without stripping them.
  */
+@Suppress("TooManyFunctions")
 object PrivacyRulePolicy {
     const val ACCOUNT_TTL_MIN_DAYS = 30
     const val ACCOUNT_TTL_MAX_DAYS = 730
@@ -156,6 +157,20 @@ object PrivacyRulePolicy {
             current.keepChatsFromFoldersArchived,
         )
 
+    fun toggleKeepUnmutedChatsArchived(current: TdApi.ArchiveChatListSettings): TdApi.ArchiveChatListSettings =
+        TdApi.ArchiveChatListSettings(
+            current.archiveAndMuteNewChatsFromUnknownUsers,
+            !current.keepUnmutedChatsArchived,
+            current.keepChatsFromFoldersArchived,
+        )
+
+    fun toggleKeepChatsFromFoldersArchived(current: TdApi.ArchiveChatListSettings): TdApi.ArchiveChatListSettings =
+        TdApi.ArchiveChatListSettings(
+            current.archiveAndMuteNewChatsFromUnknownUsers,
+            current.keepUnmutedChatsArchived,
+            !current.keepChatsFromFoldersArchived,
+        )
+
     fun formatArchiveMuteNonContactsLabel(
         enabled: Boolean?,
         available: Boolean = true,
@@ -165,6 +180,20 @@ object PrivacyRulePolicy {
             enabled == true -> "Archive & mute non-contacts: ON"
             enabled == false -> "Archive & mute non-contacts: OFF"
             else -> "Archive & mute non-contacts"
+        }
+
+    fun formatKeepUnmutedArchivedLabel(enabled: Boolean?): String =
+        when (enabled) {
+            true -> "Keep unmuted archived: ON"
+            false -> "Keep unmuted archived: OFF"
+            null -> "Keep unmuted archived"
+        }
+
+    fun formatKeepFolderChatsArchivedLabel(enabled: Boolean?): String =
+        when (enabled) {
+            true -> "Keep folder chats archived: ON"
+            false -> "Keep folder chats archived: OFF"
+            null -> "Keep folder chats archived"
         }
 }
 

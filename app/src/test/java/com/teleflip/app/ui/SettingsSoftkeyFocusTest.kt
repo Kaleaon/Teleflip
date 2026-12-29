@@ -537,7 +537,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Toggle", tvCenter.text.toString())
         assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
         assertEquals(R.id.btn_telegram_privacy, btnArchiveMute.nextFocusUpId)
-        assertEquals(R.id.btn_account_ttl, btnArchiveMute.nextFocusDownId)
+        assertEquals(R.id.btn_keep_unmuted_archived, btnArchiveMute.nextFocusDownId)
 
         val labelBefore = btnArchiveMute.text.toString()
         btnArchiveMute.performClick()
@@ -546,6 +546,45 @@ class SettingsSoftkeyFocusTest {
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(labelBefore, btnArchiveMute.text.toString())
         assertTrue("Focus must remain on btn_archive_mute_non_contacts after click", btnArchiveMute.hasFocus())
+    }
+
+    @Test
+    fun testKeepArchivedButtonsShowToggleSoftkeyFocusChainAndPreserveFocusOnError() {
+        val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.PRIVACY_SECURITY)
+        val btnKeepUnmuted = activity.findViewById<Button>(R.id.btn_keep_unmuted_archived)
+        val btnKeepFolderChats = activity.findViewById<Button>(R.id.btn_keep_folder_chats_archived)
+        val btnAccountTtl = activity.findViewById<Button>(R.id.btn_account_ttl)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(btnKeepUnmuted.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Toggle", tvCenter.text.toString())
+        assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
+        assertEquals(R.id.btn_archive_mute_non_contacts, btnKeepUnmuted.nextFocusUpId)
+        assertEquals(R.id.btn_keep_folder_chats_archived, btnKeepUnmuted.nextFocusDownId)
+
+        val unmutedLabelBefore = btnKeepUnmuted.text.toString()
+        btnKeepUnmuted.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(unmutedLabelBefore, btnKeepUnmuted.text.toString())
+        assertTrue("Focus must remain on btn_keep_unmuted_archived after click", btnKeepUnmuted.hasFocus())
+
+        assertTrue(btnKeepFolderChats.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Toggle", tvCenter.text.toString())
+        assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
+        assertEquals(R.id.btn_keep_unmuted_archived, btnKeepFolderChats.nextFocusUpId)
+        assertEquals(R.id.btn_account_ttl, btnKeepFolderChats.nextFocusDownId)
+        assertEquals(R.id.btn_keep_folder_chats_archived, btnAccountTtl.nextFocusUpId)
+
+        val folderLabelBefore = btnKeepFolderChats.text.toString()
+        btnKeepFolderChats.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(folderLabelBefore, btnKeepFolderChats.text.toString())
+        assertTrue("Focus must remain on btn_keep_folder_chats_archived after click", btnKeepFolderChats.hasFocus())
     }
 
     @Test
@@ -682,6 +721,8 @@ private fun expectedCategoryControls(
                 activity,
                 R.id.btn_telegram_privacy,
                 R.id.btn_archive_mute_non_contacts,
+                R.id.btn_keep_unmuted_archived,
+                R.id.btn_keep_folder_chats_archived,
                 R.id.btn_account_ttl,
                 R.id.btn_two_step,
                 R.id.btn_active_sessions,

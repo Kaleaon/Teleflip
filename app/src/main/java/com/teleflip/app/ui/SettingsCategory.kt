@@ -320,6 +320,8 @@ internal class SettingsHubNavigator(
                     container,
                     R.id.btn_telegram_privacy,
                     R.id.btn_archive_mute_non_contacts,
+                    R.id.btn_keep_unmuted_archived,
+                    R.id.btn_keep_folder_chats_archived,
                     R.id.btn_account_ttl,
                     R.id.btn_two_step,
                     R.id.btn_active_sessions,
