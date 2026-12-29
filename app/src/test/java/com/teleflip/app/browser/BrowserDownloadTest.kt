@@ -7399,4 +7399,82 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesCrickPaletteToDPGraphCompanions() {
+        // The next application types were missing: a
+        // Crick Clicker palette, template or wordbank,
+        // CriticalTools WBS, crypto-shade, Cryptomator
+        // encrypted or vault, CTC POSML, CUPS PPD, Dart,
+        // Data-Vision RDZ, Datalog, DBF, DECE data,
+        // TTML, unspecified or zip, Denovo FCS layout
+        // link, DNA, document, Doremir ScoreCloud, or
+        // DPGraph file served without an extension in
+        // its name — or from the site root, where the
+        // type names it — saved extensionless (or as
+        // plain xml/json/zip by suffix), and nothing
+        // opens it by extension. A name already
+        // carrying its extension gains no second, long
+        // ones included.
+        val known =
+            mapOf(
+                "application/vnd.crick.clicker.palette" to "clkp",
+                "application/vnd.crick.clicker.template" to "clkt",
+                "application/vnd.crick.clicker.wordbank" to "clkw",
+                "application/vnd.criticaltools.wbs+xml" to "wbs",
+                "application/vnd.crypto-shade-file" to "ssvc",
+                "application/vnd.cryptomator.encrypted" to "c9r",
+                "application/vnd.cryptomator.vault" to "cryptomator",
+                "application/vnd.ctc-posml" to "pml",
+                "application/vnd.cups-ppd" to "ppd",
+                "application/vnd.dart" to "dart",
+                "application/vnd.data-vision.rdz" to "rdz",
+                "application/vnd.datalog" to "dl",
+                "application/vnd.dbf" to "dbf",
+                "application/vnd.dece.data" to "uvf",
+                "application/vnd.dece.ttml+xml" to "uvt",
+                "application/vnd.dece.unspecified" to "uvx",
+                "application/vnd.dece.zip" to "uvz",
+                "application/vnd.denovo.fcselayout-link" to "fe_launch",
+                "application/vnd.dna" to "dna",
+                "application/vnd.document+json" to "docjson",
+                "application/vnd.doremir.scorecloud-binary-document" to "scld",
+                "application/vnd.dpgraph" to "dpg",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.clkp",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.crick.clicker.palette",
+            ),
+        )
+        assertEquals(
+            "vault.cryptomator",
+            BrowserDownload.filenameFor(
+                "https://example.com/vault.cryptomator",
+                null,
+                "application/vnd.cryptomator.vault",
+            ),
+        )
+        assertEquals(
+            "layout.fe_launch",
+            BrowserDownload.filenameFor(
+                "https://example.com/layout.fe_launch",
+                null,
+                "application/vnd.denovo.fcselayout-link",
+            ),
+        )
+        assertEquals(
+            "page.docjson",
+            BrowserDownload.filenameFor(
+                "https://example.com/page.docjson",
+                null,
+                "application/vnd.document+json",
+            ),
+        )
+    }
 }
