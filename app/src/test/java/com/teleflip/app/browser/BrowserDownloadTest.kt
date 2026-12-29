@@ -5007,4 +5007,67 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesCertificateAndKeyCompanions() {
+        // No certificate, key or signature type named its
+        // extension: a CA or user certificate, a PEM file,
+        // a PKCS#8, PKCS#12 or PKCS#7 bundle, a certificate
+        // request or revocation list, or a PGP key,
+        // signature or encrypted file served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless,
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/x-x509-ca-cert" to "crt",
+                "application/x-x509-user-cert" to "crt",
+                "application/pkix-cert" to "cer",
+                "application/x-pem-file" to "pem",
+                "application/pkcs8" to "p8",
+                "application/pkcs8-encrypted" to "p8e",
+                "application/x-pkcs12" to "p12",
+                "application/pkcs12" to "p12",
+                "application/x-pkcs7-certificates" to "p7b",
+                "application/x-pkcs7-certreqresp" to "p7r",
+                "application/pkcs7-mime" to "p7m",
+                "application/pkcs7-signature" to "p7s",
+                "application/x-pkcs7-signature" to "p7s",
+                "application/pkcs10" to "p10",
+                "application/pkix-crl" to "crl",
+                "application/x-pkix-crl" to "crl",
+                "application/pgp-keys" to "asc",
+                "application/pgp-signature" to "sig",
+                "application/pgp-encrypted" to "pgp",
+                "application/vnd.ms-pki.seccat" to "cat",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.crt",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/x-x509-ca-cert",
+            ),
+        )
+        assertEquals(
+            "bundle.p12",
+            BrowserDownload.filenameFor(
+                "https://example.com/bundle",
+                null,
+                "application/x-pkcs12",
+            ),
+        )
+        assertEquals(
+            "bundle.p12",
+            BrowserDownload.filenameFor(
+                "https://example.com/bundle.p12",
+                null,
+                "application/x-pkcs12",
+            ),
+        )
+    }
 }
