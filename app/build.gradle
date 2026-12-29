@@ -175,4 +175,3 @@ dependencies {
     testImplementation 'androidx.test.ext:junit:1.1.5'
     testImplementation 'androidx.work:work-testing:2.9.0'
 }
-
