@@ -537,7 +537,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Toggle", tvCenter.text.toString())
         assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
         assertEquals(R.id.btn_telegram_privacy, btnArchiveMute.nextFocusUpId)
-        assertEquals(R.id.btn_account_ttl, btnArchiveMute.nextFocusDownId)
+        assertEquals(R.id.btn_default_auto_delete, btnArchiveMute.nextFocusDownId)
 
         val labelBefore = btnArchiveMute.text.toString()
         btnArchiveMute.performClick()
@@ -682,6 +682,7 @@ private fun expectedCategoryControls(
                 activity,
                 R.id.btn_telegram_privacy,
                 R.id.btn_archive_mute_non_contacts,
+                R.id.btn_default_auto_delete,
                 R.id.btn_account_ttl,
                 R.id.btn_two_step,
                 R.id.btn_active_sessions,

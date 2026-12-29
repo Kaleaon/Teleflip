@@ -137,6 +137,7 @@
     <string name="ui_settingsrenderflow_theme">🎨 Theme: %1$s</string>
     <string name="ui_settingsrenderflow_check_for_updates_v">🔄 Check for Updates (v%1$s)</string>
     <string name="ui_settingsrenderflow_multi_tap_timeout">⏱ Multi-tap Timeout: %1$s</string>
+    <string name="ui_settingsrenderflow_default_auto_delete">⏱ Auto-Delete Messages: %1$s</string>
     <string name="ui_settingsrenderflow_account_auto_delete">⏳ Account Auto-Delete: %1$s</string>
     <string name="ui_settingsrenderflow_undo_timeout">↩ Undo Timeout: %1$s</string>
     <string name="ui_settingsrenderflow_quick_reaction">⚡ Quick Reaction: %1$s</string>

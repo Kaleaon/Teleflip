@@ -74,6 +74,28 @@ fun TelegramFeatures.setAccountTtl(
     query(TdApi.SetAccountTtl(TdApi.AccountTtl(days)), done)
 }
 
+fun TelegramFeatures.defaultMessageAutoDeleteTime(done: (Result<TdApi.MessageAutoDeleteTime>) -> Unit) {
+    query(TdApi.GetDefaultMessageAutoDeleteTime(), done)
+}
+
+fun TelegramFeatures.setDefaultMessageAutoDeleteTime(
+    seconds: Int,
+    done: (Result<TdApi.Ok>) -> Unit,
+) {
+    if (!PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(seconds)) {
+        done(
+            Result.failure(
+                IllegalArgumentException(
+                    "Default auto-delete timer must be 0 or whole days up to " +
+                        "${PrivacyRulePolicy.DEFAULT_AUTO_DELETE_MAX_DAYS} days",
+                ),
+            ),
+        )
+        return
+    }
+    query(TdApi.SetDefaultMessageAutoDeleteTime(TdApi.MessageAutoDeleteTime(seconds)), done)
+}
+
 fun TelegramFeatures.archiveChatListSettings(done: (Result<TdApi.ArchiveChatListSettings>) -> Unit) {
     query(TdApi.GetArchiveChatListSettings(), done)
 }
