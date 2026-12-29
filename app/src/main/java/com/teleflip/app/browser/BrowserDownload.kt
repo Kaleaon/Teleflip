@@ -112,6 +112,10 @@ object BrowserDownload {
             "sensmlx",
             "sensmle",
             "swidtag",
+            "list3820",
+            "apexlang",
+            "artisan",
+            "package",
         )
 
     /**
@@ -2208,6 +2212,43 @@ private val mimeExtensions =
         "application/vnd.3m.post-it-notes" to "pwn",
         "application/vnd.accpac.simply.aso" to "aso",
         "application/vnd.accpac.simply.imp" to "imp",
+        // The next application companions: an
+        // AcuCOBOL or ACUCOBOL, Adobe Flash movie,
+        // AFP MODCA, overlay or page-segment, age,
+        // Ahead space, AirZip AZF or AZS, American
+        // Dynamics ACC, Amiga AMI, Anser certificate
+        // or funds initiation, ApexLang, Arista SWI,
+        // Artisan, Astraea IOTA, Audiograph,
+        // Autopackage, or Balsamiq BMML or BMPR file
+        // named without an extension saved
+        // extensionless (or as plain xml/json by
+        // suffix), and nothing opens it by
+        // extension. The long MODCA, ApexLang,
+        // Artisan and Autopackage extensions join
+        // the long real extensions above, so a name
+        // already carrying one gains no second.
+        "application/vnd.acucobol" to "acu",
+        "application/vnd.acucorp" to "atc",
+        "application/vnd.adobe.flash.movie" to "swf",
+        "application/vnd.afpc.modca" to "list3820",
+        "application/vnd.afpc.modca-overlay" to "ovl",
+        "application/vnd.afpc.modca-pagesegment" to "psg",
+        "application/vnd.age" to "age",
+        "application/vnd.ahead.space" to "ahead",
+        "application/vnd.airzip.filesecure.azf" to "azf",
+        "application/vnd.airzip.filesecure.azs" to "azs",
+        "application/vnd.americandynamics.acc" to "acc",
+        "application/vnd.amiga.ami" to "ami",
+        "application/vnd.anser-web-certificate-issue-initiation" to "cii",
+        "application/vnd.anser-web-funds-transfer-initiation" to "fti",
+        "application/vnd.apexlang" to "apexlang",
+        "application/vnd.aristanetworks.swi" to "swi",
+        "application/vnd.artisan+json" to "artisan",
+        "application/vnd.astraea-software.iota" to "iota",
+        "application/vnd.audiograph" to "aep",
+        "application/vnd.autopackage" to "package",
+        "application/vnd.balsamiq.bmml+xml" to "bmml",
+        "application/vnd.balsamiq.bmpr" to "bmpr",
     )
 
 /**
