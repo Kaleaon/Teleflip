@@ -43,6 +43,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 @Suppress("LargeClass")
@@ -61,6 +62,7 @@ class VoiceRecorderPlayerTest {
     @Test
     fun testVoicePlayerStopHaltsActiveSessionAndResetsState() {
         val player = VoicePlayer(dummyContext())
+        player.releaseExecutor = Executor { runnable -> runnable.run() }
         val mockMediaPlayer = mock(MediaPlayer::class.java)
         player.mediaPlayer = mockMediaPlayer
 

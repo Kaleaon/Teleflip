@@ -11,9 +11,13 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.teleflip.app.IdleTimeoutExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
 
 enum class PlayerState { IDLE, PLAYING, PAUSED, COMPLETED, ERROR }
 
@@ -35,6 +39,7 @@ class VoicePlayer(context: Context) {
     private val tag = "VoicePlayer"
     internal var mediaPlayer: MediaPlayer? = null
     internal var mediaPlayerFactory: () -> MediaPlayer = { MediaPlayer() }
+    internal var releaseExecutor: Executor = sharedReleaseExecutor
     private var currentPlayingPath: String? = null
 
     var currentState: PlayerState = PlayerState.IDLE
@@ -433,6 +438,24 @@ class VoicePlayer(context: Context) {
             player.setOnPreparedListener(null)
             player.setOnCompletionListener(null)
             player.setOnErrorListener(null)
+        } catch (e: Exception) {
+            Log.e(tag, "Error clearing mediaPlayer listeners: ${e.message}")
+        }
+
+        val releaseTask = Runnable { stopAndReleaseMediaPlayer(player, stopBeforeRelease) }
+        try {
+            releaseExecutor.execute(releaseTask)
+        } catch (e: RejectedExecutionException) {
+            Log.e(tag, "Release executor rejected teardown; releasing synchronously: ${e.message}")
+            releaseTask.run()
+        }
+    }
+
+    private fun stopAndReleaseMediaPlayer(
+        player: MediaPlayer,
+        stopBeforeRelease: Boolean,
+    ) {
+        try {
             if (stopBeforeRelease) {
                 player.stop()
             }
@@ -453,4 +476,9 @@ class VoicePlayer(context: Context) {
 
     /** Playing or paused on this path — the player still holds the file. */
     fun isActivePath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null
+
+    companion object {
+        private val sharedReleaseExecutor: ExecutorService =
+            IdleTimeoutExecutors.newSingleThreadExecutor("VoicePlayerReleaseWorker")
+    }
 }

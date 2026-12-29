@@ -22,6 +22,7 @@ import org.mockito.ArgumentMatchers.anyFloat
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyString
 import org.mockito.ArgumentMatchers.eq
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -32,7 +33,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLooper
 import java.io.IOException
 import java.time.Duration
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
+@Suppress("LargeClass")
 @RunWith(RobolectricTestRunner::class)
 class VoicePlayerTest {
     @Test
@@ -229,7 +237,7 @@ class VoicePlayerTest {
 
     @Test
     fun testVoicePlayerHandlesFocusLossCallbacks() {
-        val player = VoicePlayer(dummyContext())
+        val player = directReleaseVoicePlayer()
         val mockMediaPlayer = mock(MediaPlayer::class.java)
         `when`(mockMediaPlayer.isPlaying).thenReturn(true)
         player.mediaPlayer = mockMediaPlayer
@@ -427,7 +435,7 @@ class VoicePlayerTest {
 
     @Test
     fun testVoicePlayerStopRemovesQueuedProgressCallbacks() {
-        val player = VoicePlayer(dummyContext())
+        val player = directReleaseVoicePlayer()
         val mockMediaPlayer = preparedMockMediaPlayer()
         player.mediaPlayerFactory = { mockMediaPlayer }
 
@@ -506,7 +514,7 @@ class VoicePlayerTest {
 
     @Test
     fun testVoicePlayerCompletionReleasesMediaPlayerAndClearsCallbacks() {
-        val player = VoicePlayer(dummyContext())
+        val player = directReleaseVoicePlayer()
         player.sdkVersion = Build.VERSION_CODES.O
         val mockAudioManager = mock(AudioManager::class.java)
         `when`(mockAudioManager.requestAudioFocus(any(AudioFocusRequest::class.java)))
@@ -574,7 +582,7 @@ class VoicePlayerTest {
 
     @Test
     fun testVoicePlayerCompletionSupportsReentrantPlayAndIgnoresStaleCallback() {
-        val player = VoicePlayer(dummyContext())
+        val player = directReleaseVoicePlayer()
         val firstPlayer = preparedMockMediaPlayer()
         val secondPlayer = preparedMockMediaPlayer()
         val players = ArrayDeque(listOf(firstPlayer, secondPlayer))
@@ -643,7 +651,7 @@ class VoicePlayerTest {
 
     @Test
     fun testVoicePlayerReleasesMediaPlayerWhenSetDataSourceThrows() {
-        val player = VoicePlayer(dummyContext())
+        val player = directReleaseVoicePlayer()
         val mockMediaPlayer = mock(MediaPlayer::class.java)
         doThrow(IOException("Unreadable source")).`when`(mockMediaPlayer).setDataSource(anyString())
         player.mediaPlayerFactory = { mockMediaPlayer }
@@ -668,7 +676,7 @@ class VoicePlayerTest {
 
     @Test
     fun testVoicePlayerReleasesMediaPlayerWhenPrepareAsyncThrows() {
-        val player = VoicePlayer(dummyContext())
+        val player = directReleaseVoicePlayer()
         val mockMediaPlayer = mock(MediaPlayer::class.java)
         doThrow(IllegalStateException("prepareAsync failed")).`when`(mockMediaPlayer).prepareAsync()
         doThrow(IllegalStateException("stop before prepared")).`when`(mockMediaPlayer).stop()
@@ -691,6 +699,243 @@ class VoicePlayerTest {
         verify(mockMediaPlayer).setOnErrorListener(null)
         verify(mockMediaPlayer).release()
     }
+
+    @Test
+    fun testVoicePlayerStopOffloadsBlockingStopAndReleaseToBackgroundWorker() {
+        val callingThread = Thread.currentThread().name
+        val simulatedIpcDelayMs = 120L
+
+        // Baseline (before offloading): synchronous executor blocks the calling thread.
+        val syncPlayer = directReleaseVoicePlayer()
+        val slowSyncMediaPlayer = mock(MediaPlayer::class.java)
+        doAnswer { Thread.sleep(simulatedIpcDelayMs) }.`when`(slowSyncMediaPlayer).stop()
+        doAnswer { Thread.sleep(simulatedIpcDelayMs) }.`when`(slowSyncMediaPlayer).release()
+        syncPlayer.mediaPlayer = slowSyncMediaPlayer
+
+        val syncStartNs = System.nanoTime()
+        syncPlayer.stop()
+        val syncDurationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - syncStartNs)
+        assertTrue(
+            "Expected synchronous stop/release baseline to block >= ${simulatedIpcDelayMs * 2 - 40}ms, was ${syncDurationMs}ms",
+            syncDurationMs >= simulatedIpcDelayMs * 2 - 40,
+        )
+
+        // Offloaded (after): default background worker returns immediately on the calling thread.
+        val asyncPlayer = VoicePlayer(dummyContext())
+        val slowAsyncMediaPlayer = mock(MediaPlayer::class.java)
+        val stopThread = AtomicReference<String?>()
+        val releaseThread = AtomicReference<String?>()
+        val events = Collections.synchronizedList(mutableListOf<String>())
+        val releaseDone = CountDownLatch(1)
+
+        doAnswer {
+            stopThread.set(Thread.currentThread().name)
+            events.add("stop")
+            Thread.sleep(simulatedIpcDelayMs)
+            null
+        }.`when`(slowAsyncMediaPlayer).stop()
+        doAnswer {
+            releaseThread.set(Thread.currentThread().name)
+            Thread.sleep(simulatedIpcDelayMs)
+            events.add("release")
+            releaseDone.countDown()
+            null
+        }.`when`(slowAsyncMediaPlayer).release()
+
+        asyncPlayer.mediaPlayer = slowAsyncMediaPlayer
+
+        val asyncStartNs = System.nanoTime()
+        asyncPlayer.stop()
+        val asyncDurationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - asyncStartNs)
+
+        assertTrue(
+            "Expected offloaded stop() to return immediately (< ${simulatedIpcDelayMs}ms), was ${asyncDurationMs}ms",
+            asyncDurationMs < simulatedIpcDelayMs,
+        )
+        assertEquals(PlayerState.IDLE, asyncPlayer.currentState)
+        assertNull(asyncPlayer.mediaPlayer)
+        verify(slowAsyncMediaPlayer).setOnPreparedListener(null)
+        verify(slowAsyncMediaPlayer).setOnCompletionListener(null)
+        verify(slowAsyncMediaPlayer).setOnErrorListener(null)
+
+        assertTrue("Background release did not complete in time", releaseDone.await(5, TimeUnit.SECONDS))
+        assertEquals("VoicePlayerReleaseWorker", stopThread.get())
+        assertEquals("VoicePlayerReleaseWorker", releaseThread.get())
+        assertNotEquals(callingThread, stopThread.get())
+        assertNotEquals(callingThread, releaseThread.get())
+        assertEquals(listOf("stop", "release"), events)
+    }
+
+    @Test
+    fun testVoicePlayerRapidTrackSwitchesReleasePlayersInStrictFifoOrder() {
+        val player = VoicePlayer(dummyContext())
+        val firstPlayer = preparedMockMediaPlayer()
+        val secondPlayer = preparedMockMediaPlayer()
+        val thirdPlayer = preparedMockMediaPlayer()
+        val players = ArrayDeque(listOf(firstPlayer, secondPlayer, thirdPlayer))
+        player.mediaPlayerFactory = { players.removeFirst() }
+
+        val firstStopEntered = CountDownLatch(1)
+        val allowFirstStopToProceed = CountDownLatch(1)
+        val allReleased = CountDownLatch(3)
+        val events = Collections.synchronizedList(mutableListOf<String>())
+
+        doAnswer {
+            events.add("p1:stop")
+            firstStopEntered.countDown()
+            assertTrue(allowFirstStopToProceed.await(5, TimeUnit.SECONDS))
+            null
+        }.`when`(firstPlayer).stop()
+        doAnswer {
+            events.add("p1:release")
+            allReleased.countDown()
+            null
+        }.`when`(firstPlayer).release()
+
+        doAnswer {
+            events.add("p2:stop")
+            null
+        }.`when`(secondPlayer).stop()
+        doAnswer {
+            events.add("p2:release")
+            allReleased.countDown()
+            null
+        }.`when`(secondPlayer).release()
+
+        doAnswer {
+            events.add("p3:stop")
+            null
+        }.`when`(thirdPlayer).stop()
+        doAnswer {
+            events.add("p3:release")
+            allReleased.countDown()
+            null
+        }.`when`(thirdPlayer).release()
+
+        assertTrue(player.play(path = "/fake/track1.m4a", onCompletion = {}))
+        assertTrue(player.play(path = "/fake/track2.m4a", onCompletion = {}))
+        assertTrue("Expected first player teardown to start on worker", firstStopEntered.await(5, TimeUnit.SECONDS))
+        assertTrue(player.play(path = "/fake/track3.m4a", onCompletion = {}))
+        player.stop()
+
+        allowFirstStopToProceed.countDown()
+        assertTrue("Expected all three players to finish releasing", allReleased.await(5, TimeUnit.SECONDS))
+        assertEquals(
+            listOf("p1:stop", "p1:release", "p2:stop", "p2:release", "p3:stop", "p3:release"),
+            events,
+        )
+    }
+
+    @Test
+    fun testVoicePlayerBackgroundReleaseHandlesStopAndReleaseExceptions() {
+        val player = VoicePlayer(dummyContext())
+        val failingPlayer = mock(MediaPlayer::class.java)
+        val healthyPlayer = mock(MediaPlayer::class.java)
+        val failingReleaseCalled = CountDownLatch(1)
+        val healthyReleaseCalled = CountDownLatch(1)
+
+        doThrow(IllegalStateException("stop failed")).`when`(failingPlayer).stop()
+        doAnswer {
+            failingReleaseCalled.countDown()
+            throw RuntimeException("release failed")
+        }.`when`(failingPlayer).release()
+
+        doAnswer {
+            healthyReleaseCalled.countDown()
+            null
+        }.`when`(healthyPlayer).release()
+
+        player.mediaPlayer = failingPlayer
+        player.stop()
+
+        player.mediaPlayer = healthyPlayer
+        player.stop()
+
+        assertTrue("release() must still be called after stop() throws", failingReleaseCalled.await(5, TimeUnit.SECONDS))
+        assertTrue("Worker must continue processing tasks after release() throws", healthyReleaseCalled.await(5, TimeUnit.SECONDS))
+        verify(healthyPlayer).stop()
+        verify(healthyPlayer).release()
+    }
+
+    @Test
+    fun testVoicePlayerFallsBackToSynchronousReleaseWhenExecutorRejects() {
+        val player = VoicePlayer(dummyContext())
+        val callingThread = Thread.currentThread().name
+        val stopThread = AtomicReference<String?>()
+        val releaseThread = AtomicReference<String?>()
+
+        player.releaseExecutor = Executor { throw RejectedExecutionException("executor shut down") }
+
+        val mockMediaPlayer = mock(MediaPlayer::class.java)
+        doAnswer {
+            stopThread.set(Thread.currentThread().name)
+            null
+        }.`when`(mockMediaPlayer).stop()
+        doAnswer {
+            releaseThread.set(Thread.currentThread().name)
+            null
+        }.`when`(mockMediaPlayer).release()
+
+        player.mediaPlayer = mockMediaPlayer
+        player.stop()
+
+        assertNull(player.mediaPlayer)
+        assertEquals(PlayerState.IDLE, player.currentState)
+        assertEquals(callingThread, stopThread.get())
+        assertEquals(callingThread, releaseThread.get())
+        verify(mockMediaPlayer).setOnPreparedListener(null)
+        verify(mockMediaPlayer).setOnCompletionListener(null)
+        verify(mockMediaPlayer).setOnErrorListener(null)
+        verify(mockMediaPlayer).stop()
+        verify(mockMediaPlayer).release()
+    }
+
+    @Test
+    fun testVoicePlayerCompletionOffloadsReleaseWithoutCallingStop() {
+        val player = VoicePlayer(dummyContext())
+        val callingThread = Thread.currentThread().name
+        val mockMediaPlayer = preparedMockMediaPlayer()
+        val releaseThread = AtomicReference<String?>()
+        val releaseDone = CountDownLatch(1)
+
+        doAnswer {
+            releaseThread.set(Thread.currentThread().name)
+            releaseDone.countDown()
+            null
+        }.`when`(mockMediaPlayer).release()
+
+        player.mediaPlayerFactory = { mockMediaPlayer }
+
+        var completionCalled = false
+        assertTrue(
+            player.play(
+                path = "/fake/async-complete.m4a",
+                onCompletion = { completionCalled = true },
+            ),
+        )
+
+        val completionCaptor = ArgumentCaptor.forClass(MediaPlayer.OnCompletionListener::class.java)
+        verify(mockMediaPlayer).setOnCompletionListener(completionCaptor.capture())
+
+        completionCaptor.value.onCompletion(mockMediaPlayer)
+
+        assertTrue(completionCalled)
+        assertEquals(PlayerState.COMPLETED, player.currentState)
+        assertNull(player.mediaPlayer)
+        verify(mockMediaPlayer).setOnPreparedListener(null)
+        verify(mockMediaPlayer).setOnCompletionListener(null)
+        verify(mockMediaPlayer).setOnErrorListener(null)
+
+        assertTrue("Expected completion release on background worker", releaseDone.await(5, TimeUnit.SECONDS))
+        assertEquals("VoicePlayerReleaseWorker", releaseThread.get())
+        assertNotEquals(callingThread, releaseThread.get())
+        verify(mockMediaPlayer, never()).stop()
+    }
+
+    private fun directReleaseVoicePlayer(context: Context = dummyContext()): VoicePlayer =
+        VoicePlayer(context).apply {
+            releaseExecutor = Executor { runnable -> runnable.run() }
+        }
 
     private fun preparedMockMediaPlayer(): MediaPlayer {
         val mockMediaPlayer = mock(MediaPlayer::class.java)
