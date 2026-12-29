@@ -122,6 +122,21 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_undo_timeout"
+        android:nextFocusDown="@id/btn_link_routing"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Outbound Link Routing Mode (In-app browser / Native apps first / External browser) -->
+    <Button
+        android:id="@+id/btn_link_routing"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_appearance_link_routing_default"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_quick_reaction"
         android:nextFocusDown="@id/btn_single_key_shortcuts"
         android:layout_marginBottom="10dp" />
 
@@ -136,7 +151,7 @@
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_quick_reaction"
+        android:nextFocusUp="@id/btn_link_routing"
         android:nextFocusDown="@id/btn_keypad"
         android:layout_marginBottom="10dp" />
 

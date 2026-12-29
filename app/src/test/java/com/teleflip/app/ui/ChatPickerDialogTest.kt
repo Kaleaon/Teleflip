@@ -257,6 +257,122 @@ class ChatPickerDialogTest {
         }
     }
 
+    @Test
+    fun dispatchCenterKeysOnSearchInputCommitsPendingTextAndFocusesFirstRow() {
+        val chats =
+            listOf(
+                chat(1L, "Alex Rivera"),
+                chat(2L, "Maya Chen"),
+            )
+        listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER).forEach { centerKey ->
+            val dialog = createLaidOutDialog(chats)
+
+            assertTrue(dialog.etSearchInput.hasFocus())
+            // Press digit 2 to enter a pending multi-tap character ('A') matching "Alex Rivera".
+            assertTrue(dispatchKeyPress(dialog, KeyEvent.KEYCODE_2))
+            assertTrue(dialog.keypadEngine?.hasPendingInput == true)
+
+            assertTrue(dispatchKeyPress(dialog, centerKey))
+            assertFalse(dialog.keypadEngine?.hasPendingInput == true)
+            assertEquals("A", dialog.etSearchInput.text.toString())
+
+            val row0 = dialog.rvChats.findViewHolderForAdapterPosition(0)?.itemView
+            assertTrue("Expected row 0 to hold focus for keyCode=$centerKey", row0?.hasFocus() == true)
+            dialog.dismiss()
+        }
+    }
+
+    @Test
+    fun dispatchCenterKeysOnSearchInputFocusesActiveTabWhenListIsEmpty() {
+        val chats = listOf(chat(1L, "Alex Rivera"))
+        listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER).forEach { centerKey ->
+            val dialog = createLaidOutDialog(chats)
+            dialog.selectCategory(ForwardTargetCategory.GROUPS)
+            dialog.etSearchInput.requestFocus()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(0, dialog.visibleChatsForTesting().size)
+            assertTrue(dialog.etSearchInput.hasFocus())
+
+            assertTrue(dispatchKeyPress(dialog, centerKey))
+            val groupsTab = dialog.findViewById<TextView>(R.id.tab_picker_groups)
+            assertTrue("Expected active tab to hold focus for keyCode=$centerKey", groupsTab.hasFocus())
+            dialog.dismiss()
+        }
+    }
+
+    @Test
+    fun dispatchCenterKeySelectsFocusedTabAndTogglesFocusedChatRow() {
+        val chats =
+            listOf(
+                chat(1L, "Alex Rivera", ChatType.DIRECT),
+                chat(2L, "Weekend Hiking", ChatType.GROUP),
+            )
+        val dialog = createLaidOutDialog(chats)
+
+        val groupsTab = dialog.findViewById<TextView>(R.id.tab_picker_groups)
+        groupsTab.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(groupsTab.hasFocus())
+
+        assertTrue(dispatchKeyPress(dialog, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(ForwardTargetCategory.GROUPS, dialog.currentCategory)
+        assertEquals(listOf(2L), dialog.visibleChatsForTesting().map { it.id })
+
+        layoutDialog(dialog)
+        val row0 = dialog.rvChats.findViewHolderForAdapterPosition(0)!!.itemView
+        row0.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(row0.hasFocus())
+
+        assertTrue(dispatchKeyPress(dialog, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(listOf(2L), dialog.selectedChatsForTesting().map { it.id })
+
+        assertTrue(dispatchKeyPress(dialog, KeyEvent.KEYCODE_ENTER))
+        assertTrue(dialog.selectedChatsForTesting().isEmpty())
+        dialog.dismiss()
+    }
+
+    private fun createLaidOutDialog(chats: List<ChatModel>): ChatPickerDialog {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val dialog =
+            ChatPickerDialog(
+                context = activity,
+                telegramManager = manager,
+                config =
+                    ChatPickerConfig(
+                        title = "Forward Message To...",
+                        chats = chats,
+                        confirmLabel = "Next",
+                        onChatsChosen = {},
+                    ),
+            )
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+        layoutDialog(dialog)
+        return dialog
+    }
+
+    private fun layoutDialog(dialog: ChatPickerDialog) {
+        val root = dialog.window!!.decorView
+        val widthSpec = android.view.View.MeasureSpec.makeMeasureSpec(480, android.view.View.MeasureSpec.EXACTLY)
+        val heightSpec = android.view.View.MeasureSpec.makeMeasureSpec(800, android.view.View.MeasureSpec.EXACTLY)
+        root.measure(widthSpec, heightSpec)
+        root.layout(0, 0, 480, 800)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun dispatchKeyPress(
+        dialog: ChatPickerDialog,
+        keyCode: Int,
+    ): Boolean {
+        val handledDown = dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        shadowOf(Looper.getMainLooper()).idle()
+        return handledDown
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> anyKotlin(): T {
         org.mockito.Mockito.any<T>()

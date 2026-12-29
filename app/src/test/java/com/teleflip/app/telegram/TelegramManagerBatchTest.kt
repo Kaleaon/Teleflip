@@ -294,4 +294,59 @@ class TelegramManagerBatchTest {
             recentLogs.any { it.contains("Batch chat fetch: 1 unexpected failure(s)") && it.contains("1 chat-not-found") },
         )
     }
+
+    @Test
+    fun testOverlappingDispatchChatBatchesShareGlobalConcurrencyLimit() {
+        val mockClient = mock(Client::class.java)
+        val activeCount = AtomicInteger(0)
+        val maxConcurrent = AtomicInteger(0)
+        val totalChats = 100
+        val completedLatch = CountDownLatch(totalChats)
+
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler>(1)
+
+            if (query is TdApi.GetChat) {
+                val current = activeCount.incrementAndGet()
+                maxConcurrent.accumulateAndGet(current) { prev, curr -> maxOf(prev, curr) }
+
+                Thread {
+                    try {
+                        Thread.sleep((15..30).random().toLong())
+                        val chat =
+                            TdApi.Chat().apply {
+                                id = query.chatId
+                                title = "Chat ${query.chatId}"
+                                type = TdApi.ChatTypePrivate()
+                            }
+                        activeCount.decrementAndGet()
+                        handler.onResult(chat)
+                    } finally {
+                        completedLatch.countDown()
+                    }
+                }.start()
+            } else if (query is TdApi.GetUser) {
+                handler.onResult(TdApi.User().apply { id = query.userId })
+            } else {
+                handler.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(mockClient).send(any(), any())
+
+        telegramManager.setTdClientForTesting(mockClient)
+
+        // Dispatch 5 overlapping batches of 20 chats each (5 * 10 = 50 without a global semaphore).
+        for (batch in 0 until 5) {
+            val startId = batch * 20L + 1L
+            val chatIds = LongArray(20) { idx -> startId + idx }
+            telegramManager.dispatchChatBatches(chatIds, batchSize = TelegramManager.DEFAULT_CHAT_BATCH_SIZE)
+        }
+
+        assertTrue("All $totalChats chat requests should complete within timeout", completedLatch.await(10, TimeUnit.SECONDS))
+        assertTrue(
+            "Global in-flight GetChat RPCs (${maxConcurrent.get()}) must not exceed DEFAULT_CHAT_BATCH_SIZE (${TelegramManager.DEFAULT_CHAT_BATCH_SIZE})",
+            maxConcurrent.get() <= TelegramManager.DEFAULT_CHAT_BATCH_SIZE,
+        )
+    }
 }

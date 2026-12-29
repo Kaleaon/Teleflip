@@ -413,10 +413,13 @@ class InlineBotDrawerController(
 
         val pm = page.switchPm
         if (pm != null) {
-            btnSwitchPm?.text =
+            val label =
                 if (pm.webAppUrl.isNotBlank()) MiniAppPolicy.buttonLabel(pm.text) else "⚙ ${pm.text}"
+            btnSwitchPm?.text = label
+            btnSwitchPm?.contentDescription = label
             btnSwitchPm?.visibility = View.VISIBLE
         } else {
+            btnSwitchPm?.contentDescription = null
             btnSwitchPm?.visibility = View.GONE
         }
 

@@ -8,6 +8,7 @@ import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.media.ImageBrowserHelper
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.StorageManager
 
@@ -49,6 +50,7 @@ class BrowserImageMcpLaunchers(
             val sdSelected =
                 StorageManager.getRequestedStorageType(context) == com.teleflip.app.storage.StorageLocationType.SD_CARD
             intent.putExtra(BrowserActivity.EXTRA_SD_DOWNLOADS_SELECTED, sdSelected)
+            intent.putExtra(BrowserActivity.EXTRA_LINK_ROUTING_MODE, BrowserStorage.getLinkRoutingMode(context).id)
             return intent
         }
 

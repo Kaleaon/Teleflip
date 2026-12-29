@@ -16,6 +16,7 @@ import com.teleflip.app.BuildConfig
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.accessibility.AccessibilitySemantics
+import com.teleflip.app.browser.LinkRoutingMode
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.input.KeypadShortcutPolicy
@@ -29,6 +30,7 @@ import com.teleflip.app.model.UiText
 import com.teleflip.app.notifications.TeleFlipNotificationService
 import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.security.PasscodeManager
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.storage.MediaCacheSizeOptions
@@ -39,6 +41,7 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
+import com.teleflip.app.telegram.defaultMessageAutoDeleteTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -353,6 +356,7 @@ class SettingsRenderFlow(
     ) {
         val btnTelegramPrivacy = container.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnArchiveMuteNonContacts = container.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
+        val btnDefaultAutoDelete = container.findViewById<Button>(R.id.btn_default_auto_delete)
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
@@ -363,6 +367,7 @@ class SettingsRenderFlow(
 
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
         bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
+        bindDefaultAutoDeleteButton(activity, stateA, dialogsA, btnDefaultAutoDelete, binding)
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
@@ -418,6 +423,7 @@ class SettingsRenderFlow(
         val btnKeypadTimeout = container.findViewById<Button>(R.id.btn_keypad_timeout)
         val btnUndoTimeout = container.findViewById<Button>(R.id.btn_undo_timeout)
         val btnQuickReaction = container.findViewById<Button>(R.id.btn_quick_reaction)
+        val btnLinkRouting = container.findViewById<Button>(R.id.btn_link_routing)
         val btnSingleKeyShortcuts = container.findViewById<Button>(R.id.btn_single_key_shortcuts)
         val btnKeypad = container.findViewById<Button>(R.id.btn_keypad)
 
@@ -433,16 +439,26 @@ class SettingsRenderFlow(
             recreateInAppearanceCategory(R.id.btn_theme)
         }
 
-        // Night mode (parity §3.2): cycle Off / On / Auto like the
-        // theme button; stores the mode and recreates so
-        // ThemeApplier resolves the effective palette (Auto darkens
-        // a light palette 8 PM-7 AM). The manual palette choice is
-        // never rewritten, so Off restores it exactly.
-        btnNightMode?.text = str(R.string.ui_settings_night_mode, NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity)))
+        // Night mode (parity §3.2): opens a keypad menu with Off, On,
+        // System Default, Scheduled, and custom Start/End Hour pickers;
+        // stores the mode/schedule and recreates so ThemeApplier resolves
+        // the effective palette. The manual palette choice is never
+        // rewritten, so Off restores it exactly.
+        btnNightMode?.text =
+            str(
+                R.string.ui_settings_night_mode,
+                NightModePolicy.labelFor(
+                    id = ThemeApplier.currentNightModeId(activity),
+                    startHour = ThemeApplier.currentNightStartHour(activity),
+                    endHour = ThemeApplier.currentNightEndHour(activity),
+                ),
+            )
         btnNightMode?.setOnClickListener {
-            val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
-            ThemeApplier.storeNightMode(activity, next.id)
-            recreateInAppearanceCategory(R.id.btn_night_mode)
+            showNightModeSettingsDialog(
+                activity = activity,
+                onApplied = { recreateInAppearanceCategory(R.id.btn_night_mode) },
+                onCancel = { btnNightMode.post { btnNightMode.requestFocus() } },
+            )
         }
 
         // Font size (parity B6): cycle button like Theme — stores
@@ -498,6 +514,12 @@ class SettingsRenderFlow(
             telegramManager = stateA.telegramManager(),
             showToast = actionsA.showToast,
         )
+        bindLinkRoutingButton(
+            activity = activity,
+            button = btnLinkRouting,
+            binding = binding,
+            showToast = actionsA.showToast,
+        )
         bindSingleKeyShortcutsButton(
             button = btnSingleKeyShortcuts,
             telegramManager = stateA.telegramManager(),
@@ -522,6 +544,7 @@ class SettingsRenderFlow(
         val btnChatCacheSize = container.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = container.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnStorageUsage = container.findViewById<Button>(R.id.btn_storage_usage)
+        val btnNetworkUsage = container.findViewById<Button>(R.id.btn_network_usage)
         val btnClearCache = container.findViewById<Button>(R.id.btn_clear_cache)
         val btnVoiceModel = container.findViewById<Button>(R.id.btn_voice_model)
 
@@ -582,6 +605,9 @@ class SettingsRenderFlow(
         btnSaveToGallery?.setOnClickListener { dialogsA.storageSettingsDialogs().showSaveToDownloadsDialog { updateStorageLabels() } }
         btnStorageUsage?.setOnClickListener {
             dialogsA.storageSettingsDialogs().showStorageUsageDialog { updateStorageLabels() }
+        }
+        btnNetworkUsage?.setOnClickListener {
+            dialogsA.storageSettingsDialogs().showNetworkUsageDialog()
         }
         btnClearCache?.setOnClickListener {
             stateA.telegramManager().clearMediaCache { _, freed ->
@@ -883,6 +909,56 @@ private fun updateSyncContactsButton(
     applySettingsSwitch(button, enabled, "Sync Contacts")
 }
 
+private fun bindLinkRoutingButton(
+    activity: AppCompatActivity,
+    button: Button?,
+    binding: SettingsBinding,
+    showToast: (String, Boolean) -> Unit,
+) {
+    if (button == null) return
+
+    fun render(mode: LinkRoutingMode) {
+        button.text = activity.getString(R.string.ui_settings_link_routing_label, mode.label)
+    }
+
+    fun restoreFocus() {
+        if (!binding.isUnbound && !activity.isDestroyed) {
+            button.post { button.requestFocus() }
+        }
+    }
+    val orderedModes =
+        listOf(
+            LinkRoutingMode.NATIVE_APPS_FIRST,
+            LinkRoutingMode.IN_APP_BROWSER,
+            LinkRoutingMode.EXTERNAL_BROWSER,
+        )
+    render(BrowserStorage.getLinkRoutingMode(activity))
+    button.setOnClickListener {
+        val current = BrowserStorage.getLinkRoutingMode(activity)
+        val options =
+            orderedModes.mapIndexed { index, mode ->
+                val titleRes =
+                    if (mode == current) {
+                        R.string.ui_settings_link_routing_option_selected
+                    } else {
+                        R.string.ui_settings_link_routing_option
+                    }
+                MenuOption(index + 1, activity.getString(titleRes, mode.label)) {
+                    BrowserStorage.setLinkRoutingMode(activity, mode)
+                    render(mode)
+                    showToast(activity.getString(R.string.ui_settings_link_routing_updated, mode.label), false)
+                    restoreFocus()
+                }
+            }
+        OptionsMenuDialog(
+            activity,
+            activity.getString(R.string.ui_settings_link_routing_title),
+            options,
+            onCancel = { restoreFocus() },
+        ).show()
+    }
+}
+
 private fun bindSingleKeyShortcutsButton(
     button: Button?,
     telegramManager: TelegramManager,
@@ -975,6 +1051,51 @@ private fun bindDeleteSyncedContactsButton(
                 onCancel = restoreFocus,
             ),
         ).show()
+    }
+}
+
+private fun bindDefaultAutoDeleteButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnDefaultAutoDelete: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnDefaultAutoDelete == null) return
+    var currentSeconds: Int? = null
+    stateA.telegramManager().features.defaultMessageAutoDeleteTime { result ->
+        result.onSuccess { timer ->
+            activity.runOnUiThread {
+                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                currentSeconds = timer.time
+                btnDefaultAutoDelete.text =
+                    btnDefaultAutoDelete.context.getString(
+                        R.string.ui_settingsrenderflow_default_auto_delete,
+                        PrivacyRulePolicy.formatDefaultAutoDelete(timer.time),
+                    )
+            }
+        }
+    }
+    btnDefaultAutoDelete.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.openDefaultAutoDeleteTimer(
+            cachedSeconds = currentSeconds,
+            onUpdated = { updatedSeconds ->
+                currentSeconds = updatedSeconds
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnDefaultAutoDelete.text =
+                        btnDefaultAutoDelete.context.getString(
+                            R.string.ui_settingsrenderflow_default_auto_delete,
+                            PrivacyRulePolicy.formatDefaultAutoDelete(updatedSeconds),
+                        )
+                    btnDefaultAutoDelete.post { btnDefaultAutoDelete.requestFocus() }
+                }
+            },
+            onCancel = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnDefaultAutoDelete.post { btnDefaultAutoDelete.requestFocus() }
+                }
+            },
+        )
     }
 }
 

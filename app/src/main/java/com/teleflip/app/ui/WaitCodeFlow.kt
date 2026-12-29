@@ -44,6 +44,7 @@ class WaitCodeFlow(
     private val clockMs: () -> Long,
     private val isOnLoginScreen: () -> Boolean,
     private val views: WaitCodeViews,
+    private val updateLoginFocusChain: () -> Unit = {},
 ) {
     fun renderWaitCodeState(
         state: AuthState.WaitCode,
@@ -135,6 +136,7 @@ class WaitCodeFlow(
         state: AuthState.WaitCode,
         nextMethod: String,
     ) {
+        val wasEnabled = btnResendCode.isEnabled
         val remaining = remainingResendSeconds(state)
         if (remaining > 0L) {
             btnResendCode.text = btnResendCode.context.getString(R.string.ui_waitcodeflow_resend_via_s, nextMethod, remaining)
@@ -142,6 +144,9 @@ class WaitCodeFlow(
         } else {
             btnResendCode.text = btnResendCode.context.getString(R.string.ui_waitcodeflow_resend_via, nextMethod)
             btnResendCode.isEnabled = !telegramManager.isAuthQueryInProgress
+        }
+        if (btnResendCode.isEnabled != wasEnabled) {
+            updateLoginFocusChain()
         }
     }
 

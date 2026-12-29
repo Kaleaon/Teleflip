@@ -508,4 +508,96 @@ class PrivacyMenusTest {
             fetchedIds.size,
         )
     }
+
+    @Test
+    fun defaultAutoDeletePickerShowsPresetsSubtitleAndSavesSelectedPreset() {
+        val activity = createActivity()
+        val sentTimers = mutableListOf<Int>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var updatedCallbackSeconds: Int? = null
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                when (req) {
+                    is TdApi.GetDefaultMessageAutoDeleteTime -> done(TdApi.MessageAutoDeleteTime(604_800))
+                    is TdApi.SetDefaultMessageAutoDeleteTime -> {
+                        sentTimers += req.messageAutoDeleteTime.time
+                        done(TdApi.Ok())
+                    }
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacyMenus.openDefaultAutoDeleteTimer(onUpdated = { updatedCallbackSeconds = it })
+        val dialog = latestOptionsDialog()
+        assertEquals(
+            "Auto-Delete Messages (7 Days)",
+            dialog.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+        )
+        assertEquals(
+            "Applies to all new private chats and groups you create.",
+            dialog.findViewById<TextView>(R.id.tv_menu_subhint).text.toString(),
+        )
+        assertEquals(
+            listOf("Off", "24 Hours", "✓ 7 Days", "30 Days", "1 Year"),
+            optionLabels(dialog),
+        )
+
+        // Select 30 Days (option 4)
+        pressKey(dialog, KeyEvent.KEYCODE_4)
+        assertEquals(listOf(2_592_000), sentTimers)
+        assertEquals(2_592_000, updatedCallbackSeconds)
+        assertEquals("Auto-delete messages set to 30 Days" to false, toasts.last())
+    }
+
+    @Test
+    fun defaultAutoDeletePickerPreservesCustomDayTitleAndFallsBackToCacheOrError() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var cancelCalled = false
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                when (req) {
+                    is TdApi.GetDefaultMessageAutoDeleteTime -> done(TdApi.Error(500, "Network error"))
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        // With cached custom value (14 days), falls back to picker showing "14 Days"
+        menus.privacyMenus.openDefaultAutoDeleteTimer(cachedSeconds = 14 * 86_400)
+        val cachedDialog = latestOptionsDialog()
+        assertEquals(
+            "Auto-Delete Messages (14 Days)",
+            cachedDialog.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+        )
+        assertEquals(
+            listOf("Off", "24 Hours", "7 Days", "30 Days", "1 Year"),
+            optionLabels(cachedDialog),
+        )
+        cachedDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        // Without cached value, shows formatted error toast and invokes onCancel
+        menus.privacyMenus.openDefaultAutoDeleteTimer(
+            cachedSeconds = null,
+            onCancel = { cancelCalled = true },
+        )
+        ShadowLooper.idleMainLooper()
+        assertTrue(cancelCalled)
+        assertEquals("Connection problem. Check your signal and try again." to true, toasts.last())
+    }
+
+    @Test
+    fun privacySettingsLayoutWiresDefaultAutoDeleteFocusLinks() {
+        val activity = createActivity()
+        val view = activity.layoutInflater.inflate(R.layout.view_settings_cat_privacy, null)
+        val btnArchiveMute = view.findViewById<android.widget.Button>(R.id.btn_archive_mute_non_contacts)
+        val btnDefaultAutoDelete = view.findViewById<android.widget.Button>(R.id.btn_default_auto_delete)
+        val btnAccountTtl = view.findViewById<android.widget.Button>(R.id.btn_account_ttl)
+
+        assertNotNull(btnDefaultAutoDelete)
+        assertEquals(R.id.btn_default_auto_delete, btnArchiveMute.nextFocusDownId)
+        assertEquals(R.id.btn_archive_mute_non_contacts, btnDefaultAutoDelete.nextFocusUpId)
+        assertEquals(R.id.btn_account_ttl, btnDefaultAutoDelete.nextFocusDownId)
+        assertEquals(R.id.btn_default_auto_delete, btnAccountTtl.nextFocusUpId)
+    }
 }
