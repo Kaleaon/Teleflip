@@ -8129,4 +8129,64 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesSolentToUiqCompanions() {
+        // The next application types were missing: a Solent
+        // SDKM, Spotfire DXP or SFS, Sun WADL, SUS calendar,
+        // Sybyl MOL2, Sycle, Syft, SyncML, SyncML DM WBXML,
+        // DM XML or DM DDF, Tao intent module archive, QVD,
+        // think-cell PPTTC, TML, T-Mobile LiveTV, Trid TPT,
+        // Triscape MXS, TrueApp, UFDL, or UIQ theme file
+        // served without an extension in its name — or from
+        // the site root, where the type names it — saved
+        // extensionless (the XML and JSON types as plain
+        // xml or json by their suffix), and nothing opens
+        // it by extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.solent.sdkm+xml" to "sdkm",
+                "application/vnd.spotfire.dxp" to "dxp",
+                "application/vnd.spotfire.sfs" to "sfs",
+                "application/vnd.sun.wadl+xml" to "wadl",
+                "application/vnd.sus-calendar" to "sus",
+                "application/vnd.sybyl.mol2" to "ml2",
+                "application/vnd.sycle+xml" to "scl",
+                "application/vnd.syft+json" to "syft.json",
+                "application/vnd.syncml+xml" to "xsm",
+                "application/vnd.syncml.dm+wbxml" to "bdm",
+                "application/vnd.syncml.dm+xml" to "xdm",
+                "application/vnd.syncml.dmddf+xml" to "ddf",
+                "application/vnd.tao.intent-module-archive" to "tao",
+                "application/vnd.theqvd" to "qvd",
+                "application/vnd.think-cell.ppttc+json" to "ppttc",
+                "application/vnd.tml" to "vfr",
+                "application/vnd.tmobile-livetv" to "tmo",
+                "application/vnd.trid.tpt" to "tpt",
+                "application/vnd.triscape.mxs" to "mxs",
+                "application/vnd.trueapp" to "tra",
+                "application/vnd.ufdl" to "ufdl",
+                "application/vnd.uiq.theme" to "utz",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.sdkm",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.solent.sdkm+xml",
+            ),
+        )
+        assertEquals(
+            "data.utz",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.utz",
+                null,
+                "application/vnd.uiq.theme",
+            ),
+        )
+    }
 }
