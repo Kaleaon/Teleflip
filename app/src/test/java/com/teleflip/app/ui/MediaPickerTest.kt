@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -22,6 +23,7 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -739,6 +741,384 @@ class MediaPickerTest {
             assertEquals(8, rv.adapter?.itemCount)
             assertEquals(View.GONE, tvEmpty.visibility)
             assertEquals(View.GONE, btnShowSaved.visibility)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class MediaPickerKeypadAndLayoutTest {
+    @Before
+    fun setUp() {
+        TelegramManager.resetInstanceForTesting()
+    }
+
+    @After
+    fun tearDown() {
+        TelegramManager.resetInstanceForTesting()
+    }
+
+    private fun uncachedSticker(
+        fileId: Int,
+        emoji: String,
+    ): TdApi.Sticker =
+        TdApi.Sticker().apply {
+            this.emoji = emoji
+            sticker =
+                TdApi.File().apply {
+                    id = fileId
+                    local = TdApi.LocalFile().apply { path = "" }
+                }
+        }
+
+    private fun uncachedAnimation(
+        fileId: Int,
+        duration: Int,
+        fileName: String,
+    ): TdApi.Animation =
+        TdApi.Animation().apply {
+            this.duration = duration
+            this.fileName = fileName
+            animation =
+                TdApi.File().apply {
+                    id = fileId
+                    local = TdApi.LocalFile().apply { path = "" }
+                }
+        }
+
+    private fun sampleStickerSet(): TdApi.StickerSet =
+        TdApi.StickerSet().apply {
+            id = 10L
+            title = "Pack A"
+            stickers = arrayOf(uncachedSticker(701, "🔥"), uncachedSticker(702, "🎉"))
+        }
+
+    private fun sampleAnimations(): TdApi.Animations =
+        TdApi.Animations().apply {
+            animations = arrayOf(uncachedAnimation(801, 2, "gif1.mp4"), uncachedAnimation(802, 3, "gif2.mp4"))
+        }
+
+    private fun stubMediaPickerClient(client: Client) {
+        val installedSets = TdApi.StickerSets().apply { sets = arrayOf(TdApi.StickerSetInfo().apply { id = 10L }) }
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(installedSets)
+                is TdApi.GetStickerSet -> handler?.onResult(sampleStickerSet())
+                is TdApi.GetSavedAnimations -> handler?.onResult(sampleAnimations())
+            }
+            null
+        }.`when`(client).send(any(), any())
+    }
+
+    private fun layoutAtViewport(
+        view: View,
+        width: Int,
+        height: Int,
+    ) {
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST),
+        )
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    @Test
+    fun testCenterKeyPassesThroughForNonGridControlsWithoutSendingItemZero() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val sentMessages = mutableListOf<TdApi.SendMessage>()
+        val gifBotChat =
+            TdApi.Chat().apply {
+                id = 999L
+                type = TdApi.ChatTypePrivate(999L)
+            }
+        val inlineHandlers = mutableMapOf<String, Client.ResultHandler?>()
+        val installedSets = TdApi.StickerSets().apply { sets = arrayOf(TdApi.StickerSetInfo().apply { id = 10L }) }
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(installedSets)
+                is TdApi.GetStickerSet -> handler?.onResult(sampleStickerSet())
+                is TdApi.GetSavedAnimations -> handler?.onResult(sampleAnimations())
+                is TdApi.SearchPublicChat -> handler?.onResult(gifBotChat)
+                is TdApi.GetInlineQueryResults -> inlineHandlers[query.query] = handler
+                is TdApi.SendMessage -> sentMessages.add(query)
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_center_passthrough_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            layoutAtViewport(root, 240, 320)
+
+            val mainTabs = root.findViewById<TabLayout>(R.id.tab_layout_media)
+            val packTabs = root.findViewById<TabLayout>(R.id.tab_layout_sticker_packs)
+
+            // Focus main tab and press Center -> must not send sticker 0
+            val tabView = mainTabs.getTabAt(0)?.view
+            assertNotNull(tabView)
+            tabView?.requestFocus()
+            val realDialog = dialog.requireDialog()
+            realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Center on tab_layout_media must not send item 0", sentMessages.isEmpty())
+            assertTrue("Dialog should remain open", realDialog.isShowing)
+
+            // Focus secondary pack tab and press Center -> must not send sticker 0
+            val packTabView = packTabs.getTabAt(0)?.view
+            assertNotNull(packTabView)
+            packTabView?.requestFocus()
+            realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Center on tab_layout_sticker_packs must not send item 0", sentMessages.isEmpty())
+            assertTrue("Dialog should remain open", realDialog.isShowing)
+
+            // Switch to GIFs tab, trigger empty search, focus btn_show_saved_gifs, press Center -> restores saved GIFs
+            mainTabs.getTabAt(MediaPickerBottomSheetDialog.TAB_GIFS)?.select()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val btnShowSaved = root.findViewById<Button>(R.id.btn_show_saved_gifs)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+
+            etSearch.setText("noresultgif")
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+            inlineHandlers["noresultgif"]?.onResult(
+                TdApi.InlineQueryResults().apply {
+                    inlineQueryId = 88L
+                    results = emptyArray()
+                },
+            )
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(View.VISIBLE, btnShowSaved.visibility)
+            btnShowSaved.requestFocus()
+            assertTrue("Recovery button should hold focus", btnShowSaved.hasFocus())
+
+            realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("Center on btn_show_saved_gifs must not send a message", sentMessages.isEmpty())
+            assertEquals(View.GONE, btnShowSaved.visibility)
+            assertEquals(2, rv.adapter?.itemCount)
+
+            dialog.dismiss()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testCenterKeyActivatesFocusedGridTile() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+
+        val sentMessages = mutableListOf<TdApi.SendMessage>()
+        val installedSets = TdApi.StickerSets().apply { sets = arrayOf(TdApi.StickerSetInfo().apply { id = 10L }) }
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            when (query) {
+                is TdApi.GetInstalledStickerSets -> handler?.onResult(installedSets)
+                is TdApi.GetStickerSet -> handler?.onResult(sampleStickerSet())
+                is TdApi.SendMessage -> sentMessages.add(query)
+            }
+            null
+        }.`when`(client).send(any(), any())
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_grid_center_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            layoutAtViewport(root, 240, 320)
+            val rv = root.findViewById<RecyclerView>(R.id.rv_media_grid)
+            val secondTile = rv.findViewHolderForAdapterPosition(1)?.itemView
+            assertNotNull("Second sticker tile should be laid out", secondTile)
+            secondTile?.requestFocus()
+            assertTrue("Second sticker tile should be focused", secondTile?.hasFocus() == true)
+
+            val realDialog = dialog.requireDialog()
+            assertTrue(realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(1, sentMessages.size)
+            val content = sentMessages[0].inputMessageContent as TdApi.InputMessageSticker
+            val inputSticker = content.sticker as TdApi.InputSticker
+            val inputFile = inputSticker.sticker as TdApi.InputFileId
+            assertEquals(702, inputFile.id)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testSearchRightSoftkeyShowsClearDeletesSingleCharAndDismissesWhenEmpty() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        stubMediaPickerClient(client)
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog =
+                MediaPickerBottomSheetDialog.newInstance(
+                    chatId = 1001L,
+                    initialTab = MediaPickerBottomSheetDialog.TAB_GIFS,
+                )
+            dialog.show(activity.supportFragmentManager, "media_picker_clear_softkey_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val tvRight = root.findViewById<TextView>(R.id.tv_softkey_right)
+            val realDialog = dialog.requireDialog()
+
+            assertEquals("Back", tvRight.text.toString())
+
+            etSearch.requestFocus()
+            etSearch.setText("hi")
+            etSearch.setSelection(2)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Clear", tvRight.text.toString())
+
+            // Right softkey deletes one character without dismissing
+            assertTrue(realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("h", etSearch.text.toString())
+            assertTrue(realDialog.isShowing)
+            assertEquals("Clear", tvRight.text.toString())
+
+            // Edge case: cursor at index 0 still deletes trailing char on Back instead of getting stuck
+            etSearch.setSelection(0)
+            assertTrue(realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("", etSearch.text.toString())
+            assertTrue(realDialog.isShowing)
+            assertEquals("Back", tvRight.text.toString())
+
+            // Once empty, Right softkey dismisses the dialog
+            assertTrue(realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(realDialog.isShowing)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testSearchRightSoftkeyRestoresBackAndDismissesWhenSearchUnfocused() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        stubMediaPickerClient(client)
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog =
+                MediaPickerBottomSheetDialog.newInstance(
+                    chatId = 1001L,
+                    initialTab = MediaPickerBottomSheetDialog.TAB_GIFS,
+                )
+            dialog.show(activity.supportFragmentManager, "media_picker_unfocused_dismiss_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val etSearch = root.findViewById<EditText>(R.id.et_gif_search)
+            val mainTabs = root.findViewById<TabLayout>(R.id.tab_layout_media)
+            val tvRight = root.findViewById<TextView>(R.id.tv_softkey_right)
+            val realDialog = dialog.requireDialog()
+
+            etSearch.requestFocus()
+            etSearch.setText("cat")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Clear", tvRight.text.toString())
+
+            mainTabs.getTabAt(1)?.view?.requestFocus()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("Back", tvRight.text.toString())
+
+            assertTrue(realDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)))
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(realDialog.isShowing)
+        } finally {
+            controller.pause().stop().destroy()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    @Test
+    fun testCompactViewportKeepsSoftkeyBarVisibleAcrossAllTabs() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val manager = TelegramManager.getInstance(app)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        stubMediaPickerClient(client)
+
+        val controller = Robolectric.buildActivity(FragmentActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_TeleFlip)
+        try {
+            val dialog = MediaPickerBottomSheetDialog.newInstance(1001L)
+            dialog.show(activity.supportFragmentManager, "media_picker_compact_viewport_test")
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            val root = dialog.requireView()
+            val mainTabs = root.findViewById<TabLayout>(R.id.tab_layout_media)
+            val softkeyBar = root.findViewById<View>(R.id.softkey_bar)
+
+            val tabs =
+                listOf(
+                    MediaPickerBottomSheetDialog.TAB_STICKERS,
+                    MediaPickerBottomSheetDialog.TAB_GIFS,
+                    MediaPickerBottomSheetDialog.TAB_EMOJIS,
+                )
+            for (tab in tabs) {
+                mainTabs.getTabAt(tab)?.select()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                layoutAtViewport(root, 240, 320)
+                assertEquals("Softkey bar should be visible on tab $tab", View.VISIBLE, softkeyBar.visibility)
+                assertTrue("Softkey bar should have positive height on tab $tab", softkeyBar.height > 0)
+                assertTrue(
+                    "Softkey bar bottom (${softkeyBar.bottom}) must fit within 320px viewport on tab $tab",
+                    softkeyBar.bottom <= 320,
+                )
+            }
 
             dialog.dismiss()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
