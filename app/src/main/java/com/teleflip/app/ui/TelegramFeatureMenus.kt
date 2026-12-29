@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.browser.BrowserActivity
+import com.teleflip.app.browser.ExternalLinkLauncher
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
 import com.teleflip.app.model.ChatModel
@@ -14,6 +15,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.UiText
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -182,8 +184,14 @@ class TelegramFeatureMenus(
             notify("Unsupported link type", true)
             return
         }
-        when (LinkRouter.route(normalizedUrl, BrowserActivity.isWebViewAvailable())) {
+        val mode = BrowserStorage.getLinkRoutingMode(activity)
+        when (LinkRouter.route(normalizedUrl, BrowserActivity.isWebViewAvailable(), mode)) {
             LinkDestination.InAppBrowser -> openBrowserUrl(normalizedUrl)
+            LinkDestination.NativeAppOrInAppBrowser -> {
+                if (!ExternalLinkLauncher.tryLaunchNativeApp(activity, normalizedUrl)) {
+                    openBrowserUrl(normalizedUrl)
+                }
+            }
             LinkDestination.ExternalBrowser -> openExternally(normalizedUrl)
             LinkDestination.TelegramInternal -> openTelegramInternal(normalizedUrl)
             LinkDestination.Unsupported -> notify("Unsupported link type", true)
@@ -191,6 +199,9 @@ class TelegramFeatureMenus(
     }
 
     private fun openExternally(url: String) {
+        if (ExternalLinkLauncher.openInExternalApp(activity, url, BrowserStorage.getLinkRoutingMode(activity))) {
+            return
+        }
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: android.content.ActivityNotFoundException) {

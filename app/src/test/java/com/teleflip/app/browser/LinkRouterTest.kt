@@ -200,4 +200,61 @@ class LinkRouterTest {
             assertEquals("Expected Unsupported for $url", LinkDestination.Unsupported, LinkRouter.route(url, true))
         }
     }
+
+    @Test
+    fun testLinkRoutingModeFromIdFallsBackToInAppBrowser() {
+        assertEquals(LinkRoutingMode.IN_APP_BROWSER, LinkRoutingMode.DEFAULT)
+        assertEquals(LinkRoutingMode.IN_APP_BROWSER, LinkRoutingMode.fromId(null))
+        assertEquals(LinkRoutingMode.IN_APP_BROWSER, LinkRoutingMode.fromId("unknown"))
+        assertEquals(LinkRoutingMode.NATIVE_APPS_FIRST, LinkRoutingMode.fromId("native_first"))
+        assertEquals(LinkRoutingMode.EXTERNAL_BROWSER, LinkRoutingMode.fromId("external_browser"))
+    }
+
+    @Test
+    fun testNativeAppsFirstRoutesHttpAndHttpsToNativeAppOrInAppWhenWebViewAvailable() {
+        assertEquals(
+            LinkDestination.NativeAppOrInAppBrowser,
+            LinkRouter.route("https://youtube.com/watch?v=123", true, LinkRoutingMode.NATIVE_APPS_FIRST),
+        )
+        assertEquals(
+            LinkDestination.NativeAppOrInAppBrowser,
+            LinkRouter.route("http://maps.example.com/place", true, LinkRoutingMode.NATIVE_APPS_FIRST),
+        )
+        assertEquals(
+            LinkDestination.ExternalBrowser,
+            LinkRouter.route("https://youtube.com/watch?v=123", false, LinkRoutingMode.NATIVE_APPS_FIRST),
+        )
+    }
+
+    @Test
+    fun testExternalBrowserModeRoutesHttpAndHttpsExternallyEvenWithWebView() {
+        assertEquals(
+            LinkDestination.ExternalBrowser,
+            LinkRouter.route("https://example.com/article", true, LinkRoutingMode.EXTERNAL_BROWSER),
+        )
+        assertEquals(
+            LinkDestination.ExternalBrowser,
+            LinkRouter.route("http://example.com", true, LinkRoutingMode.EXTERNAL_BROWSER),
+        )
+    }
+
+    @Test
+    fun testTelegramLinksStayInternalAcrossAllLinkRoutingModes() {
+        for (mode in LinkRoutingMode.values()) {
+            assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("https://t.me/someuser", true, mode))
+            assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("https://telegram.me/channel", true, mode))
+            assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("t.me/someuser", true, mode))
+            assertEquals(LinkDestination.TelegramInternal, LinkRouter.route("tg://resolve?domain=someuser", true, mode))
+        }
+    }
+
+    @Test
+    fun testBlockedSchemesStayUnsupportedAcrossAllModes() {
+        val blocked = listOf("file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi", "intent://scan/#Intent;end")
+        for (mode in LinkRoutingMode.values()) {
+            for (url in blocked) {
+                assertEquals(LinkDestination.Unsupported, LinkRouter.route(url, true, mode))
+            }
+        }
+    }
 }

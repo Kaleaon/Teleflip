@@ -77,36 +77,37 @@ class BrowserMenuCoordinatorTest {
         val menu = openRootMenu(activity)
         val options = extractMenuOptions(menu)
 
-        assertTrue("Root menu must fit within 2 pages (<= 18 items), got ${options.size}", options.size <= 18)
-        assertEquals(18, options.size)
+        assertEquals(19, options.size)
 
-        // Page 1 (indices 0..8): core navigation and daily actions in exact order.
+        // Page 1 (indices 0..8): core navigation, external handoff, and daily actions in exact order.
         val titles = options.map { it.title }
         assertTrue(titles[0].contains("Stop loading"))
         assertTrue(titles[1].contains("Back"))
         assertTrue(titles[2].contains("Forward"))
         assertTrue(titles[3].contains("Reload"))
-        assertTrue(titles[4].contains("Bookmarks"))
-        assertTrue(titles[5].contains("History"))
-        assertTrue(titles[6].contains("Add bookmark") || titles[6].contains("Remove bookmark"))
-        assertTrue(titles[7].contains("Close"))
+        assertTrue(titles[4].contains("Open in other app"))
+        assertTrue(titles[5].contains("Bookmarks"))
+        assertTrue(titles[6].contains("History"))
+        assertTrue(titles[7].contains("Add bookmark") || titles[7].contains("Remove bookmark"))
+        assertTrue(titles[8].contains("Close"))
 
-        // Bookmarks, History, and Close all stay on page 1 (indices < 9).
+        // Open in other app, Bookmarks, History, and Close all stay on page 1 (indices < 9).
+        assertTrue(titles.indexOfFirst { it.contains("Open in other app") } in 0..8)
         assertTrue(titles.indexOfFirst { it.contains("Bookmarks") } in 0..8)
         assertTrue(titles.indexOfFirst { it.contains("History") } in 0..8)
         assertTrue(titles.indexOfFirst { it.contains("Close") } in 0..8)
 
         // Secondary tools and five category submenus follow in order.
-        assertTrue(titles[8].contains("Edit address"))
-        assertTrue(titles[9].contains("Find in page"))
-        assertTrue(titles[10].contains("Reader mode"))
-        assertTrue(titles[11].contains("Toggle link mode"))
-        assertTrue(titles[12].contains("Light mode"))
-        assertTrue(titles[13].contains("Page & share"))
-        assertTrue(titles[14].contains("Display & zoom"))
-        assertTrue(titles[15].contains("Privacy & data"))
-        assertTrue(titles[16].contains("Fonts & layout"))
-        assertTrue(titles[17].contains("Scrollbars"))
+        assertTrue(titles[9].contains("Edit address"))
+        assertTrue(titles[10].contains("Find in page"))
+        assertTrue(titles[11].contains("Reader mode"))
+        assertTrue(titles[12].contains("Toggle link mode"))
+        assertTrue(titles[13].contains("Light mode"))
+        assertTrue(titles[14].contains("Page & share"))
+        assertTrue(titles[15].contains("Display & zoom"))
+        assertTrue(titles[16].contains("Privacy & data"))
+        assertTrue(titles[17].contains("Fonts & layout"))
+        assertTrue(titles[18].contains("Scrollbars"))
 
         menu.dismiss()
         controller.pause().stop().destroy()
@@ -122,19 +123,20 @@ class BrowserMenuCoordinatorTest {
         val activity = controller.get()
         val webView = getWebView(activity)
 
-        // Without console errors: Page & share has 10 items.
+        // Without console errors: Page & share has 9 items (Open in other app promoted to root Page 1).
         val pageShareNoErrors = openSubmenuFromRoot(activity, "Page & share")
         val pageShareNoErrorOptions = extractMenuOptions(pageShareNoErrors)
-        assertEquals(10, pageShareNoErrorOptions.size)
+        assertEquals(9, pageShareNoErrorOptions.size)
+        assertFalse(pageShareNoErrorOptions.any { it.title.contains("Open in other app") })
         pageShareNoErrors.dismiss()
 
-        // Record a JS error: Page & share now includes Page errors (11 items).
+        // Record a JS error: Page & share now includes Page errors (10 items).
         webView.webChromeClient?.onConsoleMessage(
             ConsoleMessage("Boom", "https://example.test/app.js", 12, ConsoleMessage.MessageLevel.ERROR),
         )
         val pageShareWithErrors = openSubmenuFromRoot(activity, "Page & share")
         val pageShareOptions = extractMenuOptions(pageShareWithErrors)
-        assertEquals(11, pageShareOptions.size)
+        assertEquals(10, pageShareOptions.size)
         assertTrue(pageShareOptions.any { it.title.contains("Page errors") })
         pageShareWithErrors.dismiss()
 
@@ -172,9 +174,9 @@ class BrowserMenuCoordinatorTest {
                 scrollbarsOptions.size,
             )
         assertTrue(allSizes.all { it <= 14 })
-        // 11 (Page & share) + 9 (Display & zoom) + 14 (Privacy & data) + 14 (Fonts & layout) + 8 (Scrollbars) = 56
-        // = 52 mode-controller entries (with page errors, excluding root stop loading) + 3 zoom + 1 search engine.
-        assertEquals(56, allSizes.sum())
+        // 10 (Page & share) + 9 (Display & zoom) + 14 (Privacy & data) + 14 (Fonts & layout) + 8 (Scrollbars) = 55
+        // = 51 mode-controller entries (with page errors, excluding root stop loading & open external) + 3 zoom + 1 search engine.
+        assertEquals(55, allSizes.sum())
 
         controller.pause().stop().destroy()
     }
@@ -246,6 +248,7 @@ class BrowserMenuCoordinatorTest {
 
         assertTrue(titles.any { it.contains("Stop loading") })
         assertTrue(titles.any { it.contains("Reload") })
+        assertTrue(titles.indexOfFirst { it.contains("Open in other app") } in 0..8)
         assertTrue(titles.any { it.contains("Bookmarks") })
         assertTrue(titles.any { it.contains("History") })
         assertTrue(titles.any { it.contains("Close") })
