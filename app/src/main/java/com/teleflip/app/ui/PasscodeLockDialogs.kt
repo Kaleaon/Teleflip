@@ -351,7 +351,15 @@ class PasscodeLockDialogs(
             )
         } else {
             options.add(
-                MenuOption(1, UiText.resource(R.string.menu_passcode_lock_dialogs_change_passcode)) {
+                MenuOption(1, UiText.resource(R.string.menu_passcode_lock_dialogs_lock_now)) {
+                    if (PasscodeManager.isEnabled(activity)) {
+                        PasscodeManager.lock()
+                        showPasscodeUnlockScreen()
+                    }
+                },
+            )
+            options.add(
+                MenuOption(2, UiText.resource(R.string.menu_passcode_lock_dialogs_change_passcode)) {
                     promptVerifyCurrentPasscode {
                         promptNewPasscode { pin ->
                             launchSetPasscode(pin, "Passcode updated successfully", onChanged)
@@ -361,14 +369,14 @@ class PasscodeLockDialogs(
             )
             val timeoutLabel = PasscodeManager.getAutoLockLabel(activity)
             options.add(
-                MenuOption(2, UiText.resource(R.string.menu_passcode_lock_dialogs_auto_lock, timeoutLabel)) {
+                MenuOption(3, UiText.resource(R.string.menu_passcode_lock_dialogs_auto_lock, timeoutLabel)) {
                     showAutoLockTimeoutDialog {
                         onChanged()
                     }
                 },
             )
             options.add(
-                MenuOption(3, UiText.resource(R.string.menu_passcode_lock_dialogs_turn_off_passcode_lock)) {
+                MenuOption(4, UiText.resource(R.string.menu_passcode_lock_dialogs_turn_off_passcode_lock)) {
                     promptVerifyCurrentPasscode {
                         PasscodeManager.disablePasscode(activity)
                         notify("Passcode lock disabled", false)

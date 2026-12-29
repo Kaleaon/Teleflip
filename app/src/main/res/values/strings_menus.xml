@@ -107,6 +107,7 @@
     <string name="menu_chat_list_options_dialogs_telegram_contacts">👥 Telegram Contacts</string>
     <string name="menu_chat_list_options_dialogs_settings_shortcut_0">⚙️ Settings (shortcut: 0)</string>
     <string name="menu_chat_list_options_dialogs_more_tools">⋯ More Tools ▸</string>
+    <string name="menu_chat_list_options_dialogs_lock_app">🔒 Lock App</string>
     <string name="menu_chat_list_options_dialogs_chat_details">ℹ️ Chat Details</string>
     <string name="menu_chat_list_options_dialogs_reorder_pinned_chats">📌 Reorder pinned chats</string>
     <string name="menu_chat_list_options_dialogs_mark_poll_votes_read">🗳 Mark poll votes read (%1$s)</string>
@@ -405,6 +406,7 @@
 
     <!-- PasscodeLockDialogs.kt -->
     <string name="menu_passcode_lock_dialogs_enable_4_digit_passcode">🔒 Enable 4-Digit Passcode</string>
+    <string name="menu_passcode_lock_dialogs_lock_now">🔒 Lock Now</string>
     <string name="menu_passcode_lock_dialogs_change_passcode">🔑 Change Passcode</string>
     <string name="menu_passcode_lock_dialogs_auto_lock">⏱️ Auto-Lock: %1$s</string>
     <string name="menu_passcode_lock_dialogs_turn_off_passcode_lock">🔓 Turn Off Passcode Lock</string>

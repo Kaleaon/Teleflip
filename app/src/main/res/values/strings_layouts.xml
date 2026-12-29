@@ -473,6 +473,7 @@
 
     <!-- view_chat_list.xml -->
     <string name="layout_view_chat_list_teleflip">TeleFlip</string>
+    <string name="cd_view_chat_list_lock_app">Lock app</string>
     <string name="layout_view_chat_list_online">Online</string>
     <string name="layout_view_chat_list_all">All</string>
     <string name="layout_view_chat_list_unread">Unread</string>
