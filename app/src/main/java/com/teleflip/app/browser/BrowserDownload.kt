@@ -1317,6 +1317,33 @@ private val mimeExtensions =
         "application/vnd.ms-powerpoint.addin.macroenabled.12" to "ppam",
         "application/vnd.ms-powerpoint.slide.macroenabled.12" to "sldm",
         "application/vnd.ms-powerpoint.template.macroenabled.12" to "potm",
+        // The rest of the picture family beside the
+        // common images above: an animated PNG, an AVIF
+        // or HEIF sequence, a KTX texture, a PCX, WMF,
+        // EMF or CGM drawing, a DPX frame, a wireless
+        // bitmap, a Valve texture, an Epson raw beside
+        // the other camera raws, or a JPEG XR or JPM
+        // page named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "image/apng" to "apng",
+        "image/avci" to "avci",
+        "image/avcs" to "avcs",
+        "image/heic-sequence" to "heics",
+        "image/heif-sequence" to "heifs",
+        "image/ktx" to "ktx",
+        "image/ktx2" to "ktx2",
+        "image/vnd.zbrush.pcx" to "pcx",
+        "image/wmf" to "wmf",
+        "image/emf" to "emf",
+        "image/cgm" to "cgm",
+        "image/dpx" to "dpx",
+        "image/vnd.wap.wbmp" to "wbmp",
+        "image/vnd.valve.source.texture" to "vtf",
+        "image/x-epson-erf" to "erf",
+        "image/jxr" to "jxr",
+        "image/jpm" to "jpm",
+        "image/vnd.ms-modi" to "mdi",
     )
 
 /**

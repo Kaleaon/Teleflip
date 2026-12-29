@@ -5392,4 +5392,67 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingImageCompanions() {
+        // The common images named their extensions, but
+        // the rest of the picture family did not: an
+        // animated PNG, an AVIF or HEIF sequence, a KTX
+        // texture, a PCX, WMF, EMF or CGM drawing, a DPX
+        // frame, a wireless bitmap, a Valve texture, an
+        // Epson raw, or a JPEG XR or JPM page served
+        // without an extension in its name — or from the
+        // site root, where the type names it — saved
+        // extensionless, and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "image/apng" to "apng",
+                "image/avci" to "avci",
+                "image/avcs" to "avcs",
+                "image/heic-sequence" to "heics",
+                "image/heif-sequence" to "heifs",
+                "image/ktx" to "ktx",
+                "image/ktx2" to "ktx2",
+                "image/vnd.zbrush.pcx" to "pcx",
+                "image/wmf" to "wmf",
+                "image/emf" to "emf",
+                "image/cgm" to "cgm",
+                "image/dpx" to "dpx",
+                "image/vnd.wap.wbmp" to "wbmp",
+                "image/vnd.valve.source.texture" to "vtf",
+                "image/x-epson-erf" to "erf",
+                "image/jxr" to "jxr",
+                "image/jpm" to "jpm",
+                "image/vnd.ms-modi" to "mdi",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.apng",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "image/apng",
+            ),
+        )
+        assertEquals(
+            "frame.ktx2",
+            BrowserDownload.filenameFor(
+                "https://example.com/frame",
+                null,
+                "image/ktx2",
+            ),
+        )
+        assertEquals(
+            "frame.ktx2",
+            BrowserDownload.filenameFor(
+                "https://example.com/frame.ktx2",
+                null,
+                "image/ktx2",
+            ),
+        )
+    }
 }
