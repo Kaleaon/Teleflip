@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.GroupSettingsLabels
@@ -409,6 +410,8 @@ class GroupSettingsDialogs(
             context = activity,
             title = "Direct Messages Stars (0–${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
             initial = initial,
+            numeric = true,
+            numericProfile = KeypadInputType.INTEGER,
             hint = "0 for free, up to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}",
             submitLabel = "Save",
             onCancel = { showDirectMessagesMenu(chat, settings, onBack) },
