@@ -7684,4 +7684,76 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesHandheldToIsXprCompanions() {
+        // The next application types were missing: a
+        // HandHeld Entertainment, IBM MiniPay, rights
+        // management or secure container, ICC profile,
+        // IEEE 1905, igloader, ImageMeter folder or image,
+        // Immervision IVP or IVU, IMS Common Cartridge,
+        // Insors IGM, Intercon FormNet, Intergeo, Intuit
+        // QBO or QFX, IPFS IPNS record, IPLD CAR, IP
+        // Unplugged RC profile, iRepository package, or
+        // IS-XPR file served without an extension in its
+        // name — or from the site root, where the type
+        // names it — saved extensionless (or as plain
+        // xml/zip by suffix), and nothing opens it by
+        // extension. A name already carrying its extension
+        // gains no second, long ones included. The
+        // HandHeld type is keyed lowercase, as the lookup
+        // reads.
+        val known =
+            mapOf(
+                "application/vnd.handheld-entertainment+xml" to "zmm",
+                "application/vnd.ibm.minipay" to "mpy",
+                "application/vnd.ibm.rights-management" to "irm",
+                "application/vnd.ibm.secure-container" to "sc",
+                "application/vnd.iccprofile" to "icc",
+                "application/vnd.ieee.1905" to "1905.1",
+                "application/vnd.igloader" to "igl",
+                "application/vnd.imagemeter.folder+zip" to "imf",
+                "application/vnd.imagemeter.image+zip" to "imi",
+                "application/vnd.immervision-ivp" to "ivp",
+                "application/vnd.immervision-ivu" to "ivu",
+                "application/vnd.ims.imsccv1p1" to "imscc",
+                "application/vnd.insors.igm" to "igm",
+                "application/vnd.intercon.formnet" to "xpw",
+                "application/vnd.intergeo" to "i2g",
+                "application/vnd.intu.qbo" to "qbo",
+                "application/vnd.intu.qfx" to "qfx",
+                "application/vnd.ipfs.ipns-record" to "ipns-record",
+                "application/vnd.ipld.car" to "car",
+                "application/vnd.ipunplugged.rcprofile" to "rcprofile",
+                "application/vnd.irepository.package+xml" to "irp",
+                "application/vnd.is-xpr" to "xpr",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.zmm",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.handheld-entertainment+xml",
+            ),
+        )
+        assertEquals(
+            "record.ipns-record",
+            BrowserDownload.filenameFor(
+                "https://example.com/record.ipns-record",
+                null,
+                "application/vnd.ipfs.ipns-record",
+            ),
+        )
+        assertEquals(
+            "profile.rcprofile",
+            BrowserDownload.filenameFor(
+                "https://example.com/profile.rcprofile",
+                null,
+                "application/vnd.ipunplugged.rcprofile",
+            ),
+        )
+    }
 }

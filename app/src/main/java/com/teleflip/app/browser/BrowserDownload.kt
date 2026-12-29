@@ -126,6 +126,8 @@ object BrowserDownload {
             "ecigtheme",
             "genozip",
             "sfd-hdstx",
+            "ipns-record",
+            "rcprofile",
         )
 
     /**
@@ -2437,6 +2439,43 @@ private val mimeExtensions =
         "application/vnd.hsl" to "hsl",
         "application/vnd.hydrostatix.sof-data" to "sfd-hdstx",
         "application/vnd.ibm.electronic-media" to "emm",
+        // The next application companions: a HandHeld
+        // Entertainment, IBM MiniPay, rights management
+        // or secure container, ICC profile, IEEE 1905,
+        // igloader, ImageMeter folder or image,
+        // Immervision IVP or IVU, IMS Common Cartridge,
+        // Insors IGM, Intercon FormNet, Intergeo, Intuit
+        // QBO or QFX, IPFS IPNS record, IPLD CAR, IP
+        // Unplugged RC profile, iRepository package, or
+        // IS-XPR file named without an extension saved
+        // extensionless (or as plain xml/zip by suffix),
+        // and nothing opens it by extension. The long
+        // IPNS-record and RC-profile extensions join the
+        // long real extensions above, so a name already
+        // carrying one gains no second. The HandHeld type
+        // is keyed lowercase, as the lookup reads.
+        "application/vnd.handheld-entertainment+xml" to "zmm",
+        "application/vnd.ibm.minipay" to "mpy",
+        "application/vnd.ibm.rights-management" to "irm",
+        "application/vnd.ibm.secure-container" to "sc",
+        "application/vnd.iccprofile" to "icc",
+        "application/vnd.ieee.1905" to "1905.1",
+        "application/vnd.igloader" to "igl",
+        "application/vnd.imagemeter.folder+zip" to "imf",
+        "application/vnd.imagemeter.image+zip" to "imi",
+        "application/vnd.immervision-ivp" to "ivp",
+        "application/vnd.immervision-ivu" to "ivu",
+        "application/vnd.ims.imsccv1p1" to "imscc",
+        "application/vnd.insors.igm" to "igm",
+        "application/vnd.intercon.formnet" to "xpw",
+        "application/vnd.intergeo" to "i2g",
+        "application/vnd.intu.qbo" to "qbo",
+        "application/vnd.intu.qfx" to "qfx",
+        "application/vnd.ipfs.ipns-record" to "ipns-record",
+        "application/vnd.ipld.car" to "car",
+        "application/vnd.ipunplugged.rcprofile" to "rcprofile",
+        "application/vnd.irepository.package+xml" to "irp",
+        "application/vnd.is-xpr" to "xpr",
     )
 
 /**
