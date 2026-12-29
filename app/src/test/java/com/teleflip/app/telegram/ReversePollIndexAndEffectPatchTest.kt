@@ -3,7 +3,6 @@ package com.teleflip.app.telegram
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.BoundedCache
-import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -105,7 +104,7 @@ class ReversePollIndexAndEffectPatchTest {
     ): MessageModelFlow =
         MessageModelFlow(
             messages = messagesFlow,
-            chats = MutableStateFlow(emptyList<ChatModel>()),
+            findChatById = { null },
             availableMessageEffectIds = MutableStateFlow(emptyList()),
             messageExtractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() }),
             extractMediaFileInfo = { Pair(0, null) },

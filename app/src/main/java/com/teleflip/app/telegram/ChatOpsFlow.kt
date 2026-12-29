@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
@@ -325,6 +326,51 @@ class ChatOpsFlow(
         }
     }
 
+    fun getNetworkStatistics(
+        onlyCurrent: Boolean = false,
+        onResult: (com.teleflip.app.storage.NetworkUsageSummary?, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(null, "Not connected")
+            }
+            return
+        }
+        client.send(TdApi.GetNetworkStatistics(onlyCurrent)) { obj ->
+            val summaryAndError: Pair<com.teleflip.app.storage.NetworkUsageSummary?, String?> =
+                when (obj) {
+                    is TdApi.NetworkStatistics -> NetworkStatisticsMapper.toSummary(obj) to null
+                    is TdApi.Error -> null to obj.message
+                    else -> null to "Unable to load network usage"
+                }
+            scope.launch(Dispatchers.Main) {
+                onResult(summaryAndError.first, summaryAndError.second)
+            }
+        }
+    }
+
+    fun resetNetworkStatistics(onResult: (Boolean, String?) -> Unit) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Not connected")
+            }
+            return
+        }
+        client.send(TdApi.ResetNetworkStatistics()) { obj ->
+            val okAndError: Pair<Boolean, String?> =
+                when (obj) {
+                    is TdApi.Ok -> true to null
+                    is TdApi.Error -> false to obj.message
+                    else -> false to "Unable to reset network statistics"
+                }
+            scope.launch(Dispatchers.Main) {
+                onResult(okAndError.first, okAndError.second)
+            }
+        }
+    }
+
     fun optimizeStorageCache(
         chatIds: LongArray = longArrayOf(),
         mediaCategories: List<StorageMediaCategory> = emptyList(),
@@ -333,6 +379,7 @@ class ChatOpsFlow(
         scope.launch(ioDispatcher) {
             runCatching { VideoNoteCachePruner.pruneCache(context) }
             runCatching { VoiceRecordingCachePruner.pruneCache(context) }
+            runCatching { StagedUploadCachePruner.pruneCache(context) }
         }
         val client = tdClient()
         if (client == null) {

@@ -12,6 +12,7 @@ import com.teleflip.app.R
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -64,13 +65,19 @@ class InvoiceUiAndMenusTest {
                 isOutbound = false,
                 mediaType = MediaType.INVOICE,
                 mediaFilePath = tempPhoto.absolutePath,
-                invoiceTitle = "Sticker Pack",
-                invoiceDescription = "Animated pack",
-                invoiceCurrency = "XTR",
-                invoiceTotalAmount = 50L,
-                invoiceIsTest = true,
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        invoiceTitle = "Sticker Pack",
+                        invoiceDescription = "Animated pack",
+                        invoiceCurrency = "XTR",
+                        invoiceTotalAmount = 50L,
+                        invoiceIsTest = true,
+                    ),
             )
-        val paidInvoice = unpaidStars.copy(id = 2L, invoiceReceiptMessageId = 99L, mediaFilePath = null)
+        val paidInvoice =
+            unpaidStars.copy(id = 2L, mediaFilePath = null).withSecondaryMetadata {
+                it.copy(invoiceReceiptMessageId = 99L)
+            }
         val receipt =
             MessageModel(
                 id = 3L,
@@ -83,10 +90,13 @@ class InvoiceUiAndMenusTest {
                 time = "12:01",
                 isOutbound = false,
                 mediaType = MediaType.PAYMENT_RECEIPT,
-                invoiceTitle = "Sticker Pack",
-                invoiceCurrency = "XTR",
-                invoiceTotalAmount = 50L,
-                paymentReceiptIsRecurring = true,
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        invoiceTitle = "Sticker Pack",
+                        invoiceCurrency = "XTR",
+                        invoiceTotalAmount = 50L,
+                        paymentReceiptIsRecurring = true,
+                    ),
             )
 
         adapter.submitList(listOf(unpaidStars, paidInvoice, receipt))
@@ -185,9 +195,12 @@ class InvoiceUiAndMenusTest {
                 isOutbound = false,
                 mediaType = MediaType.INVOICE,
                 hasBotButtons = true,
-                invoiceTitle = "Theme Pack",
-                invoiceCurrency = "XTR",
-                invoiceTotalAmount = 50L,
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        invoiceTitle = "Theme Pack",
+                        invoiceCurrency = "XTR",
+                        invoiceTotalAmount = 50L,
+                    ),
             )
 
         menus.buttons(invoiceMsg)
@@ -282,9 +295,12 @@ class InvoiceUiAndMenusTest {
                 time = "12:00",
                 isOutbound = false,
                 mediaType = MediaType.INVOICE,
-                invoiceTitle = "Poster",
-                invoiceCurrency = "USD",
-                invoiceTotalAmount = 999L,
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        invoiceTitle = "Poster",
+                        invoiceCurrency = "USD",
+                        invoiceTotalAmount = 999L,
+                    ),
             )
         menus.payments.openInvoice(fiatMsg)
         ShadowLooper.idleMainLooper()
@@ -295,7 +311,7 @@ class InvoiceUiAndMenusTest {
         assertTrue(fiatTitle.contains("official Telegram"))
         fiatDialog.dismiss()
 
-        val paidMsg = fiatMsg.copy(id = 31L, invoiceReceiptMessageId = 32L)
+        val paidMsg = fiatMsg.copy(id = 31L).withSecondaryMetadata { it.copy(invoiceReceiptMessageId = 32L) }
         menus.payments.openInvoice(paidMsg)
         ShadowLooper.idleMainLooper()
         val receiptDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
@@ -356,9 +372,12 @@ class InvoiceUiAndMenusTest {
                 time = "12:00",
                 isOutbound = false,
                 mediaType = MediaType.INVOICE,
-                invoiceTitle = "VIP Bot",
-                invoiceCurrency = "XTR",
-                invoiceTotalAmount = 100L,
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        invoiceTitle = "VIP Bot",
+                        invoiceCurrency = "XTR",
+                        invoiceTotalAmount = 100L,
+                    ),
             )
 
         menus.payments.openInvoice(subInvoiceMsg)

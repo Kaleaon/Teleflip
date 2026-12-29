@@ -19,6 +19,7 @@ import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
@@ -40,7 +41,10 @@ internal fun deleteShareFilesAsync(files: List<File>) {
     if (files.isEmpty()) return
     val snapshot = files.toList()
     shareFileCleanupScope.launch {
-        snapshot.forEach { it.delete() }
+        snapshot.forEach {
+            StagedUploadCachePruner.unmarkActive(it)
+            it.delete()
+        }
     }
 }
 
@@ -399,7 +403,7 @@ class ShareDeepLinkDialogs(
                                     File.createTempFile(
                                         "share_",
                                         ".$ext",
-                                        StorageManager.getCacheDirectory(activity),
+                                        StorageManager.getCacheSubdirectory(activity, StagedUploadCachePruner.SUBDIR_NAME),
                                     )
                                 files.add(file)
                                 val stream =
@@ -491,16 +495,22 @@ class ShareDeepLinkDialogs(
             notify(activity.getString(R.string.share_no_chats), true)
             return
         }
-        showChatPickerDialog(
-            ChatPickerConfig(
-                title = activity.getString(R.string.share_picker_title),
-                subtitle = preview,
-                chats = chats,
-                confirmLabel = "Send",
-                onChatsChosen = { selected -> sendSharedContent(parsed, files, selected) },
-                onCancel = { deleteShareFilesAsync(files) },
-            ),
-        )
+        files.forEach(StagedUploadCachePruner::markActive)
+        try {
+            showChatPickerDialog(
+                ChatPickerConfig(
+                    title = activity.getString(R.string.share_picker_title),
+                    subtitle = preview,
+                    chats = chats,
+                    confirmLabel = "Send",
+                    onChatsChosen = { selected -> sendSharedContent(parsed, files, selected) },
+                    onCancel = { deleteShareFilesAsync(files) },
+                ),
+            )
+        } catch (e: Exception) {
+            files.forEach(StagedUploadCachePruner::unmarkActive)
+            throw e
+        }
         AccessibilityAnnouncer.announce(activity.window?.decorView, activity.getString(R.string.share_choose_chat))
     }
 

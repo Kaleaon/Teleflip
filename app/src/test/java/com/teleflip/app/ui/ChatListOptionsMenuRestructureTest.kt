@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.security.PasscodeManager
@@ -306,5 +307,50 @@ class ChatListOptionsMenuRestructureTest {
         val diagnosticsDialog = ShadowDialog.getLatestDialog() as? DiagnosticsDialog
         assertNotNull("Expected DiagnosticsDialog to open from Settings", diagnosticsDialog)
         diagnosticsDialog!!.dismiss()
+    }
+
+    @Test
+    fun lockAppMenuOptionHiddenWhenPasscodeDisabledAndLocksWhenEnabled() {
+        val disabledActivity = launchReadyActivity(listOf(sampleChat(id = 1L, title = "Mom")))
+        val disabledLockBtn = disabledActivity.findViewById<View>(R.id.btn_quick_lock)
+        assertNotNull(disabledLockBtn)
+        assertEquals(View.GONE, disabledLockBtn.visibility)
+
+        extractOptionsDialogs(disabledActivity).showChatListOptionsMenu()
+        ShadowLooper.idleMainLooper()
+        val disabledDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(disabledDialog)
+        assertFalse(
+            "Lock App must not appear when Passcode Lock is disabled",
+            extractMenuOptions(disabledDialog!!).any { it.title.contains("Lock App") },
+        )
+        disabledDialog.dismiss()
+
+        controller?.pause()?.stop()?.destroy()
+        controller = null
+        ShadowLooper.idleMainLooper()
+
+        PasscodeManager.setPasscode(context, "1234")
+        assertTrue(PasscodeManager.unlock(context, "1234"))
+        val enabledActivity = launchReadyActivity(listOf(sampleChat(id = 1L, title = "Mom")))
+        val enabledLockBtn = enabledActivity.findViewById<View>(R.id.btn_quick_lock)
+        assertNotNull(enabledLockBtn)
+        assertEquals(View.VISIBLE, enabledLockBtn.visibility)
+        assertEquals("Lock app", enabledLockBtn.contentDescription?.toString())
+
+        extractOptionsDialogs(enabledActivity).showChatListOptionsMenu()
+        ShadowLooper.idleMainLooper()
+        val enabledDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull(enabledDialog)
+        val options = extractMenuOptions(enabledDialog!!)
+        val lockOption = options.firstOrNull { it.title.contains("Lock App") }
+        assertNotNull("Lock App option should appear when Passcode Lock is enabled", lockOption)
+
+        enabledDialog.dismiss()
+        lockOption!!.action()
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("Lock App should lock PasscodeManager", PasscodeManager.isLocked(context))
+        assertEquals(Screen.PASSCODE_LOCK, enabledActivity.currentScreen)
     }
 }

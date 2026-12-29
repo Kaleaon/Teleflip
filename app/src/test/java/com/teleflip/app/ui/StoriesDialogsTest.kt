@@ -51,6 +51,8 @@ class StoriesDialogsTest {
     private lateinit var telegramManager: TelegramManager
     private lateinit var dialogs: StoriesDialogs
     private val notifications = mutableListOf<Pair<String, Boolean>>()
+    private val openedUrls = mutableListOf<String>()
+    private val openedLocations = mutableListOf<Pair<Double, Double>>()
 
     private val host =
         object : StoriesHost {
@@ -63,11 +65,24 @@ class StoriesDialogsTest {
                 onStepAdjacent: ((Int) -> Boolean)?,
                 onOptions: (() -> Unit)?,
             ): MediaViewerDialog = error("MediaViewer not expected in text fallback tests")
+
+            override fun openUrl(url: String) {
+                openedUrls.add(url)
+            }
+
+            override fun openLocation(
+                latitude: Double,
+                longitude: Double,
+            ) {
+                openedLocations.add(latitude to longitude)
+            }
         }
 
     @Before
     fun setUp() {
         notifications.clear()
+        openedUrls.clear()
+        openedLocations.clear()
         activity = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().get()
         activity.setTheme(R.style.Theme_TeleFlip)
         telegramManager = mock(TelegramManager::class.java)
@@ -767,6 +782,200 @@ class StoriesDialogsTest {
         } finally {
             succeededPostFile.delete()
         }
+    }
+
+    @Test
+    fun storyActionsOmitsLinksAndLocationsOptionForPlainStory() {
+        val poster = samplePoster()
+        val detail =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.LIVE,
+                caption = "Just a plain story",
+                dateSeconds = 2000,
+            )
+        val showMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryTextDialog",
+                StorySummary.PosterSummary::class.java,
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+            )
+        showMethod.isAccessible = true
+        showMethod.invoke(dialogs, poster, "Alice", 0, detail)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val textDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val actionsMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val labels = optionLabels(actionsMenu)
+        assertTrue(labels.none { it.contains("link", ignoreCase = true) || it.contains("location", ignoreCase = true) })
+    }
+
+    @Test
+    fun storyActionsRequiresConfirmationForUrlsAndLaunchesLocations() {
+        val poster = samplePoster()
+        val detail =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.LIVE,
+                caption = "Check this out",
+                dateSeconds = 2000,
+                links = listOf(StorySummary.StoryLink("https://example.com/story", "Example")),
+                locations = listOf(StorySummary.StoryLocation(35.65858, 139.74543, "Tokyo Tower", "Minato, Tokyo")),
+            )
+        val showMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "showStoryTextDialog",
+                StorySummary.PosterSummary::class.java,
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+            )
+        showMethod.isAccessible = true
+        showMethod.invoke(dialogs, poster, "Alice", 0, detail)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val textDialog = ShadowDialog.getLatestDialog() as PromptDialog
+        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val actionsMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val actionLabels = optionLabels(actionsMenu)
+        val interactiveIdx = actionLabels.indexOfFirst { it.contains("Links & locations (2)") }
+        assertTrue("Expected Links & locations entry in $actionLabels", interactiveIdx >= 0)
+
+        // Open picker and click link -> must show confirmation dialog first
+        actionsMenu.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(interactiveIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val picker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val pickerLabels = optionLabels(picker)
+        assertTrue(pickerLabels.any { it.contains("Example") })
+        assertTrue(pickerLabels.any { it.contains("Tokyo Tower") })
+
+        val linkIdx = pickerLabels.indexOfFirst { it.contains("Example") }
+        picker.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(linkIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        // Cancel must NOT invoke host.openUrl
+        val cancelConfirm = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(listOf("Cancel", "Confirm"), optionLabels(cancelConfirm))
+        cancelConfirm.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(0)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("Cancel must not open URL", openedUrls.isEmpty())
+
+        // Re-open actions -> picker -> link -> Confirm invokes host.openUrl
+        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        (ShadowDialog.getLatestDialog() as OptionsMenuDialog)
+            .findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(interactiveIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        (ShadowDialog.getLatestDialog() as OptionsMenuDialog)
+            .findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(linkIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        confirmDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(1)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(listOf("https://example.com/story"), openedUrls)
+
+        // Re-open actions -> picker -> location launches host.openLocation directly
+        textDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        (ShadowDialog.getLatestDialog() as OptionsMenuDialog)
+            .findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(interactiveIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val locPicker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val locIdx = optionLabels(locPicker).indexOfFirst { it.contains("Tokyo Tower") }
+        locPicker.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(locIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(listOf(35.65858 to 139.74543), openedLocations)
+    }
+
+    @Test
+    fun photoStoryActionsMenuExposesOpenLinkViaMediaViewerOptions() {
+        val poster = samplePoster()
+        val detail =
+            StorySummary.StoryDetail(
+                kind = StorySummary.StoryKind.PHOTO,
+                caption = "Photo with link",
+                dateSeconds = 2000,
+                localPath = "/tmp/story.jpg",
+                links = listOf(StorySummary.StoryLink("https://example.org/photo")),
+            )
+        var capturedOptions: (() -> Unit)? = null
+        val mediaUrls = mutableListOf<String>()
+        val mediaDialogs =
+            StoriesDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isErr -> notifications.add(msg to isErr) },
+                commitInputEngines = {},
+                host =
+                    object : StoriesHost {
+                        override fun launchStoryPicker(mimeType: String) = Unit
+
+                        override fun takePickerUriPermission(uri: Uri): Boolean = true
+
+                        override fun openMediaViewer(
+                            msg: MessageModel,
+                            onStepAdjacent: ((Int) -> Boolean)?,
+                            onOptions: (() -> Unit)?,
+                        ): MediaViewerDialog {
+                            capturedOptions = onOptions
+                            return mock(MediaViewerDialog::class.java)
+                        }
+
+                        override fun openUrl(url: String) {
+                            mediaUrls.add(url)
+                        }
+                    },
+            )
+
+        val displayMethod =
+            StoriesDialogs::class.java.getDeclaredMethod(
+                "displayStoryDetail",
+                StorySummary.PosterSummary::class.java,
+                String::class.java,
+                Int::class.javaPrimitiveType,
+                StorySummary.StoryDetail::class.java,
+            )
+        displayMethod.isAccessible = true
+        displayMethod.invoke(mediaDialogs, poster, "Alice", 0, detail)
+        assertNotNull("Expected MediaViewer onOptions callback", capturedOptions)
+
+        capturedOptions!!.invoke()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val actionsMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val labels = optionLabels(actionsMenu)
+        val openLinkIdx = labels.indexOfFirst { it.contains("Open link") }
+        assertTrue("Expected Open link action in photo story menu: $labels", openLinkIdx >= 0)
+
+        actionsMenu.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(openLinkIdx)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val picker = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        picker.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(0)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val confirmDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        confirmDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+            .findViewHolderForAdapterPosition(1)?.itemView?.performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(listOf("https://example.org/photo"), mediaUrls)
     }
 
     private inline fun <reified T> awaitLatestDialog(timeoutMs: Long = 5_000L): T? {

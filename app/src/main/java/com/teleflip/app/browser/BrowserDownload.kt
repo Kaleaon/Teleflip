@@ -132,6 +132,7 @@ object BrowserDownload {
             "portpkg",
             "preminet",
             "cryptonote",
+            "wspolicy",
         )
 
     /**
@@ -508,7 +509,7 @@ object BrowserDownload {
                 // The sidecar learns a size stated now; a
                 // known size is never forgotten for an
                 // unknown one.
-                if (identity.second < 0 && contentLength >= 0) {
+                if (identity != null && identity.second < 0 && contentLength >= 0) {
                     DownloadIdentity.writeIdentity(candidate, url, contentLength)
                 }
                 return candidate
@@ -2775,6 +2776,37 @@ private val mimeExtensions =
         "application/voucher-cms+json" to "vcj",
         "application/watcherinfo+xml" to "wif",
         "application/wsdl+xml" to "wsdl",
+        // The next application companions: a WS-Policy,
+        // Lotus 1-2-3, bcpio, CDF, CDLink, COMSOL, font,
+        // PCF font, GanttProject, graphing calculator,
+        // GNU tar or compressed GNU tar, HWP, ICA, Info,
+        // Internet signup, iPhone, Jmol, LyX, LZH, LZX,
+        // or FrameMaker file named without an extension
+        // saved extensionless (the XML type as plain xml
+        // by its suffix), and nothing opens it by
+        // extension.
+        "application/wspolicy+xml" to "wspolicy",
+        "application/x-123" to "wk",
+        "application/x-bcpio" to "bcpio",
+        "application/x-cdf" to "cdf",
+        "application/x-cdlink" to "vcd",
+        "application/x-comsol" to "mph",
+        "application/x-font" to "pfa",
+        "application/x-font-pcf" to "pcf",
+        "application/x-ganttproject" to "gan",
+        "application/x-graphing-calculator" to "gcf",
+        "application/x-gtar" to "gtar",
+        "application/x-gtar-compressed" to "tgz",
+        "application/x-hwp" to "hwp",
+        "application/x-ica" to "ica",
+        "application/x-info" to "info",
+        "application/x-internet-signup" to "ins",
+        "application/x-iphone" to "iii",
+        "application/x-jmol" to "jmz",
+        "application/x-lyx" to "lyx",
+        "application/x-lzh" to "lzh",
+        "application/x-lzx" to "lzx",
+        "application/x-maker" to "frm",
     )
 
 /**

@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.share.ShareIntentParser
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
 
@@ -40,6 +41,7 @@ internal class ShareContentSender(
             deleteShareFilesAsync(files)
             return
         }
+        files.forEach(StagedUploadCachePruner::markActive)
         val deleteAfterAll =
             parsed is ShareIntentParser.ParsedShare.MultiFileShare &&
                 parsed.kind == ShareIntentParser.ShareFileKind.Image &&
@@ -197,6 +199,7 @@ internal class ShareContentSender(
     }
 
     private fun finishDelivery(state: DeliveryState) {
+        state.files.forEach(StagedUploadCachePruner::unmarkActive)
         if (state.deleteFilesOnComplete || state.succeededChats.isEmpty()) {
             deleteShareFilesAsync(state.files)
         }

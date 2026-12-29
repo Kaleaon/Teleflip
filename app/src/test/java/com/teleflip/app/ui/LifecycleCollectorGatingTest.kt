@@ -11,11 +11,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.ActiveGroupCall
 import com.teleflip.app.model.CallState
 import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.FolderUnreadCount
+import com.teleflip.app.model.GroupCallSummary
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.SavedMessagesFilter
@@ -93,6 +95,8 @@ class LifecycleCollectorGatingTest {
         val messageLoadStates = MutableStateFlow<Map<MessageLoadKey, LoadState>>(emptyMap())
         val downloadProgress = MutableStateFlow<Map<Int, DownloadProgress>>(emptyMap())
         val activeCall = MutableStateFlow<ActiveCall?>(null)
+        val activeGroupCall = MutableStateFlow<ActiveGroupCall?>(null)
+        val groupCallSummaries = MutableStateFlow<Map<Int, GroupCallSummary>>(emptyMap())
         val chatActions = MutableStateFlow<Map<Long, String>>(emptyMap())
         val userStatuses = MutableStateFlow<Map<Long, TdApi.UserStatus>>(emptyMap())
         val activeSavedMessagesFilter = MutableStateFlow(SavedMessagesFilter())
@@ -119,6 +123,8 @@ class LifecycleCollectorGatingTest {
             `when`(tm.messageLoadStates).thenReturn(messageLoadStates)
             `when`(tm.downloadProgress).thenReturn(downloadProgress)
             `when`(tm.activeCall).thenReturn(activeCall)
+            `when`(tm.activeGroupCall).thenReturn(activeGroupCall)
+            `when`(tm.groupCallSummaries).thenReturn(groupCallSummaries)
             `when`(tm.chatActions).thenReturn(chatActions)
             `when`(tm.userStatuses).thenReturn(userStatuses)
             `when`(tm.activeSavedMessagesFilter).thenReturn(activeSavedMessagesFilter)

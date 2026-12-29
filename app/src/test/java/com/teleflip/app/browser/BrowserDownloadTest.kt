@@ -8310,4 +8310,63 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesWspolicyToMakerCompanions() {
+        // The next application types were missing: a
+        // WS-Policy, Lotus 1-2-3, bcpio, CDF, CDLink,
+        // COMSOL, font, PCF font, GanttProject, graphing
+        // calculator, GNU tar or compressed GNU tar, HWP,
+        // ICA, Info, Internet signup, iPhone, Jmol, LyX,
+        // LZH, LZX, or FrameMaker file served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless
+        // (the XML type as plain xml by its suffix), and
+        // nothing opens it by extension. A name already
+        // carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/wspolicy+xml" to "wspolicy",
+                "application/x-123" to "wk",
+                "application/x-bcpio" to "bcpio",
+                "application/x-cdf" to "cdf",
+                "application/x-cdlink" to "vcd",
+                "application/x-comsol" to "mph",
+                "application/x-font" to "pfa",
+                "application/x-font-pcf" to "pcf",
+                "application/x-ganttproject" to "gan",
+                "application/x-graphing-calculator" to "gcf",
+                "application/x-gtar" to "gtar",
+                "application/x-gtar-compressed" to "tgz",
+                "application/x-hwp" to "hwp",
+                "application/x-ica" to "ica",
+                "application/x-info" to "info",
+                "application/x-internet-signup" to "ins",
+                "application/x-iphone" to "iii",
+                "application/x-jmol" to "jmz",
+                "application/x-lyx" to "lyx",
+                "application/x-lzh" to "lzh",
+                "application/x-lzx" to "lzx",
+                "application/x-maker" to "frm",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.wspolicy",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/wspolicy+xml",
+            ),
+        )
+        assertEquals(
+            "data.wspolicy",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.wspolicy",
+                null,
+                "application/wspolicy+xml",
+            ),
+        )
+    }
 }

@@ -41,6 +41,7 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
+import com.teleflip.app.telegram.defaultMessageAutoDeleteTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -127,7 +128,7 @@ class SettingsRenderFlow(
         val keepMedia: com.teleflip.app.storage.KeepMediaDuration,
         val mediaCacheMaxBytes: Long,
         val chatCacheMaxBytes: Long,
-        val saveEnabled: Boolean,
+        val saveSummary: String,
     )
 
     private var pendingInitialCategory: SettingsCategory? = null
@@ -355,6 +356,9 @@ class SettingsRenderFlow(
     ) {
         val btnTelegramPrivacy = container.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnArchiveMuteNonContacts = container.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
+        val btnKeepUnmutedArchived = container.findViewById<Button>(R.id.btn_keep_unmuted_archived)
+        val btnKeepFolderChatsArchived = container.findViewById<Button>(R.id.btn_keep_folder_chats_archived)
+        val btnDefaultAutoDelete = container.findViewById<Button>(R.id.btn_default_auto_delete)
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
@@ -364,7 +368,19 @@ class SettingsRenderFlow(
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
 
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
-        bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
+        bindArchiveSettingsButtons(
+            activity = activity,
+            stateA = stateA,
+            dialogsA = dialogsA,
+            buttons =
+                ArchiveSettingsButtons(
+                    archiveMute = btnArchiveMuteNonContacts,
+                    keepUnmuted = btnKeepUnmutedArchived,
+                    keepFolderChats = btnKeepFolderChatsArchived,
+                ),
+            binding = binding,
+        )
+        bindDefaultAutoDeleteButton(activity, stateA, dialogsA, btnDefaultAutoDelete, binding)
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
@@ -436,16 +452,26 @@ class SettingsRenderFlow(
             recreateInAppearanceCategory(R.id.btn_theme)
         }
 
-        // Night mode (parity §3.2): cycle Off / On / Auto like the
-        // theme button; stores the mode and recreates so
-        // ThemeApplier resolves the effective palette (Auto darkens
-        // a light palette 8 PM-7 AM). The manual palette choice is
-        // never rewritten, so Off restores it exactly.
-        btnNightMode?.text = str(R.string.ui_settings_night_mode, NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity)))
+        // Night mode (parity §3.2): opens a keypad menu with Off, On,
+        // System Default, Scheduled, and custom Start/End Hour pickers;
+        // stores the mode/schedule and recreates so ThemeApplier resolves
+        // the effective palette. The manual palette choice is never
+        // rewritten, so Off restores it exactly.
+        btnNightMode?.text =
+            str(
+                R.string.ui_settings_night_mode,
+                NightModePolicy.labelFor(
+                    id = ThemeApplier.currentNightModeId(activity),
+                    startHour = ThemeApplier.currentNightStartHour(activity),
+                    endHour = ThemeApplier.currentNightEndHour(activity),
+                ),
+            )
         btnNightMode?.setOnClickListener {
-            val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
-            ThemeApplier.storeNightMode(activity, next.id)
-            recreateInAppearanceCategory(R.id.btn_night_mode)
+            showNightModeSettingsDialog(
+                activity = activity,
+                onApplied = { recreateInAppearanceCategory(R.id.btn_night_mode) },
+                onCancel = { btnNightMode.post { btnNightMode.requestFocus() } },
+            )
         }
 
         // Font size (parity B6): cycle button like Theme — stores
@@ -531,6 +557,7 @@ class SettingsRenderFlow(
         val btnChatCacheSize = container.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = container.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnStorageUsage = container.findViewById<Button>(R.id.btn_storage_usage)
+        val btnNetworkUsage = container.findViewById<Button>(R.id.btn_network_usage)
         val btnClearCache = container.findViewById<Button>(R.id.btn_clear_cache)
         val btnVoiceModel = container.findViewById<Button>(R.id.btn_voice_model)
 
@@ -550,7 +577,10 @@ class SettingsRenderFlow(
                                 keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(activity),
                                 mediaCacheMaxBytes = com.teleflip.app.storage.StorageManager.getMediaCacheMaxBytes(activity),
                                 chatCacheMaxBytes = stateA.telegramManager().getChatCacheMaxBytes(),
-                                saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity),
+                                saveSummary =
+                                    com.teleflip.app.storage.AutoSaveGalleryPolicy.formatSettingsSummary(
+                                        com.teleflip.app.storage.StorageManager.getAutoSaveGalleryConfig(activity),
+                                    ),
                             )
                         }
                     if (binding.isUnbound || activity.isDestroyed) return@launch
@@ -566,9 +596,7 @@ class SettingsRenderFlow(
                     btnKeepMedia?.text = str(R.string.ui_settingsrenderflow_keep_media, snapshot.keepMedia.label)
                     btnMediaCacheLimit?.text = str(R.string.ui_settings_media_cache_limit, MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes))
                     btnChatCacheSize?.text = str(R.string.ui_settingsrenderflow_chat_cache_size, ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes))
-                    val saveState = str(if (snapshot.saveEnabled) R.string.ui_on else R.string.ui_off)
-                    btnSaveToGallery?.text = str(R.string.ui_settings_save_to_downloads, saveState)
-                    applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
+                    btnSaveToGallery?.text = str(R.string.ui_settings_save_to_downloads, snapshot.saveSummary)
                 }
         }
         updateStorageLabels()
@@ -587,19 +615,12 @@ class SettingsRenderFlow(
         btnKeepMedia?.setOnClickListener { dialogsA.storageSettingsDialogs().showKeepMediaDialog { updateStorageLabels() } }
         btnMediaCacheLimit?.setOnClickListener { dialogsA.storageSettingsDialogs().showMediaCacheLimitDialog { updateStorageLabels() } }
         btnChatCacheSize?.setOnClickListener { dialogsA.storageSettingsDialogs().showChatCacheSizeDialog { updateStorageLabels() } }
-        btnSaveToGallery?.setOnClickListener {
-            val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity)
-            com.teleflip.app.storage.StorageManager.setSaveToDownloadsEnabled(activity, newState)
-            updateStorageLabels()
-            if (newState) {
-                dialogsA.storageSettingsDialogs().requestPublicDownloadsPermission()
-                actionsA.showToast("Automatic save to downloads enabled", false)
-            } else {
-                actionsA.showToast("Automatic save to downloads disabled", false)
-            }
-        }
+        btnSaveToGallery?.setOnClickListener { dialogsA.storageSettingsDialogs().showSaveToDownloadsDialog { updateStorageLabels() } }
         btnStorageUsage?.setOnClickListener {
             dialogsA.storageSettingsDialogs().showStorageUsageDialog { updateStorageLabels() }
+        }
+        btnNetworkUsage?.setOnClickListener {
+            dialogsA.storageSettingsDialogs().showNetworkUsageDialog()
         }
         btnClearCache?.setOnClickListener {
             stateA.telegramManager().clearMediaCache { _, freed ->
@@ -1046,6 +1067,51 @@ private fun bindDeleteSyncedContactsButton(
     }
 }
 
+private fun bindDefaultAutoDeleteButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnDefaultAutoDelete: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnDefaultAutoDelete == null) return
+    var currentSeconds: Int? = null
+    stateA.telegramManager().features.defaultMessageAutoDeleteTime { result ->
+        result.onSuccess { timer ->
+            activity.runOnUiThread {
+                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                currentSeconds = timer.time
+                btnDefaultAutoDelete.text =
+                    btnDefaultAutoDelete.context.getString(
+                        R.string.ui_settingsrenderflow_default_auto_delete,
+                        PrivacyRulePolicy.formatDefaultAutoDelete(timer.time),
+                    )
+            }
+        }
+    }
+    btnDefaultAutoDelete.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.openDefaultAutoDeleteTimer(
+            cachedSeconds = currentSeconds,
+            onUpdated = { updatedSeconds ->
+                currentSeconds = updatedSeconds
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnDefaultAutoDelete.text =
+                        btnDefaultAutoDelete.context.getString(
+                            R.string.ui_settingsrenderflow_default_auto_delete,
+                            PrivacyRulePolicy.formatDefaultAutoDelete(updatedSeconds),
+                        )
+                    btnDefaultAutoDelete.post { btnDefaultAutoDelete.requestFocus() }
+                }
+            },
+            onCancel = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnDefaultAutoDelete.post { btnDefaultAutoDelete.requestFocus() }
+                }
+            },
+        )
+    }
+}
+
 private fun bindAccountTtlButton(
     activity: AppCompatActivity,
     stateA: SettingsRenderStateA,
@@ -1290,70 +1356,123 @@ private fun showQuickReactionDialog(
     ).show()
 }
 
-private fun bindArchiveMuteNonContactsButton(
+private data class ArchiveSettingsButtons(
+    val archiveMute: Button?,
+    val keepUnmuted: Button?,
+    val keepFolderChats: Button?,
+)
+
+private fun renderArchiveButtonLabels(
+    activity: AppCompatActivity,
+    binding: SettingsBinding,
+    buttons: ArchiveSettingsButtons,
+    settings: TdApi.ArchiveChatListSettings?,
+    isAvailable: Boolean?,
+) {
+    if (binding.isUnbound || activity.isDestroyed) return
+    if (isAvailable == false) {
+        buttons.archiveMute?.text =
+            "📥 ${PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)}"
+    } else if (isAvailable == true && settings != null) {
+        buttons.archiveMute?.text =
+            "📥 ${PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                available = true,
+            )}"
+    }
+    if (settings != null) {
+        buttons.keepUnmuted?.text =
+            "📌 ${PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(settings.keepUnmutedChatsArchived)}"
+        buttons.keepFolderChats?.text =
+            "🗂️ ${PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(settings.keepChatsFromFoldersArchived)}"
+    }
+}
+
+private fun restoreArchiveButtonFocus(
+    activity: AppCompatActivity,
+    binding: SettingsBinding,
+    button: Button,
+) {
+    if (!binding.isUnbound && !activity.isDestroyed) {
+        button.post { button.requestFocus() }
+    }
+}
+
+private fun bindArchiveSettingsButtons(
     activity: AppCompatActivity,
     stateA: SettingsRenderStateA,
     dialogsA: SettingsRenderDialogsA,
-    btnArchiveMute: Button?,
+    buttons: ArchiveSettingsButtons,
     binding: SettingsBinding,
 ) {
-    if (btnArchiveMute == null) return
+    if (buttons.archiveMute == null && buttons.keepUnmuted == null && buttons.keepFolderChats == null) return
     var currentSettings: TdApi.ArchiveChatListSettings? = null
     var isAvailable: Boolean? = null
-    stateA.telegramManager().features.canArchiveAndMuteNonContacts { canResult ->
-        canResult.onSuccess { available ->
-            if (!available) {
-                activity.runOnUiThread {
-                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                    isAvailable = false
-                    btnArchiveMute.text =
-                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
-                }
-                return@onSuccess
-            }
-            stateA.telegramManager().features.archiveChatListSettings { settingsResult ->
-                activity.runOnUiThread {
-                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                    isAvailable = true
-                    settingsResult.onSuccess { settings ->
-                        currentSettings = settings
-                        btnArchiveMute.text =
-                            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
-                                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
-                                available = true,
-                            )
-                    }
+    var hasUserUpdated = false
+
+    fun renderLabels() {
+        renderArchiveButtonLabels(activity, binding, buttons, currentSettings, isAvailable)
+    }
+
+    val features = stateA.telegramManager().features
+    features.archiveChatListSettings { settingsResult ->
+        activity.runOnUiThread {
+            if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+            settingsResult.onSuccess { settings ->
+                if (!hasUserUpdated) {
+                    currentSettings = settings
+                    renderLabels()
                 }
             }
         }
     }
-    btnArchiveMute.setOnClickListener {
+    features.canArchiveAndMuteNonContacts { canResult ->
+        activity.runOnUiThread {
+            if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+            canResult.onSuccess { available ->
+                isAvailable = available
+                renderLabels()
+            }
+        }
+    }
+
+    buttons.archiveMute?.setOnClickListener {
         dialogsA.featureMenus().privacyMenus.toggleArchiveAndMuteNonContacts(
             cachedSettings = currentSettings,
             available = isAvailable,
             onUpdated = { updated ->
                 currentSettings = updated
                 isAvailable = true
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnArchiveMute.text =
-                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
-                            enabled = updated.archiveAndMuteNewChatsFromUnknownUsers,
-                            available = true,
-                        )
-                }
+                hasUserUpdated = true
+                renderLabels()
             },
             onUnavailable = {
                 isAvailable = false
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnArchiveMute.text =
-                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
-                }
+                renderLabels()
             },
-            onDone = {
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnArchiveMute.post { btnArchiveMute.requestFocus() }
-                }
+            onDone = { restoreArchiveButtonFocus(activity, binding, buttons.archiveMute) },
+        )
+    }
+    buttons.keepUnmuted?.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleKeepUnmutedChatsArchived(
+            cachedSettings = currentSettings,
+            onUpdated = { updated ->
+                currentSettings = updated
+                hasUserUpdated = true
+                renderLabels()
             },
+            onDone = { restoreArchiveButtonFocus(activity, binding, buttons.keepUnmuted) },
+        )
+    }
+    buttons.keepFolderChats?.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleKeepChatsFromFoldersArchived(
+            cachedSettings = currentSettings,
+            onUpdated = { updated ->
+                currentSettings = updated
+                hasUserUpdated = true
+                renderLabels()
+            },
+            onDone = { restoreArchiveButtonFocus(activity, binding, buttons.keepFolderChats) },
         )
     }
 }
