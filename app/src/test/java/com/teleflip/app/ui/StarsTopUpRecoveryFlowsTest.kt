@@ -12,6 +12,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.InvoicePaymentPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.StarSubscriptionPolicy
 import com.teleflip.app.telegram.AuthState
@@ -68,9 +69,12 @@ class StarsTopUpRecoveryFlowsTest {
             isOutbound = false,
             status = MessageStatus.SENT,
             mediaType = MediaType.INVOICE,
-            invoiceTitle = "Theme Pack",
-            invoiceCurrency = "XTR",
-            invoiceTotalAmount = 75L,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    invoiceTitle = "Theme Pack",
+                    invoiceCurrency = "XTR",
+                    invoiceTotalAmount = 75L,
+                ),
         )
 
     private val botSubscriptionInvoiceMessage =
@@ -83,9 +87,12 @@ class StarsTopUpRecoveryFlowsTest {
             isOutbound = false,
             status = MessageStatus.SENT,
             mediaType = MediaType.INVOICE,
-            invoiceTitle = "VIP Bot Plan",
-            invoiceCurrency = "XTR",
-            invoiceTotalAmount = 100L,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    invoiceTitle = "VIP Bot Plan",
+                    invoiceCurrency = "XTR",
+                    invoiceTotalAmount = 100L,
+                ),
         )
 
     @Before

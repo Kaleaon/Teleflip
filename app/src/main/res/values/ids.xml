@@ -26,6 +26,7 @@
     <item name="action_message_open_link" type="id" />
 
     <item name="action_search_jump" type="id" />
+    <item name="action_search_remove_recent_chat" type="id" />
 
     <item name="tv_search_softkey_left" type="id" />
     <item name="tv_search_softkey_center" type="id" />

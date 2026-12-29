@@ -27,6 +27,7 @@ import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
@@ -605,98 +606,151 @@ class VideoNoteRecorderTest {
         }
     }
 
-    private data class Camera2Env(
-        val characteristics: CameraCharacteristics,
-        val device: CameraDevice,
-        val session: CameraCaptureSession,
-        val recorderSurface: Surface,
-    )
+    @Test
+    fun startRecording_lateOnOpenedAfterTimeoutClosesCameraDeviceOnce() {
+        val env = mockCamera2Environment(listOf(384 to 384))
+        val capturedCallback = AtomicReference<CameraDevice.StateCallback?>()
+        val recorder =
+            createRecorder(env).apply {
+                cameraLifecycleHelper.callbackTimeoutMs = 25L
+                cameraOpener = { _, callback, _ -> capturedCallback.set(callback) }
+            }
 
-    private fun mockCamera2Environment(dimensions: List<Pair<Int, Int>>): Camera2Env {
-        val characteristics =
-            mockCharacteristics(
-                CameraCharacteristics.LENS_FACING_FRONT,
-                dimensions.map { (w, h) -> Size(w, h) },
-            )
-        val device = mock(CameraDevice::class.java)
-        val session = mock(CameraCaptureSession::class.java)
-        val recorderSurface = mock(Surface::class.java)
-        return Camera2Env(characteristics, device, session, recorderSurface)
+        val started = startAndAwait(recorder)
+
+        assertFalse(started)
+        assertFalse(recorder.isRecording())
+        assertNull(recorder.cameraDevice)
+        assertNotNull("Expected cameraOpener callback to be captured", capturedCallback.get())
+
+        capturedCallback.get()!!.onOpened(env.device)
+
+        verify(env.device, times(1)).close()
+        assertNull(recorder.cameraDevice)
     }
 
-    private fun mockCharacteristics(
-        lensFacing: Int,
-        outputSizes: List<Size>,
-        sensorOrientation: Int = 270,
-    ): CameraCharacteristics {
-        val characteristics = mock(CameraCharacteristics::class.java)
-        val streamMap = mock(StreamConfigurationMap::class.java)
-        `when`(streamMap.getOutputSizes(MediaRecorder::class.java)).thenReturn(outputSizes.toTypedArray())
-        `when`(characteristics.get(CameraCharacteristics.LENS_FACING)).thenReturn(lensFacing)
-        `when`(characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)).thenReturn(sensorOrientation)
-        `when`(characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)).thenReturn(streamMap)
-        return characteristics
+    @Test
+    fun startRecording_lateOnConfiguredAfterTimeoutClosesCaptureSessionOnce() {
+        val tempDir = Files.createTempDirectory("videonote_session_timeout").toFile()
+        try {
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val capturedCallback = AtomicReference<CameraCaptureSession.StateCallback?>()
+            val recorder =
+                createRecorder(env, outputDir = tempDir).apply {
+                    cameraLifecycleHelper.callbackTimeoutMs = 25L
+                    captureSessionCreator = { _, _, callback, _ -> capturedCallback.set(callback) }
+                }
+
+            val started = startAndAwait(recorder)
+
+            assertFalse(started)
+            assertFalse(recorder.isRecording())
+            assertNull(recorder.captureSession)
+            assertNull(recorder.cameraDevice)
+            assertNotNull("Expected captureSessionCreator callback to be captured", capturedCallback.get())
+            verify(env.device, times(1)).close()
+
+            capturedCallback.get()!!.onConfigured(env.session)
+
+            verify(env.session, times(1)).close()
+            assertNull(recorder.captureSession)
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
+}
 
-    private fun mockMediaRecorder(recorderSurface: Surface = mock(Surface::class.java)): MediaRecorder =
-        mock(MediaRecorder::class.java).apply {
-            `when`(surface).thenReturn(recorderSurface)
-        }
+private data class Camera2Env(
+    val characteristics: CameraCharacteristics,
+    val device: CameraDevice,
+    val session: CameraCaptureSession,
+    val recorderSurface: Surface,
+)
 
-    private fun createRecorder(
-        env: Camera2Env,
-        mockMediaRecorder: MediaRecorder = mockMediaRecorder(env.recorderSurface),
-        outputDir: File = File("/tmp"),
-    ): VideoNoteRecorder =
-        VideoNoteRecorder(mock(Context::class.java)).apply {
-            cameraIdListProvider = { arrayOf("0") }
-            cameraCharacteristicsProvider = { env.characteristics }
-            cameraOpener = { _, callback, _ -> callback.onOpened(env.device) }
-            captureSessionCreator = { _, _, callback, _ -> callback.onConfigured(env.session) }
-            recordRequestStarter = { _, _, _, _ -> }
-            cameraHandlerProvider = { mock(Handler::class.java) }
-            mediaRecorderFactory = { mockMediaRecorder }
-            outputDirProvider = { outputDir }
-        }
-
-    private fun startAndAwait(
-        recorder: VideoNoteRecorder,
-        preview: Surface = mock(Surface::class.java),
-    ): Boolean {
-        val latch = CountDownLatch(1)
-        val result = AtomicBoolean(false)
-        recorder.startRecording(
-            preview = preview,
-            onTick = {},
-            onAutoStop = {},
-            onStarted = { ok ->
-                result.set(ok)
-                latch.countDown()
-            },
+private fun mockCamera2Environment(dimensions: List<Pair<Int, Int>>): Camera2Env {
+    val characteristics =
+        mockCharacteristics(
+            CameraCharacteristics.LENS_FACING_FRONT,
+            dimensions.map { (w, h) -> Size(w, h) },
         )
-        awaitLatchAndIdleMain(latch)
-        return result.get()
+    val device = mock(CameraDevice::class.java)
+    val session = mock(CameraCaptureSession::class.java)
+    val recorderSurface = mock(Surface::class.java)
+    return Camera2Env(characteristics, device, session, recorderSurface)
+}
+
+private fun mockCharacteristics(
+    lensFacing: Int,
+    outputSizes: List<Size>,
+    sensorOrientation: Int = 270,
+): CameraCharacteristics {
+    val characteristics = mock(CameraCharacteristics::class.java)
+    val streamMap = mock(StreamConfigurationMap::class.java)
+    `when`(streamMap.getOutputSizes(MediaRecorder::class.java)).thenReturn(outputSizes.toTypedArray())
+    `when`(characteristics.get(CameraCharacteristics.LENS_FACING)).thenReturn(lensFacing)
+    `when`(characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)).thenReturn(sensorOrientation)
+    `when`(characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)).thenReturn(streamMap)
+    return characteristics
+}
+
+private fun mockMediaRecorder(recorderSurface: Surface = mock(Surface::class.java)): MediaRecorder =
+    mock(MediaRecorder::class.java).apply {
+        `when`(surface).thenReturn(recorderSurface)
     }
 
-    private fun cancelAndAwait(recorder: VideoNoteRecorder) {
-        val latch = CountDownLatch(1)
-        recorder.cancelRecording { latch.countDown() }
-        awaitLatchAndIdleMain(latch)
+private fun createRecorder(
+    env: Camera2Env,
+    mockMediaRecorder: MediaRecorder = mockMediaRecorder(env.recorderSurface),
+    outputDir: File = File("/tmp"),
+): VideoNoteRecorder =
+    VideoNoteRecorder(mock(Context::class.java)).apply {
+        cameraIdListProvider = { arrayOf("0") }
+        cameraCharacteristicsProvider = { env.characteristics }
+        cameraOpener = { _, callback, _ -> callback.onOpened(env.device) }
+        captureSessionCreator = { _, _, callback, _ -> callback.onConfigured(env.session) }
+        recordRequestStarter = { _, _, _, _ -> }
+        cameraHandlerProvider = { mock(Handler::class.java) }
+        mediaRecorderFactory = { mockMediaRecorder }
+        outputDirProvider = { outputDir }
     }
 
-    private fun awaitLatchAndIdleMain(latch: CountDownLatch) {
-        val deadline = System.currentTimeMillis() + 5_000L
-        while (latch.count > 0 && System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            latch.await(10, TimeUnit.MILLISECONDS)
-        }
+private fun startAndAwait(
+    recorder: VideoNoteRecorder,
+    preview: Surface = mock(Surface::class.java),
+): Boolean {
+    val latch = CountDownLatch(1)
+    val result = AtomicBoolean(false)
+    recorder.startRecording(
+        preview = preview,
+        onTick = {},
+        onAutoStop = {},
+        onStarted = { ok ->
+            result.set(ok)
+            latch.countDown()
+        },
+    )
+    awaitLatchAndIdleMain(latch)
+    return result.get()
+}
+
+private fun cancelAndAwait(recorder: VideoNoteRecorder) {
+    val latch = CountDownLatch(1)
+    recorder.cancelRecording { latch.countDown() }
+    awaitLatchAndIdleMain(latch)
+}
+
+private fun awaitLatchAndIdleMain(latch: CountDownLatch) {
+    val deadline = System.currentTimeMillis() + 5_000L
+    while (latch.count > 0 && System.currentTimeMillis() < deadline) {
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("Timed out waiting for VideoNoteRecorder callback", 0L, latch.count)
+        latch.await(10, TimeUnit.MILLISECONDS)
     }
+    shadowOf(Looper.getMainLooper()).idle()
+    assertEquals("Timed out waiting for VideoNoteRecorder callback", 0L, latch.count)
+}
 
-    private fun measureNanos(block: () -> Unit): Long {
-        val start = System.nanoTime()
-        block()
-        return System.nanoTime() - start
-    }
+private fun measureNanos(block: () -> Unit): Long {
+    val start = System.nanoTime()
+    block()
+    return System.nanoTime() - start
 }

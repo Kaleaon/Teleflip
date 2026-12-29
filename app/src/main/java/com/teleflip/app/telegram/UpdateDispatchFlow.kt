@@ -81,6 +81,7 @@ class UpdateDispatchFlow(
         TdApi.NotificationSettingsScope,
         TdApi.ScopeNotificationSettings,
     ) -> Unit,
+    private val handleAutosaveSettingsUpdated: (TdApi.UpdateAutosaveSettings) -> Unit = {},
     private val handleIncomingMessage: (TdApi.Message) -> Unit,
     private val recordChatWallpaper: (Long, TdApi.ChatBackground?) -> Unit,
     private val recordChatTheme: (Long, TdApi.ChatTheme?) -> Unit,
@@ -231,6 +232,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateConnectionState.CONSTRUCTOR -> {
                 val conn = (obj as TdApi.UpdateConnectionState).state
                 handleConnectionState(conn)
+            }
+            TdApi.UpdateAutosaveSettings.CONSTRUCTOR -> {
+                handleAutosaveSettingsUpdated(obj as TdApi.UpdateAutosaveSettings)
             }
             TdApi.UpdateNewChat.CONSTRUCTOR -> {
                 val updateChat = (obj as TdApi.UpdateNewChat).chat
@@ -410,8 +414,7 @@ class UpdateDispatchFlow(
                                             replyCount = replies,
                                             reactions = mappedReactions,
                                             canGetAddedReactions = canGetAdded,
-                                            paidReactors = mappedPaidReactors,
-                                        )
+                                        ).withSecondaryMetadata { meta -> meta.copy(paidReactors = mappedPaidReactors) }
                                     } else {
                                         it
                                     }
@@ -469,7 +472,7 @@ class UpdateDispatchFlow(
                             update.chatId to
                                 existing.map {
                                     if (it.id == update.messageId && it.isOutbound) {
-                                        it.copy(liveLocationViewed = true)
+                                        it.withSecondaryMetadata { meta -> meta.copy(liveLocationViewed = true) }
                                     } else {
                                         it
                                     }
@@ -861,26 +864,28 @@ private fun applyPollToMessage(
     poll: TdApi.Poll,
     resolvedOptions: List<PollOption>,
 ): MessageModel =
-    message.copy(
-        pollQuestion = poll.question.text,
-        pollOptions = resolvedOptions,
-        pollIsAnonymous = poll.isAnonymous,
-        pollIsClosed = poll.isClosed,
-        pollTotalVoters = poll.totalVoterCount,
-        pollMembersOnly = poll.membersOnly,
-        pollVoteRestriction =
-            PollVoteRestrictionLabel.encode(
-                poll.voteRestrictionReason,
-            ),
-        pollCountryCodes =
-            PollCountryCodesLabel.encode(
-                poll.countryCodes,
-            ),
-        pollAllowsRevoting = poll.allowsRevoting,
-        pollCanGetVoters = poll.canGetVoters,
-        pollResultsHidden = !poll.canSeeResults,
-        pollCloseDate = poll.closeDate,
-    )
+    message.withSecondaryMetadata {
+        it.copy(
+            pollQuestion = poll.question.text,
+            pollOptions = resolvedOptions,
+            pollIsAnonymous = poll.isAnonymous,
+            pollIsClosed = poll.isClosed,
+            pollTotalVoters = poll.totalVoterCount,
+            pollMembersOnly = poll.membersOnly,
+            pollVoteRestriction =
+                PollVoteRestrictionLabel.encode(
+                    poll.voteRestrictionReason,
+                ),
+            pollCountryCodes =
+                PollCountryCodesLabel.encode(
+                    poll.countryCodes,
+                ),
+            pollAllowsRevoting = poll.allowsRevoting,
+            pollCanGetVoters = poll.canGetVoters,
+            pollResultsHidden = !poll.canSeeResults,
+            pollCloseDate = poll.closeDate,
+        )
+    }
 
 private fun applySavedMessagesUpdate(
     obj: TdApi.Object,

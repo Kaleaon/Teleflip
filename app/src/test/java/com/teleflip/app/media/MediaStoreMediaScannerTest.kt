@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -179,7 +180,10 @@ class MediaStoreMediaScannerTest {
             val staged = MediaStoreMediaScanner.stageUriToCache(context, uri, "report.pdf")
             assertNotNull(staged)
             assertTrue(staged!!.exists())
-            assertEquals(StorageManager.getCacheDirectory(context).absolutePath, staged.parentFile?.absolutePath)
+            assertEquals(
+                StorageManager.getCacheSubdirectory(context, StagedUploadCachePruner.SUBDIR_NAME).absolutePath,
+                staged.parentFile?.absolutePath,
+            )
             assertTrue(staged.name.endsWith(".pdf"))
             assertArrayEquals(payload, staged.readBytes())
 

@@ -9,8 +9,6 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
-import android.hardware.camera2.params.OutputConfiguration
-import android.hardware.camera2.params.SessionConfiguration
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
@@ -23,13 +21,9 @@ import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.VideoNoteCachePruner
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 /** A finished round video note, ready for `sendVideoNote`. */
 data class VideoNoteRecording(
@@ -68,6 +62,10 @@ class VideoNoteRecorder(private val context: Context) {
 
     @Volatile internal var currentFile: File? = null
 
+    @Volatile internal var cameraThread: HandlerThread? = null
+
+    private var cameraHandler: Handler? = null
+
     private var length: Int = 0
     private var orientationHint: Int = 0
 
@@ -97,8 +95,9 @@ class VideoNoteRecorder(private val context: Context) {
         CameraCaptureSession.StateCallback,
         Handler,
     ) -> Unit = { device, surfaces, callback, handler ->
-        createCaptureSessionCompat(device, surfaces, callback, handler)
+        Camera2LifecycleHelper.createCaptureSessionCompat(device, surfaces, callback, handler)
     }
+    internal val cameraLifecycleHelper = Camera2LifecycleHelper(CAMERA_CALLBACK_TIMEOUT_MS)
     internal var recordRequestStarter: (
         CameraDevice,
         CameraCaptureSession,
@@ -109,7 +108,7 @@ class VideoNoteRecorder(private val context: Context) {
         targets.forEach { requestBuilder.addTarget(it) }
         session.setRepeatingRequest(requestBuilder.build(), null, handler)
     }
-    internal var cameraHandlerProvider: () -> Handler = { sharedCameraHandler }
+    internal var cameraHandlerProvider: () -> Handler = { ensureCameraHandlerOnWorker() }
     internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
     internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, VideoNoteCachePruner.SUBDIR_NAME) }
     internal var workerExecutor: ExecutorService = sharedWorkerExecutor
@@ -207,9 +206,11 @@ class VideoNoteRecorder(private val context: Context) {
             return false
         }
         orientationHint = characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
-        val opened = openCamera(cameraId, mySession) ?: return false
-        if (sessionId.get() != mySession) {
-            runCatching { opened.close() }
+        val handler = cameraHandlerProvider()
+        val opened = openCamera(cameraId, mySession, handler)
+        if (opened == null || sessionId.get() != mySession) {
+            runCatching { opened?.close() }
+            releaseAll(stopRecorder = false)
             return false
         }
         cameraDevice = opened
@@ -278,55 +279,21 @@ class VideoNoteRecorder(private val context: Context) {
     private fun openCamera(
         cameraId: String,
         mySession: Int,
-    ): CameraDevice? {
-        val openedRef = AtomicReference<CameraDevice?>(null)
-        val latch = CountDownLatch(1)
-        val callback =
-            object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    if (sessionId.get() != mySession) {
-                        runCatching { camera.close() }
-                    } else {
-                        openedRef.set(camera)
-                    }
-                    latch.countDown()
+        handler: Handler,
+    ): CameraDevice? =
+        cameraLifecycleHelper.openCamera(
+            cameraId = cameraId,
+            isSessionValid = { sessionId.get() == mySession },
+            onAbandon = { sessionId.compareAndSet(mySession, mySession + 1) },
+            onActiveDeviceLost = { camera ->
+                if (cameraDevice === camera) {
+                    workerExecutor.execute { cancelRecordingOnWorker() }
                 }
-
-                override fun onDisconnected(camera: CameraDevice) {
-                    runCatching { camera.close() }
-                    latch.countDown()
-                    if (cameraDevice === camera) {
-                        workerExecutor.execute { cancelRecordingOnWorker() }
-                    }
-                }
-
-                override fun onError(
-                    camera: CameraDevice,
-                    error: Int,
-                ) {
-                    Log.e(TAG, "CameraDevice error ($error) for camera $cameraId")
-                    runCatching { camera.close() }
-                    latch.countDown()
-                    if (cameraDevice === camera) {
-                        workerExecutor.execute { cancelRecordingOnWorker() }
-                    }
-                }
-            }
-        return try {
-            cameraOpener(cameraId, callback, cameraHandlerProvider())
-            if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                Log.e(TAG, "Timed out waiting for camera $cameraId to open")
-                runCatching { openedRef.getAndSet(null)?.close() }
-                null
-            } else {
-                openedRef.get()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to open camera: ${e.message}")
-            runCatching { openedRef.getAndSet(null)?.close() }
-            null
-        }
-    }
+            },
+            cameraOpener = cameraOpener,
+            handler = handler,
+            tag = TAG,
+        )
 
     internal fun preferredCameraId(): String? {
         val ids = runCatching { cameraIdListProvider() }.getOrNull() ?: return null
@@ -364,7 +331,7 @@ class VideoNoteRecorder(private val context: Context) {
         val recorderSurface = mediaRecorder.surface
         this.recorderSurface = recorderSurface
         val handler = cameraHandlerProvider()
-        val session = createCaptureSessionSync(device, listOf(preview, recorderSurface), handler)
+        val session = createCaptureSessionSync(mySession, device, listOf(preview, recorderSurface), handler)
         if (session == null || sessionId.get() != mySession) {
             runCatching { session?.close() }
             return false
@@ -404,58 +371,20 @@ class VideoNoteRecorder(private val context: Context) {
     }
 
     private fun createCaptureSessionSync(
+        mySession: Int,
         device: CameraDevice,
         surfaces: List<Surface>,
         handler: Handler,
-    ): CameraCaptureSession? {
-        val sessionRef = AtomicReference<CameraCaptureSession?>(null)
-        val latch = CountDownLatch(1)
-        val callback =
-            object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(session: CameraCaptureSession) {
-                    sessionRef.set(session)
-                    latch.countDown()
-                }
-
-                override fun onConfigureFailed(session: CameraCaptureSession) {
-                    Log.e(TAG, "Failed to configure video note CameraCaptureSession")
-                    latch.countDown()
-                }
-            }
-        captureSessionCreator(device, surfaces, callback, handler)
-        if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            Log.e(TAG, "Timed out waiting for video note CameraCaptureSession")
-            runCatching { sessionRef.getAndSet(null)?.close() }
-            return null
-        }
-        return sessionRef.get()
-    }
-
-    private fun createCaptureSessionCompat(
-        device: CameraDevice,
-        surfaces: List<Surface>,
-        callback: CameraCaptureSession.StateCallback,
-        handler: Handler,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val outputs = surfaces.map { OutputConfiguration(it) }
-            val executor = Executor { command -> handler.post(command) }
-            val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, callback)
-            device.createCaptureSession(config)
-        } else {
-            createLegacyCaptureSession(device, surfaces, callback, handler)
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun createLegacyCaptureSession(
-        device: CameraDevice,
-        surfaces: List<Surface>,
-        callback: CameraCaptureSession.StateCallback,
-        handler: Handler,
-    ) {
-        device.createCaptureSession(surfaces, callback, handler)
-    }
+    ): CameraCaptureSession? =
+        cameraLifecycleHelper.createCaptureSession(
+            device = device,
+            surfaces = surfaces,
+            isSessionValid = { sessionId.get() == mySession },
+            onAbandon = { sessionId.compareAndSet(mySession, mySession + 1) },
+            sessionCreator = captureSessionCreator,
+            handler = handler,
+            tag = TAG,
+        )
 
     private fun releaseAll(stopRecorder: Boolean) {
         recording = false
@@ -490,6 +419,32 @@ class VideoNoteRecorder(private val context: Context) {
         if (file != null) {
             VideoNoteCachePruner.unmarkActive(file)
         }
+        val thread = cameraThread
+        cameraThread = null
+        cameraHandler = null
+        if (thread != null) {
+            runCatching { thread.quitSafely() }
+        }
+    }
+
+    private fun ensureCameraHandlerOnWorker(): Handler {
+        val existingHandler = cameraHandler
+        val existingThread = cameraThread
+        if (existingHandler != null && existingThread != null && existingThread.isAlive) {
+            return existingHandler
+        }
+        if (existingThread != null) {
+            runCatching { existingThread.quitSafely() }
+        }
+        val thread =
+            HandlerThread("VideoNoteRecorderCamera").apply {
+                isDaemon = true
+                start()
+            }
+        val handler = Handler(thread.looper)
+        cameraThread = thread
+        cameraHandler = handler
+        return handler
     }
 
     private fun createMediaRecorder(): MediaRecorder =
@@ -511,15 +466,6 @@ class VideoNoteRecorder(private val context: Context) {
 
         private val sharedWorkerExecutor: ExecutorService =
             IdleTimeoutExecutors.newSingleThreadExecutor("VideoNoteRecorderWorker")
-
-        private val sharedCameraHandler: Handler by lazy {
-            val thread =
-                HandlerThread("VideoNoteRecorderCamera").apply {
-                    isDaemon = true
-                    start()
-                }
-            Handler(thread.looper)
-        }
 
         /** Runtime permissions the record dialog must hold first. */
         val requiredPermissions: Array<String> =

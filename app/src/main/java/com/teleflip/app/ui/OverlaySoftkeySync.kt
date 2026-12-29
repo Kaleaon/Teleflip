@@ -213,6 +213,13 @@ class OverlaySoftkeySync(
             (overlayView.requestFocus() || overlayView.requestFocusFromTouch())
     }
 
+    fun focusQuickLockIfVisible(): Boolean {
+        val lockView = activity.findViewById<View>(R.id.btn_quick_lock) ?: return false
+        return lockView.visibility == View.VISIBLE &&
+            lockView.isFocusable &&
+            (lockView.requestFocus() || lockView.requestFocusFromTouch())
+    }
+
     fun focusConnectionStatusIfVisible(): Boolean {
         val statusView = activity.findViewById<View>(R.id.tv_connection_status) ?: return false
         return statusView.visibility == View.VISIBLE &&
@@ -264,7 +271,12 @@ class OverlaySoftkeySync(
         tvTitle?.text = ChatListSelectionPolicy.DEFAULT_APP_TITLE
         tvHint?.text = ChatListSelectionPolicy.DEFAULT_HINT_TEXT
         val currentFocused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
-        val centerLabel = if (currentFocused?.id == R.id.tv_connection_status) "Status" else "Open"
+        val centerLabel =
+            when (currentFocused?.id) {
+                R.id.btn_quick_lock -> "Lock"
+                R.id.tv_connection_status -> "Status"
+                else -> "Open"
+            }
         siblings.softkeyManager().update(
             left = "Options",
             center = centerLabel,
@@ -280,7 +292,10 @@ class OverlaySoftkeySync(
         val rv = views.rvChats()
         val selection = siblings.chatListSelectionFlow()
         val isSelectionMode = selection?.isSelectionMode == true
-        if (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status) {
+        if (focusHost.isTabViewFocused() ||
+            focusedView.id == R.id.tv_connection_status ||
+            focusedView.id == R.id.btn_quick_lock
+        ) {
             focusedView.performClick()
         } else if (rv != null) {
             val itemView = rv.findContainingItemView(focusedView)
@@ -342,16 +357,9 @@ class OverlaySoftkeySync(
         }
     }
 
-    fun focusCurrentScreenTopTarget() {
+    fun focusCurrentScreenTopTarget(includeConnectionStatus: Boolean = false) {
         when (state.currentScreen()) {
-            Screen.CHAT_LIST -> {
-                if (!focusConnectionStatusIfVisible()) {
-                    focusHost.focusSelectedTabView()
-                    if (!focusHost.isTabViewFocused() && (views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                        focusHost.focusChatAt(0)
-                    }
-                }
-            }
+            Screen.CHAT_LIST -> focusChatListTopTarget(includeConnectionStatus)
             Screen.CALLS -> siblings.callsScreen?.invoke()?.focusTopTarget()
             Screen.CONVERSATION -> focusConversationTopTarget()
             Screen.PROFILE -> {
@@ -365,6 +373,21 @@ class OverlaySoftkeySync(
                 topTarget?.requestFocus()
             }
             else -> {}
+        }
+    }
+
+    private fun focusChatListTopTarget(includeConnectionStatus: Boolean) {
+        if (includeConnectionStatus && (focusQuickLockIfVisible() || focusConnectionStatusIfVisible())) {
+            return
+        }
+        focusHost.focusSelectedTabView()
+        if (!focusHost.isTabViewFocused()) {
+            if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                focusHost.focusChatAt(0)
+            }
+            if (!includeConnectionStatus && views.rvChats()?.hasFocus() != true && !focusQuickLockIfVisible()) {
+                focusConnectionStatusIfVisible()
+            }
         }
     }
 

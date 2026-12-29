@@ -336,7 +336,10 @@ class MainActivityCaptionEditTest {
 
                             override fun currentChat(): ChatModel? = null
 
-                            override fun openConversation(chat: ChatModel) {}
+                            override fun openConversation(
+                                chat: ChatModel,
+                                targetMessageId: Long?,
+                            ) {}
                         },
                     assist = mock(MessageAssistHost::class.java),
                     media = mock(MessageMediaHost::class.java),

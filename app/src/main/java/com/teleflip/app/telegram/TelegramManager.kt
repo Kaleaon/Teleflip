@@ -74,6 +74,7 @@ import com.teleflip.app.notifications.cancelMissedCallNotifications
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -374,6 +375,16 @@ class TelegramManager(
      */
     @Volatile
     private var openChatId: Long = 0L
+
+    @Volatile
+    private var activeFolderId: Int? = null
+
+    fun setActiveFolderId(folderId: Int?) {
+        activeFolderId = folderId?.takeIf { it > 0 }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getActiveFolderIdForTesting(): Int? = activeFolderId
 
     @androidx.annotation.VisibleForTesting
     internal fun getOpenChatIdForTesting(): Long = openChatId
@@ -1013,6 +1024,10 @@ class TelegramManager(
                     com.teleflip.app.storage.AccountSlots.activeSlot(context),
                 )
             },
+            resetFolderSyncState = {
+                activeFolderId = null
+                chatFoldersFlow.resetForAccountSwitch()
+            },
         )
     }
 
@@ -1023,6 +1038,7 @@ class TelegramManager(
             isProxyActive = { getEnabledProxy() != null || activeProxyId != 0 },
             lastPhoneNumber = { lastPhoneNumber },
             setLastPhoneNumber = { phone -> lastPhoneNumber = phone },
+            onConnectionReady = { flushPendingAutoSaveSync() },
         )
     }
 
@@ -1085,6 +1101,7 @@ class TelegramManager(
             },
             start = { start() },
             fetchAutoDownloadPresets = { fetchAutoDownloadPresets() },
+            fetchAutoSaveSettings = { fetchAutoSaveSettings() },
         )
     }
 
@@ -1093,6 +1110,22 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             isReady = { _authState.value is AuthState.Ready },
+        )
+    }
+
+    private val autoSaveSyncFlow: AutoSaveSyncFlow by lazy {
+        AutoSaveSyncFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            isReady = { _authState.value is AuthState.Ready },
+            readLocalConfig = { com.teleflip.app.storage.StorageManager.getAutoSaveGalleryConfig(context) },
+            applyRemoteConfig = { config ->
+                com.teleflip.app.storage.StorageManager.setAutoSaveGalleryConfig(context, config, markPendingSync = false)
+            },
+            hasPendingSync = { com.teleflip.app.storage.StorageManager.hasPendingAutoSaveSync(context) },
+            setPendingSync = { pending ->
+                com.teleflip.app.storage.StorageManager.setPendingAutoSaveSync(context, pending)
+            },
         )
     }
 
@@ -1484,6 +1517,7 @@ class TelegramManager(
         showCaptionAboveMedia,
     )
 
+    @Suppress("LongParameterList")
     fun sendDocument(
         chatId: Long,
         filePath: String,
@@ -1500,6 +1534,28 @@ class TelegramManager(
         schedulingState,
         replyToMessageId,
         paidMessageStarCount,
+        disableContentTypeDetection = false,
+    )
+
+    @Suppress("LongParameterList")
+    fun sendDocument(
+        chatId: Long,
+        filePath: String,
+        caption: String = "",
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
+        disableContentTypeDetection: Boolean,
+    ) = mediaSendFlow.sendDocument(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+        disableContentTypeDetection,
     )
 
     /**
@@ -1520,7 +1576,7 @@ class TelegramManager(
         try {
             val file =
                 java.io.File(
-                    StorageManager.getCacheDirectory(context),
+                    StorageManager.getCacheSubdirectory(context, StagedUploadCachePruner.SUBDIR_NAME),
                     com.teleflip.app.ui.LargePastePolicy.fileName(System.currentTimeMillis()),
                 )
             file.writeText(text, Charsets.UTF_8)
@@ -2628,6 +2684,18 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupSettingsFlow.toggleTopicsMode(chatId, enabled, onResult)
 
+    fun toggleGroupAggressiveAntiSpam(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleAggressiveAntiSpam(chatId, enabled, onResult)
+
+    fun toggleGroupHideMembers(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleHideMembers(chatId, enabled, onResult)
+
     fun setChatAvailableReactions(
         chatId: Long,
         mode: com.teleflip.app.model.GroupSettingsPolicy.ReactionMode,
@@ -2663,6 +2731,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
 
+    fun resolveChatById(
+        chatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.resolveChatById(chatId, onResult)
+
     fun openDirectChat(
         userId: Long,
         onResult: (ChatModel?, String?) -> Unit,
@@ -2679,6 +2752,7 @@ class TelegramManager(
         chatId: Long,
         filePath: String,
         durationSeconds: Int,
+        waveform: ByteArray = byteArrayOf(),
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
@@ -2688,6 +2762,7 @@ class TelegramManager(
         chatId,
         filePath,
         durationSeconds,
+        waveform,
         disableNotification,
         schedulingState,
         replyToMessageId,
@@ -3095,7 +3170,19 @@ class TelegramManager(
         onResult: (List<ChatModel>) -> Unit,
     ) = searchFlow.getRecentlyOpenedChats(limit, onResult)
 
+    fun getRecentlyFoundChats(
+        limit: Int = 20,
+        onResult: (List<ChatModel>) -> Unit,
+    ) = searchFlow.getRecentlyFoundChats(limit, onResult)
+
     fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
+
+    fun removeRecentlyFoundChat(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = searchFlow.removeRecentlyFoundChat(chatId, onResult)
+
+    fun clearRecentlyFoundChats(onResult: ((Boolean) -> Unit)? = null) = searchFlow.clearRecentlyFoundChats(onResult)
 
     fun hasCachedChat(chatId: Long): Boolean = searchFlow.hasCachedChat(chatId)
 
@@ -3549,6 +3636,13 @@ class TelegramManager(
         onResult: (com.teleflip.app.storage.StorageUsageSummary?, String?) -> Unit,
     ) = chatOpsFlow.getStorageStatistics(chatLimit, onResult)
 
+    fun getNetworkStatistics(
+        onlyCurrent: Boolean = false,
+        onResult: (com.teleflip.app.storage.NetworkUsageSummary?, String?) -> Unit,
+    ) = chatOpsFlow.getNetworkStatistics(onlyCurrent, onResult)
+
+    fun resetNetworkStatistics(onResult: (Boolean, String?) -> Unit) = chatOpsFlow.resetNetworkStatistics(onResult)
+
     fun optimizeStorageCache(
         chatIds: LongArray = longArrayOf(),
         mediaCategories: List<com.teleflip.app.storage.StorageMediaCategory> = emptyList(),
@@ -3568,6 +3662,31 @@ class TelegramManager(
         policy: com.teleflip.app.storage.NetworkAutoDownloadPolicy,
         onResult: ((Boolean) -> Unit)? = null,
     ) = autoDownloadSyncFlow.syncSettings(network, policy, onResult)
+
+    fun isAutoSaveSynced(): Boolean = autoSaveSyncFlow.isSyncedWithTelegram()
+
+    fun fetchAutoSaveSettings(onResult: ((Boolean) -> Unit)? = null) = autoSaveSyncFlow.fetchSettings(onResult)
+
+    fun flushPendingAutoSaveSync(onResult: ((Boolean) -> Unit)? = null) = autoSaveSyncFlow.flushPendingSyncIfNeeded(onResult)
+
+    fun syncAutoSaveScope(
+        scope: com.teleflip.app.storage.AutoSaveScope,
+        rule: com.teleflip.app.storage.AutoSaveScopeRule,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoSaveSyncFlow.syncScope(scope, rule, onResult)
+
+    fun syncAutoSaveChatException(
+        chatId: Long,
+        rule: com.teleflip.app.storage.AutoSaveScopeRule?,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoSaveSyncFlow.syncChatException(chatId, rule, onResult)
+
+    fun clearAutoSaveExceptions(onResult: ((Boolean) -> Unit)? = null) = autoSaveSyncFlow.clearExceptions(onResult)
+
+    fun pushAutoSaveConfig(
+        config: com.teleflip.app.storage.AutoSaveGalleryConfig,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoSaveSyncFlow.pushFullConfig(config, onResult)
 
     // Storage-location switch lives in StorageSwitchFlow (CODE-01
     // slice 111); this stub keeps the original signature.
@@ -3664,6 +3783,12 @@ class TelegramManager(
         removeCaption: Boolean = false,
         onComplete: ((Boolean) -> Unit)? = null,
     ) = chatOpsFlow.forwardMessage(fromChatId, toChatId, messageId, sendCopy, removeCaption, onComplete)
+
+    fun sendForwardComment(
+        chatId: Long,
+        text: String,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = chatOpsFlow.sendForwardComment(chatId, text, onComplete)
 
     fun downloadFilePriority(fileId: Int) = downloadFlow.downloadFilePriority(fileId)
 
@@ -3780,6 +3905,13 @@ class TelegramManager(
         chatId: Long,
         onResult: (ChatProfile) -> Unit,
     ) = chatProfileFlow.loadChatProfile(chatId, onResult)
+
+    fun loadGroupsInCommon(
+        userId: Long,
+        offsetChatId: Long = 0L,
+        limit: Int = 100,
+        onResult: (List<ChatModel>, String?) -> Unit,
+    ) = chatProfileFlow.loadGroupsInCommon(userId, offsetChatId, limit, onResult)
 
     fun getPersistedMutedChatIds(): MutableSet<String> = notificationMuteFlow.getPersistedMutedChatIds()
 
@@ -4072,6 +4204,7 @@ class TelegramManager(
             handleScopeNotificationSettingsUpdated = { scope, settings ->
                 handleScopeNotificationSettingsUpdated(scope, settings)
             },
+            handleAutosaveSettingsUpdated = { update -> autoSaveSyncFlow.handleAutosaveUpdate(update) },
             handleIncomingMessage = { msg -> handleIncomingMessage(msg) },
             recordChatWallpaper = { chatId, background -> recordChatWallpaper(chatId, background) },
             recordChatTheme = { chatId, theme -> recordChatTheme(chatId, theme) },
@@ -5220,6 +5353,7 @@ class TelegramManager(
             dispatchChatBatches = { chatIds, skipKnown ->
                 dispatchChatBatches(chatIds, skipKnown = skipKnown)
             },
+            activeFolderId = { activeFolderId },
         )
     }
 
@@ -5301,6 +5435,24 @@ class TelegramManager(
             onForumStateUpdated = { chatId, isForum ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.isForum != isForum) it.copy(isForum = isForum) else it
+                }
+            },
+            onAggressiveAntiSpamUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasAggressiveAntiSpamEnabled != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasAggressiveAntiSpamEnabled = enabled) }
+                    } else {
+                        it
+                    }
+                }
+            },
+            onHiddenMembersUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasHiddenMembers != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasHiddenMembers = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onAvailableReactionsUpdated = { chatId, stateCode ->

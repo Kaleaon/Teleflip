@@ -8,7 +8,12 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.Screen
+import com.teleflip.app.telegram.AuthState
+import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.ui.DestructiveActionDialog
+import com.teleflip.app.ui.OptionsMenuDialog
+import com.teleflip.app.ui.PasscodeLockDialogs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -199,6 +204,126 @@ class PasscodeLockTouchAndRecoveryTest {
             val keypad = view.findViewById<View>(R.id.layout_passcode_keypad)
             assertTrue("PIN dots should have positive height on ${widthPx}x$heightPx", tvDots.height > 0)
             assertTrue("Touch keypad should have positive height on ${widthPx}x$heightPx", keypad.height > 0)
+        }
+    }
+
+    @Test
+    fun testQuickLockButtonDpadFocusSoftkeyAndUnlockRestoration() {
+        TelegramManager.resetInstanceForTesting()
+        try {
+            PasscodeManager.setPasscode(context, "2580")
+            assertTrue(PasscodeManager.unlock(context, "2580"))
+
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+            val activity = controller.get()
+            activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+            ShadowLooper.idleMainLooper()
+
+            assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+            val btnQuickLock = activity.findViewById<View>(R.id.btn_quick_lock)
+            val tvStatus = activity.findViewById<View>(R.id.tv_connection_status)
+            val tabAll = activity.findViewById<View>(R.id.tab_all)
+            val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+            assertNotNull("btn_quick_lock should exist on chat list", btnQuickLock)
+            assertEquals(View.VISIBLE, btnQuickLock.visibility)
+            assertTrue("btn_quick_lock should be focusable", btnQuickLock.isFocusable)
+            assertTrue("btn_quick_lock should be clickable", btnQuickLock.isClickable)
+            assertEquals("Lock app", btnQuickLock.contentDescription?.toString())
+
+            assertTrue(tabAll.requestFocus() || tabAll.requestFocusFromTouch())
+            assertEquals("Open", tvCenter.text.toString())
+
+            // DPAD_UP from tab focuses btn_quick_lock with Lock center softkey
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+            assertTrue("DPAD_UP from tab should focus btn_quick_lock", btnQuickLock.hasFocus())
+            assertEquals("Lock", tvCenter.text.toString())
+
+            // DPAD_RIGHT moves focus to tv_connection_status with Status center softkey
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+            assertTrue("DPAD_RIGHT from btn_quick_lock should focus tv_connection_status", tvStatus.hasFocus())
+            assertEquals("Status", tvCenter.text.toString())
+
+            // DPAD_LEFT moves focus back to btn_quick_lock
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+            assertTrue("DPAD_LEFT from tv_connection_status should focus btn_quick_lock", btnQuickLock.hasFocus())
+            assertEquals("Lock", tvCenter.text.toString())
+
+            // DPAD_DOWN returns to selected tab
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+            assertTrue("DPAD_DOWN from btn_quick_lock should focus tab_all", tabAll.hasFocus())
+            assertEquals("Open", tvCenter.text.toString())
+
+            // DPAD_UP then DPAD_CENTER locks immediately
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
+            assertTrue(btnQuickLock.hasFocus())
+            assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+            ShadowLooper.idleMainLooper()
+
+            assertTrue("App should be locked after quick lock activation", PasscodeManager.isLocked(context))
+            assertEquals(Screen.PASSCODE_LOCK, activity.currentScreen)
+
+            // Unlock with valid PIN and verify restoration to chat list
+            activity.findViewById<Button>(R.id.btn_pin_2).performClick()
+            activity.findViewById<Button>(R.id.btn_pin_5).performClick()
+            activity.findViewById<Button>(R.id.btn_pin_8).performClick()
+            activity.findViewById<Button>(R.id.btn_pin_0).performClick()
+            ShadowLooper.idleMainLooper()
+
+            assertFalse("App should be unlocked after valid PIN", PasscodeManager.isLocked(context))
+            assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+            assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.btn_quick_lock).visibility)
+
+            controller.pause().stop().destroy()
+        } finally {
+            TelegramManager.resetInstanceForTesting()
+        }
+    }
+
+    @Test
+    fun testPasscodeSettingsLockNowImmediatelyLocksAppAndStaleLockIsGuarded() {
+        TelegramManager.resetInstanceForTesting()
+        try {
+            PasscodeManager.setPasscode(context, "1234")
+            assertTrue(PasscodeManager.unlock(context, "1234"))
+
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+            val activity = controller.get()
+            activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+            ShadowLooper.idleMainLooper()
+
+            val getter = MainActivity::class.java.getDeclaredMethod("getPasscodeLockDialogs")
+            getter.isAccessible = true
+            val dialogs = getter.invoke(activity) as PasscodeLockDialogs
+
+            dialogs.showPasscodeSettingsDialog {}
+            ShadowLooper.idleMainLooper()
+
+            val menuDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+            assertNotNull("Passcode Settings menu should open", menuDialog)
+            menuDialog!!.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+            ShadowLooper.idleMainLooper()
+
+            assertTrue("Lock Now should lock PasscodeManager", PasscodeManager.isLocked(context))
+            assertEquals(Screen.PASSCODE_LOCK, activity.currentScreen)
+
+            // Unlock to return to chat list, disable passcode, and verify stale lockAppNow() is a no-op
+            activity.findViewById<Button>(R.id.btn_pin_1).performClick()
+            activity.findViewById<Button>(R.id.btn_pin_2).performClick()
+            activity.findViewById<Button>(R.id.btn_pin_3).performClick()
+            activity.findViewById<Button>(R.id.btn_pin_4).performClick()
+            ShadowLooper.idleMainLooper()
+            assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+
+            PasscodeManager.disablePasscode(context)
+            activity.lockAppNow()
+            ShadowLooper.idleMainLooper()
+            assertFalse("Passcode should remain unlocked when disabled", PasscodeManager.isLocked(context))
+            assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+
+            controller.pause().stop().destroy()
+        } finally {
+            TelegramManager.resetInstanceForTesting()
         }
     }
 }

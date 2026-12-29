@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.browser.BioLinkExtractor
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.ChatMetadataPolicy
@@ -48,6 +49,7 @@ class ProfileScreenActions(
     val formatAutoDeleteTimer: (Int) -> String,
     val showSelfDestructTimerMenu: (ChatModel) -> Unit,
     val notify: (msg: String, isError: Boolean) -> Unit,
+    val openLink: (String) -> Unit = {},
 )
 
 /** Sibling dialog/screen flows the profile screen opens. */
@@ -119,6 +121,7 @@ class ProfileScreenFlow(
         val btnDeleteContact = view.findViewById<Button>(R.id.btn_profile_delete_contact)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
         val btnPostedStories = view.findViewById<Button>(R.id.btn_profile_posted_stories)
+        val btnGroupsInCommon = view.findViewById<Button>(R.id.btn_profile_groups_in_common)
         val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
         val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
         val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
@@ -172,14 +175,11 @@ class ProfileScreenFlow(
             }
         }
 
-        rowBio?.setOnClickListener {
-            val bio = tvBio.text.toString().trim()
-            if (bio.isNotEmpty()) {
-                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Bio", bio))
-                actions.notify("Copied bio to clipboard", false)
-            }
+        val activateBio: () -> Unit = {
+            activateProfileBio(activity, tvBio.text.toString().trim(), actions)
         }
+
+        rowBio?.setOnClickListener { activateBio() }
 
         bindProfileHighlights(chat, tvHighlights)
         btnPrivacyPolicy?.setOnClickListener { openBotPrivacyPolicy(activity, actions.notify, chat) }
@@ -206,6 +206,7 @@ class ProfileScreenFlow(
                 btnDeleteContact,
                 btnBlock,
                 btnPostedStories,
+                btnGroupsInCommon,
                 btnMediaPhotosVideos,
                 btnMediaFiles,
                 btnMediaLinks,
@@ -241,14 +242,8 @@ class ProfileScreenFlow(
                     actions.notify("Copied $uname to clipboard", false)
                 }
             }
-            val copyBio = {
-                val bio = tvBio.text.toString().trim()
-                if (bio.isNotEmpty()) {
-                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Bio", bio))
-                    actions.notify("Copied bio to clipboard", false)
-                }
-            }
+            val bioSoftkeyLabel =
+                if (BioLinkExtractor.extract(tvBio.text.toString()).isNotEmpty()) "Options" else "Copy"
 
             val config =
                 when (focusedView?.id) {
@@ -257,7 +252,7 @@ class ProfileScreenFlow(
                     R.id.layout_profile_phone_row -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(rowPhone) })
                     R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
                     R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
-                    R.id.layout_profile_bio_row -> ProfileSoftkeyAction("Copy", "Copy", copyBio)
+                    R.id.layout_profile_bio_row -> ProfileSoftkeyAction(bioSoftkeyLabel, bioSoftkeyLabel, activateBio)
                     R.id.btn_profile_tg_call -> {
                         val callAction: () -> Unit = {
                             val userId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -282,6 +277,7 @@ class ProfileScreenFlow(
                     R.id.btn_profile_delete_contact -> ProfileSoftkeyAction("Delete", "Delete", { btnDeleteContact.performClick() })
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
                     R.id.btn_profile_posted_stories -> ProfileSoftkeyAction("Open", "Select", { btnPostedStories.performClick() })
+                    R.id.btn_profile_groups_in_common -> ProfileSoftkeyAction("Open", "Open", { btnGroupsInCommon?.performClick() })
                     R.id.btn_profile_media_photos_videos,
                     R.id.btn_profile_media_files,
                     R.id.btn_profile_media_links,
@@ -376,7 +372,7 @@ class ProfileScreenFlow(
             }
         }
         btnEncryptionKey?.setOnClickListener {
-            openEncryptionKeyDialog(chat, binding)
+            openEncryptionKeyDialog(activity, state.telegramManager(), actions, chat, binding)
         }
         btnSelfDestruct?.setOnClickListener {
             actions.showSelfDestructTimerMenu(chat)
@@ -579,6 +575,22 @@ class ProfileScreenFlow(
                 dialogs.chatHistoryDialogs().showSearchInChatDialog(chat)
             }
 
+            updateGroupsInCommonButton(
+                btnGroupsInCommon = btnGroupsInCommon,
+                chat = chat,
+                profile = profile,
+                onOpenGroupsInCommon = {
+                    openGroupsInCommonPicker(
+                        activity = activity,
+                        telegramManager = state.telegramManager(),
+                        actions = actions,
+                        chat = chat,
+                        profile = profile,
+                        binding = binding,
+                    )
+                },
+            )
+
             updateProfileFocusChaining()
 
             if (canMutateScreenFocus()) {
@@ -687,35 +699,86 @@ class ProfileScreenFlow(
         )
     }
 
-    private fun openEncryptionKeyDialog(
-        chat: ChatModel,
-        binding: ProfileBinding,
-    ) {
-        state.telegramManager().getSecretChatKeyHash(chat.secretChatId) { keyHash, err ->
-            if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@getSecretChatKeyHash
-            if (keyHash != null && keyHash.isNotEmpty()) {
-                actions.commitActiveInputEngines()
-                EncryptionKeyDialog(
-                    context = activity,
-                    contactName = chat.title,
-                    keyHash = keyHash,
-                    onCopied = { actions.notify("Fingerprint copied", false) },
-                ).show()
-            } else {
-                actions.notify(
-                    UserErrorFormatter.formatCallbackError(err, "Unable to load encryption key"),
-                    true,
-                )
-            }
-        }
-    }
-
     private fun openChatDetailsDialog(chat: ChatModel) {
         actions.commitActiveInputEngines()
         ChatDetailsDialog(
             context = activity,
             chat = chat,
             onCopied = { actions.notify("Copied chat details to clipboard", false) },
+        ).show()
+    }
+}
+
+private fun openEncryptionKeyDialog(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    actions: ProfileScreenActions,
+    chat: ChatModel,
+    binding: ProfileBinding,
+) {
+    telegramManager.getSecretChatKeyHash(chat.secretChatId) { keyHash, err ->
+        if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@getSecretChatKeyHash
+        if (keyHash != null && keyHash.isNotEmpty()) {
+            actions.commitActiveInputEngines()
+            EncryptionKeyDialog(
+                context = activity,
+                contactName = chat.title,
+                keyHash = keyHash,
+                onCopied = { actions.notify("Fingerprint copied", false) },
+            ).show()
+        } else {
+            actions.notify(
+                UserErrorFormatter.formatCallbackError(err, "Unable to load encryption key"),
+                true,
+            )
+        }
+    }
+}
+
+private fun openGroupsInCommonPicker(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    actions: ProfileScreenActions,
+    chat: ChatModel,
+    profile: ChatProfile,
+    binding: ProfileBinding,
+) {
+    val targetUserId =
+        profile.userId.takeIf { it > 0L }
+            ?: telegramManager.getDirectChatUserId(chat.id)
+            ?: chat.id
+    telegramManager.loadGroupsInCommon(targetUserId) { groups, err ->
+        if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@loadGroupsInCommon
+        if (err != null) {
+            actions.notify(
+                UserErrorFormatter.formatCallbackError(
+                    err,
+                    activity.getString(R.string.ui_profile_groups_in_common_error),
+                ),
+                true,
+            )
+            return@loadGroupsInCommon
+        }
+        if (groups.isEmpty()) {
+            actions.notify(activity.getString(R.string.ui_profile_groups_in_common_empty), false)
+            return@loadGroupsInCommon
+        }
+        actions.commitActiveInputEngines()
+        val options =
+            groups.mapIndexed { index, groupChat ->
+                MenuOption(
+                    id = index + 1,
+                    title = groupChat.title,
+                    centerSoftkeyLabel = "Open",
+                ) {
+                    actions.openConversation(groupChat)
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = activity.getString(R.string.ui_profile_groups_in_common_count, groups.size),
+            options = options,
+            centerSoftkeyLabel = "Open",
         ).show()
     }
 }
@@ -766,6 +829,27 @@ private fun bindPostedStoriesButton(
         if (!binding.isUnbound && error == null && total > 0) {
             btnPostedStories.text = btnPostedStories.context.getString(R.string.ui_profile_posted_stories_count, total)
         }
+    }
+}
+
+private fun updateGroupsInCommonButton(
+    btnGroupsInCommon: Button?,
+    chat: ChatModel,
+    profile: ChatProfile,
+    onOpenGroupsInCommon: () -> Unit,
+) {
+    if (btnGroupsInCommon == null) return
+    if (chat.chatType == ChatType.DIRECT && profile.groupInCommonCount > 0) {
+        btnGroupsInCommon.visibility = View.VISIBLE
+        btnGroupsInCommon.text =
+            btnGroupsInCommon.context.getString(
+                R.string.ui_profile_groups_in_common_count,
+                profile.groupInCommonCount,
+            )
+        btnGroupsInCommon.setOnClickListener { onOpenGroupsInCommon() }
+    } else {
+        btnGroupsInCommon.visibility = View.GONE
+        btnGroupsInCommon.setOnClickListener(null)
     }
 }
 
@@ -915,6 +999,37 @@ private fun bindProfileHighlights(
     tvHighlights?.visibility = View.VISIBLE
     tvHighlights?.text = highlights.joinToString(separator = " · ")
     tvHighlights?.contentDescription = highlights.joinToString(separator = ", ")
+}
+
+private fun activateProfileBio(
+    activity: AppCompatActivity,
+    bio: String,
+    actions: ProfileScreenActions,
+) {
+    if (bio.isEmpty()) return
+    val urls = BioLinkExtractor.extract(bio)
+    if (urls.isEmpty()) {
+        copyProfileText(activity, actions.notify, "Bio", bio, "Copied bio to clipboard")
+        return
+    }
+    val options = mutableListOf<MenuOption>()
+    options.add(
+        MenuOption(1, activity.getString(R.string.ui_profilescreenflow_copy_bio)) {
+            copyProfileText(activity, actions.notify, "Bio", bio, "Copied bio to clipboard")
+        },
+    )
+    urls.forEachIndexed { index, url ->
+        options.add(
+            MenuOption(index + 2, activity.getString(R.string.ui_profilescreenflow_open_bio_link, url)) {
+                actions.openLink(url)
+            },
+        )
+    }
+    OptionsMenuDialog(
+        activity,
+        activity.getString(R.string.ui_profilescreenflow_bio_actions_title),
+        options,
+    ).show()
 }
 
 private fun copyProfileText(

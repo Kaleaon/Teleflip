@@ -1,6 +1,7 @@
 package com.teleflip.app.location
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import com.teleflip.app.report.AdbReporter
 import com.teleflip.app.ui.StatusMessageDispatcher
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -132,29 +134,43 @@ class LocationHelper(private val context: Context) {
     }
 
     companion object {
-        fun openInOrganicMaps(
+        private const val LOCATION_LAUNCH_ERROR = "No map application or browser found to view location"
+
+        fun openLocation(
             context: Context,
             latitude: Double,
             longitude: Double,
+            venueTitle: String? = null,
+            venueAddress: String? = null,
         ) {
-            try {
-                val uri = Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude")
-                val intent =
-                    Intent(Intent.ACTION_VIEW, uri).apply {
-                        setPackage("app.organicmaps")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                context.startActivity(intent)
-            } catch (e: Exception) {
-                // If Organic Maps explicit package fails, try generic geo intent
-                try {
-                    val genericIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$latitude,$longitude?q=$latitude,$longitude"))
-                    genericIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(genericIntent)
-                } catch (e2: Exception) {
-                    com.teleflip.app.report.AdbReporter.reportPopup("LocationHelper", "No map application found to view coordinates", true)
-                    StatusMessageDispatcher.showStatus(context, "No map application found to view coordinates", isError = true)
+            val geoIntent =
+                Intent(Intent.ACTION_VIEW, buildGeoUri(latitude, longitude, venueTitle, venueAddress)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
+            try {
+                context.startActivity(geoIntent)
+            } catch (expected: ActivityNotFoundException) {
+                openLocationInBrowser(context, latitude, longitude, venueTitle, venueAddress)
+            }
+        }
+
+        fun openLocationInBrowser(
+            context: Context,
+            latitude: Double,
+            longitude: Double,
+            venueTitle: String? = null,
+            venueAddress: String? = null,
+        ) {
+            val browserIntent =
+                Intent(Intent.ACTION_VIEW, buildWebMapUri(latitude, longitude, venueTitle, venueAddress)).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            try {
+                context.startActivity(browserIntent)
+            } catch (expected: ActivityNotFoundException) {
+                AdbReporter.reportPopup("LocationHelper", LOCATION_LAUNCH_ERROR, true)
+                StatusMessageDispatcher.showStatus(context, LOCATION_LAUNCH_ERROR, isError = true)
             }
         }
 
@@ -166,8 +182,66 @@ class LocationHelper(private val context: Context) {
             val link = "https://maps.google.com/?q=$latitude,$longitude"
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("Google Maps Location", link))
-            com.teleflip.app.report.AdbReporter.reportPopup("LocationHelper", "Google Maps link copied to clipboard!", false)
+            AdbReporter.reportPopup("LocationHelper", "Google Maps link copied to clipboard!", false)
             StatusMessageDispatcher.showStatus(context, "Google Maps link copied to clipboard!", isError = false)
+        }
+
+        private fun buildGeoUri(
+            latitude: Double,
+            longitude: Double,
+            venueTitle: String?,
+            venueAddress: String?,
+        ): Uri? {
+            val coords = formatCoordinates(latitude, longitude)
+            val label = encodeVenueLabel(venueTitle, venueAddress)
+            val query =
+                if (label.isEmpty()) {
+                    coords
+                } else {
+                    "$coords($label)"
+                }
+            return Uri.parse("geo:$coords?q=$query")
+        }
+
+        private fun buildWebMapUri(
+            latitude: Double,
+            longitude: Double,
+            venueTitle: String?,
+            venueAddress: String?,
+        ): Uri? {
+            val coords = formatCoordinates(latitude, longitude)
+            val label = encodeVenueLabel(venueTitle, venueAddress)
+            val query =
+                if (label.isEmpty()) {
+                    coords
+                } else {
+                    "$coords($label)"
+                }
+            return Uri.parse("https://maps.google.com/?q=$query")
+        }
+
+        private fun formatCoordinates(
+            latitude: Double,
+            longitude: Double,
+        ): String {
+            val latStr = String.format(Locale.US, "%.6f", latitude)
+            val lngStr = String.format(Locale.US, "%.6f", longitude)
+            return "$latStr,$lngStr"
+        }
+
+        private fun encodeVenueLabel(
+            venueTitle: String?,
+            venueAddress: String?,
+        ): String {
+            val parts =
+                listOf(venueTitle, venueAddress)
+                    .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
+                    .distinct()
+            if (parts.isEmpty()) return ""
+            return Uri.encode(parts.joinToString(", "))
+                ?.replace("(", "%28")
+                ?.replace(")", "%29")
+                .orEmpty()
         }
     }
 }

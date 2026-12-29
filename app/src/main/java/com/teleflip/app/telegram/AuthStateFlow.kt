@@ -46,6 +46,7 @@ class AuthStateFlow(
     private val releaseClosedClient: () -> Boolean,
     private val start: () -> Unit,
     private val fetchAutoDownloadPresets: () -> Unit = {},
+    private val fetchAutoSaveSettings: () -> Unit = {},
 ) {
     fun handleAuthState(state: TdApi.AuthorizationState) {
         clearAuthTimeoutSafeguard()
@@ -183,6 +184,7 @@ class AuthStateFlow(
                 loadChatFolders()
                 loadScopeNotificationSettings()
                 fetchAutoDownloadPresets()
+                fetchAutoSaveSettings()
                 scheduleAutoContactSync()
                 scope.launch { resumePendingDownloads() }
                 tdClient()?.let { TdMediaCacheBudget.trim(context, it) }

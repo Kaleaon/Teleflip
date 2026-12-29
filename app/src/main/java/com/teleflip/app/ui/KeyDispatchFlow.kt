@@ -312,16 +312,14 @@ class KeyDispatchFlow(
                     }
                     return true
                 }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP &&
-                    (
-                        flows.overlaySoftkeySync().focusConnectionStatusIfVisible() ||
-                            flows.overlaySoftkeySync().focusTopOverlayIfVisible()
-                    )
-                ) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && focusChatListHeaderOrOverlay()) {
                     return true
                 }
-            } else if ((views.currentFocus() ?: views.decorFindFocus())?.id == R.id.tv_connection_status) {
-                if (handleConnectionStatusKeyDown(keyCode)) return true
+            } else if ((views.currentFocus() ?: views.decorFindFocus())?.id in
+                listOf(R.id.btn_quick_lock, R.id.tv_connection_status)
+            ) {
+                val focusedId = (views.currentFocus() ?: views.decorFindFocus())?.id
+                if (handleChatListHeaderKeyDown(focusedId, keyCode)) return true
             } else {
                 // Left/Right D-pad keys cycle filter tabs when list is focused
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -463,11 +461,28 @@ class KeyDispatchFlow(
         }
     }
 
-    private fun handleConnectionStatusKeyDown(keyCode: Int): Boolean =
+    private fun focusChatListHeaderOrOverlay(): Boolean =
+        flows.overlaySoftkeySync().focusQuickLockIfVisible() ||
+            flows.overlaySoftkeySync().focusConnectionStatusIfVisible() ||
+            flows.overlaySoftkeySync().focusTopOverlayIfVisible()
+
+    private fun handleChatListHeaderKeyDown(
+        focusedId: Int?,
+        keyCode: Int,
+    ): Boolean =
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> true
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (focusedId == R.id.tv_connection_status) {
+                    flows.overlaySoftkeySync().focusQuickLockIfVisible()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (focusedId == R.id.btn_quick_lock) {
+                    flows.overlaySoftkeySync().focusConnectionStatusIfVisible()
+                }
+                true
+            }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 flows.focusNavigationFlow().focusSelectedTabView()
                 if (!flows.chatListTabFilter().isTabViewFocused() && (state.chatListAdapter()?.itemCount ?: 0) > 0) {

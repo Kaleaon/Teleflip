@@ -36,6 +36,7 @@ class MediaCachePruneWorker(
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
             try {
+                runCatching { StagedUploadCachePruner.pruneCache(applicationContext) }
                 val manager = managerProvider()
                 val maxBytes = StorageManager.getMediaCacheMaxBytes(applicationContext)
                 val ttlDays = StorageManager.getKeepMediaDuration(applicationContext).days
