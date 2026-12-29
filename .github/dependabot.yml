@@ -19,6 +19,14 @@ updates:
       prefix: "chore"
       include: "scope"
     ignore:
+      # Toolchain dependencies — com.android.application (8.6.0), org.jetbrains.kotlin.android (1.9.25),
+      # androidx.core:core-ktx (1.12.0), and androidx.appcompat:appcompat (1.6.1) must move together
+      # in a dedicated toolchain upgrade PR (isolated bumps break Gradle configuration, AAR metadata,
+      # or Kotlin metadata checks).
+      - dependency-name: "com.android.application"
+      - dependency-name: "org.jetbrains.kotlin.android"
+      - dependency-name: "androidx.core:core-ktx"
+      - dependency-name: "androidx.appcompat:appcompat"
       # Pinned at 3.0.5 in app/build.gradle: 3.0.7 requires compileSdk 37 (project uses compileSdk 36 and AGP 8.6.0)
       - dependency-name: "io.github.pytgcalls:ntgcalls"
       # Pinned at 1.1.0 in app/build.gradle: 1.4.0 requires AGP 8.9.1+ (project uses AGP 8.6.0)
