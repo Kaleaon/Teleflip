@@ -86,6 +86,7 @@ class KeyDispatchFlow(
     // fired on a repeat so the release stays silent.
     private var callKeyDownAtMs: Long = 0L
     private var callKeyHoldFired: Boolean = false
+    private val consumedCenterKeys: MutableSet<Int> = mutableSetOf()
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
@@ -172,34 +173,8 @@ class KeyDispatchFlow(
         }
 
         // D-Pad Center / Enter Key
-        if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_DOWN) {
-            // A held Center key repeats DOWN events, and each repeat would
-            // re-run the softkey action — for a play/pause toggle that means
-            // one long press looks like two taps (play, then stop). Only the
-            // first DOWN of a press acts; repeats are swallowed. Same guard
-            // the Call key already has at the top of this function.
-            if (event.repeatCount > 0) return true
-            when (state.audioCaptureMode()) {
-                AudioCaptureMode.VOICE_RECORDING,
-                AudioCaptureMode.DICTATION_RECORDING,
-                -> {
-                    state.activeChat()?.let { actions.stopRecordingFlow(it) }
-                    return true
-                }
-                AudioCaptureMode.VOICE_REVIEW -> {
-                    state.activeChat()?.let { actions.togglePendingVoicePlayback(it) }
-                    return true
-                }
-                AudioCaptureMode.NONE -> Unit
-            }
-            val focused = views.currentFocus() ?: views.decorFindFocus()
-            if (focused != null && flows.conversationFocusFlow().isCenterClickableView(focused)) {
-                focused.performClick()
-                return true
-            }
-            if (state.softkeyManager().handleKeyEvent(keyCode, event)) {
-                return true
-            }
+        if (handleCenterKeyEvent(keyCode, event)) {
+            return true
         }
 
         if (flows.focusNavigationFlow().handleCallOverlayDpad(keyCode, event)) {
@@ -375,6 +350,54 @@ class KeyDispatchFlow(
         }
 
         return dispatchToFocusedView(event)
+    }
+
+    private fun handleCenterKeyEvent(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (!SoftkeyUtils.isCenterKey(keyCode)) return false
+        if (event.action == KeyEvent.ACTION_UP) {
+            return consumedCenterKeys.remove(keyCode)
+        }
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        // A held Center key repeats DOWN events, and each repeat would
+        // re-run the softkey action — for a play/pause toggle that means
+        // one long press looks like two taps (play, then stop). Only the
+        // first DOWN of a press acts; repeats are swallowed. Same guard
+        // the Call key already has at the top of this function.
+        if (event.repeatCount > 0) return true
+        consumedCenterKeys.remove(keyCode)
+        val handled = handleCenterKeyDown(keyCode, event)
+        if (handled) {
+            consumedCenterKeys.add(keyCode)
+        }
+        return handled
+    }
+
+    private fun handleCenterKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        when (state.audioCaptureMode()) {
+            AudioCaptureMode.VOICE_RECORDING,
+            AudioCaptureMode.DICTATION_RECORDING,
+            -> {
+                state.activeChat()?.let { actions.stopRecordingFlow(it) }
+                return true
+            }
+            AudioCaptureMode.VOICE_REVIEW -> {
+                state.activeChat()?.let { actions.togglePendingVoicePlayback(it) }
+                return true
+            }
+            AudioCaptureMode.NONE -> Unit
+        }
+        val focused = views.currentFocus() ?: views.decorFindFocus()
+        if (focused != null && flows.conversationFocusFlow().isCenterClickableView(focused)) {
+            focused.performClick()
+            return true
+        }
+        return state.softkeyManager().handleKeyEvent(keyCode, event)
     }
 
     /**
