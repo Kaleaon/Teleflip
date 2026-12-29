@@ -292,18 +292,31 @@ class ConversationMenus(
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             confirmPaidSend(chat) { paidStarCount ->
                 stagePickedMediaPath(activity, "ConversationMenus", item, notify) { filePath ->
-                    telegramManager.sendPhoto(
-                        chat.id,
-                        filePath,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        isViewOnce = selection.isViewOnce,
-                        paidMessageStarCount = paidStarCount,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
+                    if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
+                        )
+                    } else {
+                        telegramManager.sendPhoto(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            isViewOnce = selection.isViewOnce,
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    }
                     if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
                     notify(formatMediaDeliveryToast("photo", item.name, selection), false)
                     if (caption.isNotEmpty()) {
@@ -321,6 +334,7 @@ class ConversationMenus(
                 allowSpoiler = true,
                 allowViewOnce = true,
                 allowCaptionAbove = caption.isNotEmpty(),
+                allowUncompressed = true,
                 captionPreview = caption,
                 onSelected = dispatch,
             )
