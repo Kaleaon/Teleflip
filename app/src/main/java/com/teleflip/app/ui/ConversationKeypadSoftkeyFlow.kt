@@ -48,6 +48,7 @@ class ConversationKeypadActions(
     val stepInChatSearchNext: () -> Boolean = { false },
     val clearInChatSearch: () -> Boolean = { false },
     val quickReactFocusedMessage: () -> Boolean = { false },
+    val jumpToForwardedSource: (MessageModel) -> Unit = {},
 )
 
 class ConversationKeypadSoftkeyFlow(
@@ -260,6 +261,10 @@ class ConversationKeypadSoftkeyFlow(
         if (isVoiceCaptureOrReviewActive()) return
         val (centerLabel, onCenter) =
             when (controlId) {
+                R.id.tv_forwarded_header ->
+                    "Jump" to {
+                        actions.jumpToForwardedSource(msg)
+                    }
                 R.id.tv_reply_quote ->
                     "Jump" to {
                         actions.jumpToQuotedMessage(msg.replyToMessageId)

@@ -1484,6 +1484,7 @@ class TelegramManager(
         showCaptionAboveMedia,
     )
 
+    @Suppress("LongParameterList")
     fun sendDocument(
         chatId: Long,
         filePath: String,
@@ -1500,6 +1501,28 @@ class TelegramManager(
         schedulingState,
         replyToMessageId,
         paidMessageStarCount,
+        disableContentTypeDetection = false,
+    )
+
+    @Suppress("LongParameterList")
+    fun sendDocument(
+        chatId: Long,
+        filePath: String,
+        caption: String = "",
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
+        disableContentTypeDetection: Boolean,
+    ) = mediaSendFlow.sendDocument(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+        disableContentTypeDetection,
     )
 
     /**
@@ -2663,6 +2686,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
 
+    fun resolveChatById(
+        chatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.resolveChatById(chatId, onResult)
+
     fun openDirectChat(
         userId: Long,
         onResult: (ChatModel?, String?) -> Unit,
@@ -3095,7 +3123,19 @@ class TelegramManager(
         onResult: (List<ChatModel>) -> Unit,
     ) = searchFlow.getRecentlyOpenedChats(limit, onResult)
 
+    fun getRecentlyFoundChats(
+        limit: Int = 20,
+        onResult: (List<ChatModel>) -> Unit,
+    ) = searchFlow.getRecentlyFoundChats(limit, onResult)
+
     fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
+
+    fun removeRecentlyFoundChat(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = searchFlow.removeRecentlyFoundChat(chatId, onResult)
+
+    fun clearRecentlyFoundChats(onResult: ((Boolean) -> Unit)? = null) = searchFlow.clearRecentlyFoundChats(onResult)
 
     fun hasCachedChat(chatId: Long): Boolean = searchFlow.hasCachedChat(chatId)
 
@@ -3664,6 +3704,12 @@ class TelegramManager(
         removeCaption: Boolean = false,
         onComplete: ((Boolean) -> Unit)? = null,
     ) = chatOpsFlow.forwardMessage(fromChatId, toChatId, messageId, sendCopy, removeCaption, onComplete)
+
+    fun sendForwardComment(
+        chatId: Long,
+        text: String,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = chatOpsFlow.sendForwardComment(chatId, text, onComplete)
 
     fun downloadFilePriority(fileId: Int) = downloadFlow.downloadFilePriority(fileId)
 

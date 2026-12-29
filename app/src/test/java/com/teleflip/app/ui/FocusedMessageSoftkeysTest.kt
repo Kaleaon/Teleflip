@@ -1,5 +1,6 @@
 package com.teleflip.app.ui
 
+import android.content.Intent
 import android.view.KeyEvent
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -296,14 +297,17 @@ class FocusedMessageSoftkeysTest {
     }
 
     @Test
-    fun locationMessageUsesOrganicMapsLeftSoftkeyAndOptionsCenterSoftkey() {
+    fun locationMessageUsesOpenMapLeftSoftkeyAndOptionsCenterSoftkey() {
         val msg = message(mediaType = MediaType.LOCATION, latitude = 37.7749, longitude = -122.4194)
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Organic Maps", leftLabel)
+        assertEquals("Open Map", leftLabel)
         assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        verify(activity).startActivity(any(Intent::class.java))
 
         pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(msg), host.optionsMessages)

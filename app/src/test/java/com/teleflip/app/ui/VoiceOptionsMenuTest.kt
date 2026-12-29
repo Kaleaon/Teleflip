@@ -67,7 +67,10 @@ class VoiceOptionsMenuTest {
 
                 override fun currentChat(): ChatModel? = null
 
-                override fun openConversation(chat: ChatModel) {}
+                override fun openConversation(
+                    chat: ChatModel,
+                    targetMessageId: Long?,
+                ) {}
             }
         return MessageOptionsDialogs(
             activity = activity,

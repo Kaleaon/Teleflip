@@ -23,15 +23,15 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ```
 
 3. **Pre-Commit Framework & Secret Scanning**:
-   - Commit guardrails are defined in `.pre-commit-config.yaml` to run **Gitleaks** secret scanning and standard file hygiene hooks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) from `pre-commit-hooks` before running Ktlint, Detekt, and Android Lint checks. The local Gradle hooks are the CI / dev-machine route — they do not run on the maintainer VM (see 4) — whereas Gitleaks and `pre-commit-hooks` run independently of Gradle.
-   - CI (`.github/workflows/ci.yml`) automatically runs the four `pre-commit-hooks` file hygiene checks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) on every push and pull request.
+   - Commit guardrails are defined in `.pre-commit-config.yaml` to run **Gitleaks** secret scanning, standard file hygiene hooks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) from `pre-commit-hooks`, and the two standalone non-Gradle guardrail hooks (`verify-release-config` and `i18n-guardrails`) before running Ktlint, Detekt, and Android Lint checks. The local Gradle hooks (`ktlint`, `detekt`, `android-lint`) are the CI / dev-machine route — they do not run on the maintainer VM (see 4) — whereas `gitleaks`, `pre-commit-hooks`, `verify-release-config`, and `i18n-guardrails` all run locally without Gradle.
+   - CI (`.github/workflows/ci.yml`) automatically runs the four `pre-commit-hooks` file hygiene checks (`check-yaml`, `end-of-file-fixer`, `trailing-whitespace`, and `check-merge-conflict`) along with `verify-release-config` and `i18n-guardrails` on every push and pull request.
    - Secret scanning rules and unit-test mock allowlists are configured in `.gitleaks.toml`.
    - Install the Python `pre-commit` CLI (note: the official `gitleaks` pre-commit hook requires a Go toolchain to build `gitleaks` on first run, or install the standalone `gitleaks` CLI):
      ```bash
      pip install pre-commit
      pre-commit install
      ```
-   - Execute the same file hygiene subset that CI enforces locally using:
+   - Execute the same non-Gradle pre-commit subset that CI enforces locally — running both `verify-release-config` and `i18n-guardrails` together with the four file hygiene checks — using:
      ```bash
      SKIP=gitleaks,ktlint,detekt,android-lint pre-commit run --all-files
      ```
@@ -82,6 +82,11 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      # or via environment variable:
      RELEASE_TAG=v1.2.3 ./scripts/verify-release-config.sh
      ```
+   - Verify i18n guardrails (hardcoded `LabeledInputView` `app:inputLabel`/`app:inputHint` XML attributes and `MenuOption` titles) locally without Gradle — this is the same script run by `.github/workflows/ci.yml`:
+     ```bash
+     python3 scripts/check_i18n_guardrails.py
+     ```
+     In addition, `app/build.gradle` promotes Android Lint's `HardcodedText` and `SetTextI18n` checks to errors (`abortOnError true`), so user-facing XML text/content descriptions and Kotlin `.text` assignments must use string resources (not hardcoded literals).
    - CI runs three parallel verification jobs (`static-analysis`, `lint-and-assemble`, and `unit-tests`) behind the `build-and-test` gate using these Gradle commands:
      ```bash
      ./gradlew ktlintCheck detekt
@@ -89,4 +94,4 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ./gradlew testDebugUnitTest
      ```
      Concurrency in `.github/workflows/ci.yml` is scoped per pull request or branch (`${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`), automatically cancelling superseded `pull_request` runs (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`) while keeping `cancel-in-progress` disabled for `main` `push` events so `main` commits finish and report CI verdicts.
-   - Local route (maintainer VM, no Gradle): pure-JUnit tests only via `~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh` (Robolectric suites run on CI, not locally), and the full-app compile + APK via the manual SDK pipeline (`aapt2` → `kotlinc` → `d8` → `zipalign` → `apksigner`) in `~/workspace/teleflip-bridge-kit/manual-build/` (`build.sh`, `package.sh`). **NO MINIFICATION — permanent (Joe, Dec 7, 2026):** R8 minification (BUILD-03) shipped in 1.1.2/1.1.3 and both builds would not launch on the Schok SC3218 (Android 8.1 Go); the plain-d8 1.1.1 packaging runs. `app/build.gradle` keeps `minifyEnabled false` (CI fails if it is ever set true), `package.sh` refuses R8 outright, and `app/proguard-rules.pro` is deleted. Do not re-add a minify step without Joe's word. The version lives in four places — `app/build.gradle`, the `aapt2` link flags and the `BuildConfig` heredoc in `build.sh`, and the `OUT` name in `package.sh` — bump all four and verify the packaged APK's badging (`aapt2 dump badging`).
+   - Local route (maintainer VM, no Gradle): pure-JUnit tests only via `~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh` (Robolectric suites run on CI, not locally). For release APKs, push a `v*.*.*` tag to trigger `.github/workflows/release.yml`, which runs `./scripts/verify-release-config.sh`, `testDebugUnitTest`, and `assembleRelease` in GitHub Actions and uploads the `teleflip-unsigned-release-apk` artifact for local signing with `apksigner` and the TeleFlip keystore (the unsigned artifact is never attached to a GitHub Release). **NO MINIFICATION — permanent (Joe, Dec 7, 2026):** R8 minification (BUILD-03) shipped in 1.1.2/1.1.3 and both builds would not launch on the Schok SC3218 (Android 8.1 Go); the plain-d8 1.1.1 packaging runs. `app/build.gradle` keeps `minifyEnabled false` (CI fails if it is ever set true) and `app/proguard-rules.pro` is deleted. Do not re-add a minify step without Joe's word. `versionName` lives in `app/build.gradle` — bump it there (along with `versionCode`) before tagging so `./scripts/verify-release-config.sh` passes tag parity.

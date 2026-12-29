@@ -386,7 +386,7 @@ class ConversationDpadFlow(
     private fun messageInlineFocusTargets(vh: RecyclerView.ViewHolder): List<View> =
         buildList {
             add(vh.itemView)
-            listOf(R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
+            listOf(R.id.tv_forwarded_header, R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
                 val child = vh.itemView.findViewById<View>(id)
                 if (isViewVisible(child) && child?.isFocusable == true) {
                     add(child)
