@@ -101,7 +101,10 @@ class MessageOptionsMcpGatingTest {
 
                 override fun currentChat(): ChatModel = chat
 
-                override fun openConversation(chat: ChatModel) {}
+                override fun openConversation(
+                    chat: ChatModel,
+                    targetMessageId: Long?,
+                ) {}
             }
         return MessageOptionsDialogs(
             activity = activity,

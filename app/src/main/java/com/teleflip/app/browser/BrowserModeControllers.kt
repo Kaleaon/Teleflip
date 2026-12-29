@@ -88,7 +88,7 @@ class BrowserModeControllers(
     private val nightModeController =
         BrowserNightModeController(webView, activity, announce, allowNightMode = allowModes)
     private val openExternalController =
-        BrowserOpenExternalController(webView, activity, announce, allowOpenExternal = allowModes)
+        BrowserOpenExternalController(webView, activity, announce, allowOpenExternal = true)
     private val booleanToggleControllers =
         createBrowserBooleanToggleControllers(webView, activity, announce, allowModes)
     private val cacheModeController =
@@ -447,6 +447,7 @@ class BrowserModeControllers(
     ) {
         when (group) {
             BrowserMenuGroup.STOP_LOADING -> stopLoadingController.addMenuEntry(options)
+            BrowserMenuGroup.OPEN_EXTERNAL -> openExternalController.addMenuEntry(options)
             BrowserMenuGroup.PAGE_ERRORS -> pageErrorsController.addMenuEntry(options)
             BrowserMenuGroup.PAGE_AND_SHARE -> {
                 homepageController.addMenuEntries(options)
@@ -456,7 +457,6 @@ class BrowserModeControllers(
                 screenshotController.addMenuEntry(options)
                 translateController.addMenuEntry(options)
                 viewSourceController.addMenuEntry(options)
-                openExternalController.addMenuEntry(options)
                 pageErrorsController.addMenuEntry(options)
             }
             BrowserMenuGroup.DISPLAY_AND_ZOOM -> {

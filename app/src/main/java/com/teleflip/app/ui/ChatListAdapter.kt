@@ -7,6 +7,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAction
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
 import com.teleflip.app.model.ChatMetadataPolicy
@@ -20,6 +21,7 @@ class ChatListAdapter(
     private val onChatSelected: (ChatModel) -> Unit = {},
     private val onChatLongPressed: ((ChatModel) -> Unit)? = null,
 ) : RecyclerView.Adapter<ChatListAdapter.ChatViewHolder>() {
+    var extraAccessibilityActions: ((ChatModel) -> List<AccessibilityAction<ChatModel>>)? = null
     private val differ = BoundedListDiffer(this, ChatDiffCallback())
     private var isSelectionMode: Boolean = false
     private var selectedChatIds: Set<Long> = emptySet()
@@ -254,7 +256,12 @@ class ChatListAdapter(
             bindUnreadBadge(chat)
             bindSelection(chat)
 
-            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+            AccessibilityActionManager.bindActions(
+                itemView,
+                chat,
+                chatAccessibilityActionListener,
+                extraAccessibilityActions?.invoke(chat).orEmpty(),
+            )
         }
 
         fun bindSelection(chat: ChatModel) {
@@ -292,7 +299,12 @@ class ChatListAdapter(
             if ((payloadMask and ChatDiffCallback.PAYLOAD_UNREAD) != 0) {
                 bindUnreadBadge(chat)
             }
-            AccessibilityActionManager.bindActions(itemView, chat, chatAccessibilityActionListener)
+            AccessibilityActionManager.bindActions(
+                itemView,
+                chat,
+                chatAccessibilityActionListener,
+                extraAccessibilityActions?.invoke(chat).orEmpty(),
+            )
         }
 
         private fun bindLastMessage(chat: ChatModel) {

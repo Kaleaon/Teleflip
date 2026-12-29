@@ -16,6 +16,8 @@ import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DocumentMediaPolicy
+import com.teleflip.app.model.ForwardJumpTarget
+import com.teleflip.app.model.ForwardNavigationPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageOptionsTitlePolicy
@@ -53,7 +55,10 @@ interface MessageComposeHost {
 
     fun currentChat(): ChatModel?
 
-    fun openConversation(chat: ChatModel)
+    fun openConversation(
+        chat: ChatModel,
+        targetMessageId: Long? = null,
+    )
 }
 
 /** MCP-assist host seams for [MessageOptionsDialogs]. */
@@ -247,6 +252,7 @@ class MessageOptionsDialogs(
                 },
             )
         }
+        addForwardJumpOption(options, msg, telegramManager, hosts.compose, notify)
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(
@@ -763,6 +769,40 @@ private fun canShowMessageReadInfo(
 ): Boolean {
     val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
     return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
+}
+
+private fun addForwardJumpOption(
+    options: MutableList<MenuOption>,
+    msg: MessageModel,
+    telegramManager: TelegramManager,
+    composeHost: MessageComposeHost,
+    notify: (String, Boolean) -> Unit,
+) {
+    val target = ForwardNavigationPolicy.resolveTarget(msg) ?: return
+    val label =
+        when (target) {
+            is ForwardJumpTarget.Message ->
+                UiText.resource(R.string.menu_message_options_dialogs_jump_to_original_message)
+            is ForwardJumpTarget.Chat ->
+                UiText.resource(R.string.menu_message_options_dialogs_open_original_chat)
+            is ForwardJumpTarget.DirectUser ->
+                UiText.resource(
+                    R.string.menu_message_options_dialogs_message,
+                    msg.forwardedFrom.ifBlank { "User" },
+                )
+        }
+    options.add(
+        MenuOption(options.size + 1, label) {
+            navigateToForwardSource(
+                msg = msg,
+                telegramManager = telegramManager,
+                openConversation = { chat, targetMessageId ->
+                    composeHost.openConversation(chat, targetMessageId)
+                },
+                notify = notify,
+            )
+        },
+    )
 }
 
 private fun addTextAssistOptions(
