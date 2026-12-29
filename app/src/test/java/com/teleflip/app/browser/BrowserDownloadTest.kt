@@ -6686,4 +6686,72 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesApplicationCompanions() {
+        // The first application types were missing: an
+        // A2L, AML, Andrew inset, Annodex, ATF, ATFX,
+        // Atom category, deleted-entry, service or
+        // service-document file, an ATSC DWD, HELD or
+        // RSAT file, an ATXML or auth-policy file, an
+        // AutomationML or BACnet package, a BBN or
+        // CCCEX file, a CCMP, CCXML or CDFX file
+        // served without an extension in its name —
+        // or from the site root, where the type names
+        // it — saved extensionless, and nothing opens
+        // it by extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "application/a2l" to "a2l",
+                "application/aml" to "aml",
+                "application/andrew-inset" to "ez",
+                "application/annodex" to "anx",
+                "application/atf" to "atf",
+                "application/atfx" to "atfx",
+                "application/atomcat+xml" to "atomcat",
+                "application/atomdeleted+xml" to "atomdeleted",
+                "application/atomserv+xml" to "atomsrv",
+                "application/atomsvc+xml" to "atomsvc",
+                "application/atsc-dwd+xml" to "dwd",
+                "application/atsc-held+xml" to "held",
+                "application/atsc-rsat+xml" to "rsat",
+                "application/atxml" to "atxml",
+                "application/auth-policy+xml" to "apxml",
+                "application/automationml-amlx+zip" to "amlx",
+                "application/bacnet-xdd+zip" to "xdd",
+                "application/bbolin" to "lin",
+                "application/cccex" to "c3ex",
+                "application/ccmp+xml" to "ccmp",
+                "application/ccxml+xml" to "ccxml",
+                "application/cdfx+xml" to "cdfx",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.a2l",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/a2l",
+            ),
+        )
+        assertEquals(
+            "spec.cdfx",
+            BrowserDownload.filenameFor(
+                "https://example.com/spec",
+                null,
+                "application/cdfx+xml",
+            ),
+        )
+        assertEquals(
+            "spec.cdfx",
+            BrowserDownload.filenameFor(
+                "https://example.com/spec.cdfx",
+                null,
+                "application/cdfx+xml",
+            ),
+        )
+    }
 }
