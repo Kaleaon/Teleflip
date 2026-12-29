@@ -475,6 +475,10 @@ class MessageModelFlow(
         val stickerInfo = messageExtractFlow.extractStickerInfo(content)
         val pollData = extractPollData(content)
         val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
+        // Resolve the forward origin before secondary metadata so the
+        // primary attribution lookup happens ahead of paid-reactor
+        // sender lookups (ChatMapLookupFlowsTest pins this order).
+        val forwardedFrom = extractForwardedFrom(msg.forwardInfo)
         val secondaryMetadata = buildSecondaryMetadata(msg, content, pollData)
         val model =
             MessageModel(
@@ -511,7 +515,7 @@ class MessageModelFlow(
                 messageThreadId = extractMessageTopicId(msg.topicId),
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
-                forwardedFrom = extractForwardedFrom(msg.forwardInfo),
+                forwardedFrom = forwardedFrom,
                 linkPreview = extractLinkPreview(content),
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
                 isViewOnce = msg.selfDestructType is TdApi.MessageSelfDestructTypeImmediately,
