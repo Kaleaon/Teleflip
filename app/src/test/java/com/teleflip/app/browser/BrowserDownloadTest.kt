@@ -7756,4 +7756,74 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesIsacFcsToMcdCompanions() {
+        // The next application types were missing: an ISAC
+        // FCS, JAM, Java ME MIDlet RMS, JISP, Joost Joda
+        // archive, Kenamea app, Kinar, Koan, Kodak
+        // descriptor, LAS, LAS JSON or XML, Llamagraphics
+        // Life Balance desktop or exchange, Logipipe
+        // circuit, Loom, MacPorts port package, Mapbox
+        // vector tile, Marlin DRM MDCF, Maxar 3TZ archive,
+        // MaxMind database, or MCD file served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless
+        // (or as plain json/xml/zip by suffix), and
+        // nothing opens it by extension. A name already
+        // carrying its extension gains no second, long
+        // ones included.
+        val known =
+            mapOf(
+                "application/vnd.isac.fcs" to "fcs",
+                "application/vnd.jam" to "jam",
+                "application/vnd.jcp.javame.midlet-rms" to "rms",
+                "application/vnd.jisp" to "jisp",
+                "application/vnd.joost.joda-archive" to "joda",
+                "application/vnd.kenameaapp" to "htke",
+                "application/vnd.kinar" to "kne",
+                "application/vnd.koan" to "skp",
+                "application/vnd.kodak-descriptor" to "sse",
+                "application/vnd.las" to "las",
+                "application/vnd.las.las+json" to "lasjson",
+                "application/vnd.las.las+xml" to "lasxml",
+                "application/vnd.llamagraphics.life-balance.desktop" to "lbd",
+                "application/vnd.llamagraphics.life-balance.exchange+xml" to "lbe",
+                "application/vnd.logipipe.circuit+zip" to "lcs",
+                "application/vnd.loom" to "loom",
+                "application/vnd.macports.portpkg" to "portpkg",
+                "application/vnd.mapbox-vector-tile" to "mvt",
+                "application/vnd.marlin.drm.mdcf" to "mdc",
+                "application/vnd.maxar.archive.3tz+zip" to "3tz",
+                "application/vnd.maxmind.maxmind-db" to "mmdb",
+                "application/vnd.mcd" to "mcd",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.fcs",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.isac.fcs",
+            ),
+        )
+        assertEquals(
+            "data.lasjson",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.lasjson",
+                null,
+                "application/vnd.las.las+json",
+            ),
+        )
+        assertEquals(
+            "package.portpkg",
+            BrowserDownload.filenameFor(
+                "https://example.com/package.portpkg",
+                null,
+                "application/vnd.macports.portpkg",
+            ),
+        )
+    }
 }
