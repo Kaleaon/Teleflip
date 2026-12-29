@@ -39,6 +39,7 @@ import com.teleflip.app.telegram.TelegramManager
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
+import com.teleflip.app.telegram.defaultMessageAutoDeleteTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -353,6 +354,7 @@ class SettingsRenderFlow(
     ) {
         val btnTelegramPrivacy = container.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnArchiveMuteNonContacts = container.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
+        val btnDefaultAutoDelete = container.findViewById<Button>(R.id.btn_default_auto_delete)
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
         val btnActiveSessions = container.findViewById<Button>(R.id.btn_active_sessions)
@@ -363,6 +365,7 @@ class SettingsRenderFlow(
 
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
         bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
+        bindDefaultAutoDeleteButton(activity, stateA, dialogsA, btnDefaultAutoDelete, binding)
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
         btnActiveSessions?.setOnClickListener { actionsA.showActiveSessionsMenu() }
@@ -984,6 +987,51 @@ private fun bindDeleteSyncedContactsButton(
                 onCancel = restoreFocus,
             ),
         ).show()
+    }
+}
+
+private fun bindDefaultAutoDeleteButton(
+    activity: AppCompatActivity,
+    stateA: SettingsRenderStateA,
+    dialogsA: SettingsRenderDialogsA,
+    btnDefaultAutoDelete: Button?,
+    binding: SettingsBinding,
+) {
+    if (btnDefaultAutoDelete == null) return
+    var currentSeconds: Int? = null
+    stateA.telegramManager().features.defaultMessageAutoDeleteTime { result ->
+        result.onSuccess { timer ->
+            activity.runOnUiThread {
+                if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+                currentSeconds = timer.time
+                btnDefaultAutoDelete.text =
+                    btnDefaultAutoDelete.context.getString(
+                        R.string.ui_settingsrenderflow_default_auto_delete,
+                        PrivacyRulePolicy.formatDefaultAutoDelete(timer.time),
+                    )
+            }
+        }
+    }
+    btnDefaultAutoDelete.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.openDefaultAutoDeleteTimer(
+            cachedSeconds = currentSeconds,
+            onUpdated = { updatedSeconds ->
+                currentSeconds = updatedSeconds
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnDefaultAutoDelete.text =
+                        btnDefaultAutoDelete.context.getString(
+                            R.string.ui_settingsrenderflow_default_auto_delete,
+                            PrivacyRulePolicy.formatDefaultAutoDelete(updatedSeconds),
+                        )
+                    btnDefaultAutoDelete.post { btnDefaultAutoDelete.requestFocus() }
+                }
+            },
+            onCancel = {
+                if (!binding.isUnbound && !activity.isDestroyed) {
+                    btnDefaultAutoDelete.post { btnDefaultAutoDelete.requestFocus() }
+                }
+            },
+        )
     }
 }
 
