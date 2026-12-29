@@ -2645,6 +2645,40 @@ private val mimeExtensions =
         "application/vnd.sealed.eml" to "seml",
         "application/vnd.sealed.mht" to "smht",
         "application/vnd.sealed.ppt" to "sppt",
+        // The next application companions: a Sealed TIFF
+        // or XLS, SealedMedia SoftSeal HTML or PDF,
+        // SeeMail, Sema, Semd, Semf, Shade save file, Shana
+        // Informed form data, form template, interchange or
+        // package, SHP, SHX, Sigrok session, SimTech
+        // MindMapper, SMAF, Smintio portals archive, SNESDev
+        // page table, or Software602 filler form or zipped
+        // form file named without an extension saved
+        // extensionless (the Software602 form as plain xml
+        // by its suffix), and nothing opens it by extension.
+        // The SimTech type is keyed lowercase for the
+        // lowercasing lookup.
+        "application/vnd.sealed.tiff" to "stif",
+        "application/vnd.sealed.xls" to "sxls",
+        "application/vnd.sealedmedia.softseal.html" to "stml",
+        "application/vnd.sealedmedia.softseal.pdf" to "spdf",
+        "application/vnd.seemail" to "see",
+        "application/vnd.sema" to "sema",
+        "application/vnd.semd" to "semd",
+        "application/vnd.semf" to "semf",
+        "application/vnd.shade-save-file" to "ssv",
+        "application/vnd.shana.informed.formdata" to "ifm",
+        "application/vnd.shana.informed.formtemplate" to "itp",
+        "application/vnd.shana.informed.interchange" to "iif",
+        "application/vnd.shana.informed.package" to "ipk",
+        "application/vnd.shp" to "shp",
+        "application/vnd.shx" to "shx",
+        "application/vnd.sigrok.session" to "sr",
+        "application/vnd.simtech-mindmapper" to "twd",
+        "application/vnd.smaf" to "mmf",
+        "application/vnd.smintio.portals.archive" to "sipa",
+        "application/vnd.snesdev-page-table" to "ptrom",
+        "application/vnd.software602.filler.form+xml" to "fo",
+        "application/vnd.software602.filler.form-xml-zip" to "zfo",
     )
 
 /**

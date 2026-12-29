@@ -8067,4 +8067,66 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesSealedTiffToSoftware602Companions() {
+        // The next application types were missing: a Sealed
+        // TIFF or XLS, SealedMedia SoftSeal HTML or PDF,
+        // SeeMail, Sema, Semd, Semf, Shade save file, Shana
+        // Informed form data, form template, interchange or
+        // package, SHP, SHX, Sigrok session, SimTech
+        // MindMapper, SMAF, Smintio portals archive, SNESDev
+        // page table, or Software602 filler form or zipped
+        // form file served without an extension in its name
+        // — or from the site root, where the type names it —
+        // saved extensionless (the Software602 form as plain
+        // xml by its suffix), and nothing opens it by
+        // extension. The SimTech type is keyed lowercase for
+        // the lowercasing lookup. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.sealed.tiff" to "stif",
+                "application/vnd.sealed.xls" to "sxls",
+                "application/vnd.sealedmedia.softseal.html" to "stml",
+                "application/vnd.sealedmedia.softseal.pdf" to "spdf",
+                "application/vnd.seemail" to "see",
+                "application/vnd.sema" to "sema",
+                "application/vnd.semd" to "semd",
+                "application/vnd.semf" to "semf",
+                "application/vnd.shade-save-file" to "ssv",
+                "application/vnd.shana.informed.formdata" to "ifm",
+                "application/vnd.shana.informed.formtemplate" to "itp",
+                "application/vnd.shana.informed.interchange" to "iif",
+                "application/vnd.shana.informed.package" to "ipk",
+                "application/vnd.shp" to "shp",
+                "application/vnd.shx" to "shx",
+                "application/vnd.sigrok.session" to "sr",
+                "application/vnd.simtech-mindmapper" to "twd",
+                "application/vnd.smaf" to "mmf",
+                "application/vnd.smintio.portals.archive" to "sipa",
+                "application/vnd.snesdev-page-table" to "ptrom",
+                "application/vnd.software602.filler.form+xml" to "fo",
+                "application/vnd.software602.filler.form-xml-zip" to "zfo",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.stif",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.sealed.tiff",
+            ),
+        )
+        assertEquals(
+            "data.ptrom",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.ptrom",
+                null,
+                "application/vnd.snesdev-page-table",
+            ),
+        )
+    }
 }
