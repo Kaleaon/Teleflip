@@ -645,6 +645,8 @@
     <string name="layout_view_settings_sync_contacts_on">👥 Sync Contacts: ON</string>
     <string name="layout_view_settings_telegram_privacy">🛡️ Telegram Privacy</string>
     <string name="layout_view_settings_archive_mute_non_contacts">📥 Archive &amp; Mute Non-Contacts</string>
+    <string name="layout_view_settings_keep_unmuted_archived">📌 Keep Unmuted Archived</string>
+    <string name="layout_view_settings_keep_folder_chats_archived">🗂️ Keep Folder Chats Archived</string>
     <string name="layout_view_settings_default_auto_delete">⏱ Auto-Delete Messages</string>
     <string name="layout_view_settings_account_auto_delete">⏳ Account Auto-Delete</string>
     <string name="layout_view_settings_two_step_verification">🔑 Two-Step Verification</string>

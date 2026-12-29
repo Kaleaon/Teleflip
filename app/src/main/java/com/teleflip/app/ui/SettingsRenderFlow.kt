@@ -356,6 +356,8 @@ class SettingsRenderFlow(
     ) {
         val btnTelegramPrivacy = container.findViewById<Button>(R.id.btn_telegram_privacy)
         val btnArchiveMuteNonContacts = container.findViewById<Button>(R.id.btn_archive_mute_non_contacts)
+        val btnKeepUnmutedArchived = container.findViewById<Button>(R.id.btn_keep_unmuted_archived)
+        val btnKeepFolderChatsArchived = container.findViewById<Button>(R.id.btn_keep_folder_chats_archived)
         val btnDefaultAutoDelete = container.findViewById<Button>(R.id.btn_default_auto_delete)
         val btnAccountTtl = container.findViewById<Button>(R.id.btn_account_ttl)
         val btnTwoStep = container.findViewById<Button>(R.id.btn_two_step)
@@ -366,7 +368,18 @@ class SettingsRenderFlow(
         val btnProxySettings = container.findViewById<Button>(R.id.btn_proxy_settings)
 
         btnTelegramPrivacy?.setOnClickListener { dialogsA.featureMenus().privacy() }
-        bindArchiveMuteNonContactsButton(activity, stateA, dialogsA, btnArchiveMuteNonContacts, binding)
+        bindArchiveSettingsButtons(
+            activity = activity,
+            stateA = stateA,
+            dialogsA = dialogsA,
+            buttons =
+                ArchiveSettingsButtons(
+                    archiveMute = btnArchiveMuteNonContacts,
+                    keepUnmuted = btnKeepUnmutedArchived,
+                    keepFolderChats = btnKeepFolderChatsArchived,
+                ),
+            binding = binding,
+        )
         bindDefaultAutoDeleteButton(activity, stateA, dialogsA, btnDefaultAutoDelete, binding)
         bindAccountTtlButton(activity, stateA, dialogsA, btnAccountTtl, binding)
         btnTwoStep?.setOnClickListener { dialogsA.featureMenus().twoStep() }
@@ -1343,70 +1356,123 @@ private fun showQuickReactionDialog(
     ).show()
 }
 
-private fun bindArchiveMuteNonContactsButton(
+private data class ArchiveSettingsButtons(
+    val archiveMute: Button?,
+    val keepUnmuted: Button?,
+    val keepFolderChats: Button?,
+)
+
+private fun renderArchiveButtonLabels(
+    activity: AppCompatActivity,
+    binding: SettingsBinding,
+    buttons: ArchiveSettingsButtons,
+    settings: TdApi.ArchiveChatListSettings?,
+    isAvailable: Boolean?,
+) {
+    if (binding.isUnbound || activity.isDestroyed) return
+    if (isAvailable == false) {
+        buttons.archiveMute?.text =
+            "📥 ${PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)}"
+    } else if (isAvailable == true && settings != null) {
+        buttons.archiveMute?.text =
+            "📥 ${PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                available = true,
+            )}"
+    }
+    if (settings != null) {
+        buttons.keepUnmuted?.text =
+            "📌 ${PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(settings.keepUnmutedChatsArchived)}"
+        buttons.keepFolderChats?.text =
+            "🗂️ ${PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(settings.keepChatsFromFoldersArchived)}"
+    }
+}
+
+private fun restoreArchiveButtonFocus(
+    activity: AppCompatActivity,
+    binding: SettingsBinding,
+    button: Button,
+) {
+    if (!binding.isUnbound && !activity.isDestroyed) {
+        button.post { button.requestFocus() }
+    }
+}
+
+private fun bindArchiveSettingsButtons(
     activity: AppCompatActivity,
     stateA: SettingsRenderStateA,
     dialogsA: SettingsRenderDialogsA,
-    btnArchiveMute: Button?,
+    buttons: ArchiveSettingsButtons,
     binding: SettingsBinding,
 ) {
-    if (btnArchiveMute == null) return
+    if (buttons.archiveMute == null && buttons.keepUnmuted == null && buttons.keepFolderChats == null) return
     var currentSettings: TdApi.ArchiveChatListSettings? = null
     var isAvailable: Boolean? = null
-    stateA.telegramManager().features.canArchiveAndMuteNonContacts { canResult ->
-        canResult.onSuccess { available ->
-            if (!available) {
-                activity.runOnUiThread {
-                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                    isAvailable = false
-                    btnArchiveMute.text =
-                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
-                }
-                return@onSuccess
-            }
-            stateA.telegramManager().features.archiveChatListSettings { settingsResult ->
-                activity.runOnUiThread {
-                    if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
-                    isAvailable = true
-                    settingsResult.onSuccess { settings ->
-                        currentSettings = settings
-                        btnArchiveMute.text =
-                            PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
-                                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
-                                available = true,
-                            )
-                    }
+    var hasUserUpdated = false
+
+    fun renderLabels() {
+        renderArchiveButtonLabels(activity, binding, buttons, currentSettings, isAvailable)
+    }
+
+    val features = stateA.telegramManager().features
+    features.archiveChatListSettings { settingsResult ->
+        activity.runOnUiThread {
+            if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+            settingsResult.onSuccess { settings ->
+                if (!hasUserUpdated) {
+                    currentSettings = settings
+                    renderLabels()
                 }
             }
         }
     }
-    btnArchiveMute.setOnClickListener {
+    features.canArchiveAndMuteNonContacts { canResult ->
+        activity.runOnUiThread {
+            if (binding.isUnbound || activity.isDestroyed) return@runOnUiThread
+            canResult.onSuccess { available ->
+                isAvailable = available
+                renderLabels()
+            }
+        }
+    }
+
+    buttons.archiveMute?.setOnClickListener {
         dialogsA.featureMenus().privacyMenus.toggleArchiveAndMuteNonContacts(
             cachedSettings = currentSettings,
             available = isAvailable,
             onUpdated = { updated ->
                 currentSettings = updated
                 isAvailable = true
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnArchiveMute.text =
-                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
-                            enabled = updated.archiveAndMuteNewChatsFromUnknownUsers,
-                            available = true,
-                        )
-                }
+                hasUserUpdated = true
+                renderLabels()
             },
             onUnavailable = {
                 isAvailable = false
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnArchiveMute.text =
-                        PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)
-                }
+                renderLabels()
             },
-            onDone = {
-                if (!binding.isUnbound && !activity.isDestroyed) {
-                    btnArchiveMute.post { btnArchiveMute.requestFocus() }
-                }
+            onDone = { restoreArchiveButtonFocus(activity, binding, buttons.archiveMute) },
+        )
+    }
+    buttons.keepUnmuted?.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleKeepUnmutedChatsArchived(
+            cachedSettings = currentSettings,
+            onUpdated = { updated ->
+                currentSettings = updated
+                hasUserUpdated = true
+                renderLabels()
             },
+            onDone = { restoreArchiveButtonFocus(activity, binding, buttons.keepUnmuted) },
+        )
+    }
+    buttons.keepFolderChats?.setOnClickListener {
+        dialogsA.featureMenus().privacyMenus.toggleKeepChatsFromFoldersArchived(
+            cachedSettings = currentSettings,
+            onUpdated = { updated ->
+                currentSettings = updated
+                hasUserUpdated = true
+                renderLabels()
+            },
+            onDone = { restoreArchiveButtonFocus(activity, binding, buttons.keepFolderChats) },
         )
     }
 }
