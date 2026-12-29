@@ -937,6 +937,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     stepInChatSearchNext = { inChatSearchSessionController.stepNext() },
                     clearInChatSearch = { inChatSearchSessionController.clearSession(restoreFocus = true, announce = true) },
                     quickReactFocusedMessage = { quickReactFocusedMessage() },
+                    jumpToForwardedSource = { msg -> jumpToForwardedSource(msg) },
                 ),
         )
     }
@@ -1659,6 +1660,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         }
                     },
                     showEmojiPicker = { chat -> showEmojiPickerMenu(chat) },
+                    jumpToForwardedSource = { msg -> jumpToForwardedSource(msg) },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -2654,8 +2656,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                             override fun currentChat(): ChatModel? = activeChat
 
-                            override fun openConversation(chat: ChatModel) {
-                                this@MainActivity.openConversation(chat)
+                            override fun openConversation(
+                                chat: ChatModel,
+                                targetMessageId: Long?,
+                            ) {
+                                this@MainActivity.openConversation(chat, targetMessageId = targetMessageId)
                             }
                         },
                     assist =
@@ -5682,6 +5687,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
             }
         }
         return true
+    }
+
+    private fun jumpToForwardedSource(msg: MessageModel) {
+        com.teleflip.app.ui.navigateToForwardSource(
+            msg = msg,
+            telegramManager = telegramManager,
+            openConversation = { chat, targetMessageId ->
+                openConversation(chat, targetMessageId = targetMessageId)
+            },
+            notify = { text, isError -> showToast(text, isError) },
+        )
     }
 
     private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {

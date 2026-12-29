@@ -95,6 +95,8 @@
     <string name="ui_mentionpickerdialog_text">%1$d.</string>
     <string name="ui_messageadapter_text">💬 %1$s</string>
     <string name="ui_messageadapter_forwarded_from">↪ Forwarded from %1$s</string>
+    <string name="ui_messageadapter_forwarded_from_navigable">↪ Forwarded from %1$s ›</string>
+    <string name="ui_messageadapter_forwarded_from_navigable_cd">Forwarded from %1$s, jump to source</string>
     <string name="ui_messageadapter_paid_media_stars_press_ok_to_unlock">🔒 [Paid Media • ⭐ %1$d Stars%2$s • Press OK to Unlock]</string>
     <string name="ui_messageadapter_stars">⭐ %1$d Stars</string>
     <string name="ui_pinnedbannerflow_pinned">📌 Pinned: %1$s</string>

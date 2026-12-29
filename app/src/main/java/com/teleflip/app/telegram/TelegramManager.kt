@@ -2686,6 +2686,11 @@ class TelegramManager(
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
 
+    fun resolveChatById(
+        chatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.resolveChatById(chatId, onResult)
+
     fun openDirectChat(
         userId: Long,
         onResult: (ChatModel?, String?) -> Unit,

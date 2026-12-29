@@ -339,6 +339,8 @@
     <string name="menu_message_options_dialogs_quote_part_reply">❝ Quote Part &amp; Reply</string>
     <string name="menu_message_options_dialogs_message">💬 Message %1$s</string>
     <string name="menu_message_options_dialogs_jump_to_quoted_message">⤴ Jump to Quoted Message</string>
+    <string name="menu_message_options_dialogs_jump_to_original_message">↪ Jump to Original Message</string>
+    <string name="menu_message_options_dialogs_open_original_chat">↪ Open Original Chat</string>
     <string name="menu_message_options_dialogs_edit_message">✏️ Edit Message</string>
     <string name="menu_message_options_dialogs_edit_caption">✏️ Edit Caption</string>
     <string name="menu_message_options_dialogs_replace_media">🔄 Replace Media</string>
