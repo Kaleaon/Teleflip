@@ -168,6 +168,13 @@
     <string name="ui_settings_bio">%1$sBio: %2$s</string>
     <string name="ui_settings_save_to_downloads">📁 Save to Downloads: %1$s</string>
     <string name="ui_settings_night_mode">🌙 Night Mode: %1$s</string>
+    <string name="ui_night_mode_dialog_title">🌙 Night Mode</string>
+    <string name="ui_night_mode_active_banner">Active: %1$s</string>
+    <string name="ui_night_mode_dialog_hint">Use D-pad or keys 1-6. Manual theme is kept when Off.</string>
+    <string name="ui_night_mode_scheduled_summary">Scheduled (%1$s - %2$s)</string>
+    <string name="ui_night_mode_start_hour_title">🌙 Night Start Hour</string>
+    <string name="ui_night_mode_end_hour_title">🌙 Night End Hour</string>
+    <string name="ui_night_mode_hour_picker_hint">Pick an hour to activate Scheduled night mode.</string>
     <string name="ui_settings_font_size">🔤 Font Size: %1$s</string>
     <string name="ui_settings_media_cache_limit">📦 Media Cache Limit: %1$s</string>
     <string name="ui_recording_starting">Starting recording…</string>
