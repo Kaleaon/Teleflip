@@ -209,7 +209,11 @@ class OptionsMenuDialog(
         currentPage = currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (isShowing) {
             applySoftkeys()
-            updatePage(focusPosition = savedPosition, resetHeaderScroll = !preserveFocus)
+            updatePage(
+                focusPosition = savedPosition,
+                resetHeaderScroll = !preserveFocus,
+                preserveScrollIfVisible = preserveFocus,
+            )
         }
     }
 
@@ -221,6 +225,7 @@ class OptionsMenuDialog(
     private fun updatePage(
         focusPosition: Int? = null,
         resetHeaderScroll: Boolean = true,
+        preserveScrollIfVisible: Boolean = false,
     ) {
         findViewById<TextView>(R.id.tv_menu_title)?.text =
             if (pageCount > 1) {
@@ -244,10 +249,7 @@ class OptionsMenuDialog(
             rv.adapter?.notifyDataSetChanged()
             val targetPos = (focusPosition ?: defaultFocusPosition()).coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
             updateCenterSoftkeyForOption(visibleOptions.getOrNull(targetPos))
-            if (focusPosition == null) {
-                rv.scrollToPosition(0)
-            }
-            rv.post { rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus() }
+            scrollAndFocusOption(rv, targetPos, preserveScrollIfVisible = preserveScrollIfVisible)
         }
     }
 
@@ -312,10 +314,6 @@ class OptionsMenuDialog(
 
         updatePage(focusPosition = initialFocusOnPage)
         applySoftkeys(focusIndex = initialFocusOnPage)
-        // Focus the initial option
-        rv?.post {
-            rv.findViewHolderForAdapterPosition(initialFocusOnPage)?.itemView?.requestFocus()
-        }
     }
 
     private fun applySoftkeys(focusIndex: Int? = null) {
@@ -434,11 +432,34 @@ class OptionsMenuDialog(
     private fun restoreOptionFocus(optionIndex: Int) {
         if (!isShowing) return
         val rv = recyclerView ?: return
-        val targetPos = optionIndex.coerceIn(0, (visibleOptions.size - 1).coerceAtLeast(0))
-        rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
-        rv.post {
-            if (isShowing) {
-                rv.findViewHolderForAdapterPosition(targetPos)?.itemView?.requestFocus()
+        scrollAndFocusOption(rv, optionIndex, preserveScrollIfVisible = true)
+    }
+
+    private fun scrollAndFocusOption(
+        rv: RecyclerView,
+        targetPos: Int,
+        preserveScrollIfVisible: Boolean = false,
+    ) {
+        if (visibleOptions.isEmpty()) return
+        val clampedPos = targetPos.coerceIn(0, visibleOptions.lastIndex)
+        val layoutManager = rv.layoutManager as? LinearLayoutManager
+        val isAlreadyCompletelyVisible =
+            preserveScrollIfVisible &&
+                layoutManager != null &&
+                run {
+                    val firstVisible = layoutManager.findFirstCompletelyVisibleItemPosition()
+                    val lastVisible = layoutManager.findLastCompletelyVisibleItemPosition()
+                    firstVisible != RecyclerView.NO_POSITION && clampedPos in firstVisible..lastVisible
+                }
+        if (!isAlreadyCompletelyVisible) {
+            rv.scrollToPosition(clampedPos)
+        }
+        val focused = rv.findViewHolderForAdapterPosition(clampedPos)?.itemView?.requestFocus() == true
+        if (!focused) {
+            rv.post {
+                if (isShowing) {
+                    rv.findViewHolderForAdapterPosition(clampedPos)?.itemView?.requestFocus()
+                }
             }
         }
     }

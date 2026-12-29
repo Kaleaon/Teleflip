@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
 import com.teleflip.app.model.AvailableMessageSender
@@ -203,6 +204,61 @@ class SendAsPickerDialogTest {
 
         assertFalse(dialog.isShowing)
         assertTrue(toasts.any { it.first == "Sending as Alex Mercer" && !it.second })
+    }
+
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-mdpi")
+    fun sendAsPicker_compactScreenFocusesOffscreenActiveSenderAtIndexFive() {
+        val activeSixthChannel =
+            AvailableMessageSender(
+                chatId = -6006L,
+                displayName = "Sixth Channel",
+                needsPremium = false,
+                kind = MessageSenderKind.CHANNEL,
+            )
+        val extraChannel1 =
+            AvailableMessageSender(
+                chatId = -4004L,
+                displayName = "Fourth Channel",
+                needsPremium = false,
+                kind = MessageSenderKind.CHANNEL,
+            )
+        val extraChannel2 =
+            AvailableMessageSender(
+                chatId = -5005L,
+                displayName = "Fifth Channel",
+                needsPremium = false,
+                kind = MessageSenderKind.CHANNEL,
+            )
+        val senders = listOf(personal, channel, anonymous, extraChannel1, extraChannel2, activeSixthChannel)
+        val groupWithSixthActive =
+            sendAsGroup.copy(
+                id = -1006L,
+                secondaryMetadata =
+                    ChatSecondaryMetadata(
+                        hasMessageSenderChoice = true,
+                        messageSenderInfo = ChatMessageSenderInfo(chatId = -6006L, displayName = "Sixth Channel"),
+                    ),
+            )
+        `when`(telegramManager.chats).thenReturn(MutableStateFlow(listOf(sendAsGroup, plainGroup, groupWithSixthActive)))
+        stubAvailableSenders(groupWithSixthActive.id, senders, null)
+
+        sendOptionsDialogs.showSendAsPicker(groupWithSixthActive)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertEquals(5, dialog.initialFocusIndex)
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        val activeRow = rv.findViewHolderForAdapterPosition(5)?.itemView
+        assertNotNull("Active sender row at index 5 must be scrolled into view on 240x320 screen", activeRow)
+        assertTrue("Focus must land on active sender row at index 5", activeRow!!.isFocused)
+
+        // Pressing Center softkey activates the focused row at index 5
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertFalse(dialog.isShowing)
+        assertTrue(toasts.any { it.first == "Already sending as Sixth Channel" && !it.second })
     }
 
     @Test
