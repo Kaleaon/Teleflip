@@ -7477,4 +7477,73 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesDreamFactoryToEvolvCompanions() {
+        // The next application types were missing: a
+        // DreamFactory, DTG local flash, DVB AIT or
+        // service, Dynageo, Dzr, Ecowin chart, ELN,
+        // Enliven, Epson ESF, MSF, QuickAnime, SALT or
+        // SSF, Ericsson QuickCall, eSpass, eSzigno3,
+        // ETSI ASiC-E, ASiC-S or timestamp token,
+        // Kasparian CAR, or Evolv ECig profile file
+        // served without an extension in its name — or
+        // from the site root, where the type names it —
+        // saved extensionless (or as plain xml/json/zip
+        // by suffix), and nothing opens it by extension.
+        // A name already carrying its extension gains no
+        // second, long ones included.
+        val known =
+            mapOf(
+                "application/vnd.dreamfactory" to "dfac",
+                "application/vnd.dtg.local.flash" to "fla",
+                "application/vnd.dvb.ait" to "ait",
+                "application/vnd.dvb.service" to "svc",
+                "application/vnd.dynageo" to "geo",
+                "application/vnd.dzr" to "dzr",
+                "application/vnd.ecowin.chart" to "mag",
+                "application/vnd.eln+zip" to "eln",
+                "application/vnd.enliven" to "nml",
+                "application/vnd.epson.esf" to "esf",
+                "application/vnd.epson.msf" to "msf",
+                "application/vnd.epson.quickanime" to "qam",
+                "application/vnd.epson.salt" to "slt",
+                "application/vnd.epson.ssf" to "ssf",
+                "application/vnd.ericsson.quickcall" to "qcall",
+                "application/vnd.espass-espass+zip" to "espass",
+                "application/vnd.eszigno3+xml" to "es3",
+                "application/vnd.etsi.asic-e+zip" to "asice",
+                "application/vnd.etsi.asic-s+zip" to "asics",
+                "application/vnd.etsi.timestamp-token" to "tst",
+                "application/vnd.eu.kasparian.car+json" to "carjson",
+                "application/vnd.evolv.ecig.profile" to "ecigprofile",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.dfac",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.dreamfactory",
+            ),
+        )
+        assertEquals(
+            "car.carjson",
+            BrowserDownload.filenameFor(
+                "https://example.com/car.carjson",
+                null,
+                "application/vnd.eu.kasparian.car+json",
+            ),
+        )
+        assertEquals(
+            "profile.ecigprofile",
+            BrowserDownload.filenameFor(
+                "https://example.com/profile.ecigprofile",
+                null,
+                "application/vnd.evolv.ecig.profile",
+            ),
+        )
+    }
 }
