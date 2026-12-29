@@ -333,7 +333,9 @@
     <string name="layout_dialog_search_date_any">Date: Any</string>
     <string name="layout_dialog_search_sender_any">Sender: Any</string>
     <string name="layout_dialog_search_recent_searches">Recent Searches</string>
+    <string name="layout_dialog_search_clear_recent_searches">Clear</string>
     <string name="layout_dialog_search_recent_chats">Recent Chats</string>
+    <string name="layout_dialog_search_clear_all_recent_chats">Clear All</string>
     <string name="layout_dialog_search_showing_local_matches_server_search">Showing local matches. Server search failed — Retry</string>
     <string name="layout_dialog_search_type_a_keyword_to_search">Type a keyword to search</string>
     <string name="layout_dialog_search_null">\@null</string>
