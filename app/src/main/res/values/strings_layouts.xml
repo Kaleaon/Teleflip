@@ -729,6 +729,7 @@
     <string name="layout_view_chat_conversation_search_close">✕</string>
     <string name="cd_view_chat_conversation_search_close">Close search, key 9</string>
     <string name="layout_view_profile_posted_stories">📖 Posted Stories</string>
+    <string name="layout_view_profile_groups_in_common">Groups in Common</string>
     <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
     <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
     <string name="layout_view_settings_cat_appearance_single_key_shortcuts_on">⌨️ Single-Key Shortcuts: On</string>
