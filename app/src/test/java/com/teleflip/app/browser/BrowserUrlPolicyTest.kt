@@ -12,7 +12,27 @@ class BrowserUrlPolicyTest {
         assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("http://example.com"))
         assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("https://example.com/path?q=1"))
         assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("HTTPS://EXAMPLE.COM"))
-        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("https://t.me/linkpoint_releases"))
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("https://t.me.evil.com/linkpoint_releases"))
+        assertEquals(UrlAction.LOAD_IN_WEBVIEW, BrowserUrlPolicy.actionFor("https://evil-telegram.me/someuser"))
+    }
+
+    @Test
+    fun testTelegramDeepLinksOpenInTeleFlip() {
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("https://t.me/linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("http://t.me/linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("https://telegram.me/someuser"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("https://www.t.me/someuser"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("https://www.telegram.me/someuser"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("HTTPS://T.ME/linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("https://t.me/proxy?server=10.0.0.1&port=1080"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("https://t.me/socks?server=10.0.0.1&port=1080"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("tg://resolve?domain=linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("TG://RESOLVE?domain=linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("tg://proxy?server=10.0.0.1&port=1080&secret=abc"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("tg://socks?server=10.0.0.1&port=1080"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("tg://boost?domain=linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("tg://addlist?slug=workTeam26"))
+        assertEquals(UrlAction.OPEN_IN_TELEFLIP, BrowserUrlPolicy.actionFor("tg://login?token=abc123"))
     }
 
     @Test
@@ -22,13 +42,14 @@ class BrowserUrlPolicyTest {
     }
 
     @Test
-    fun testPhoneMailAndTelegramSchemesOpenExternally() {
+    fun testPhoneMailAndUnrecognizedTelegramSchemesOpenExternally() {
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tel:+13095551234"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("TEL:+13095551234"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("mailto:joe@example.com"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("sms:+13095551234"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("smsto:+13095551234"))
-        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tg://resolve?domain=linkpoint_releases"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tg://join?invite=abc123"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tg://msg?text=hello"))
     }
 
     @Test

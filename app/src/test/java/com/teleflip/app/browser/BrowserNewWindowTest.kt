@@ -3,13 +3,17 @@
 package com.teleflip.app.browser
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.teleflip.app.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,6 +33,42 @@ class BrowserNewWindowTest {
             BrowserNewWindow.Action.LOAD_IN_PLACE,
             BrowserNewWindow.actionFor("  http://example.com  "),
         )
+        assertEquals(
+            BrowserNewWindow.Action.LOAD_IN_PLACE,
+            BrowserNewWindow.actionFor("https://t.me.evil.com/linkpoint_releases"),
+        )
+    }
+
+    @Test
+    fun `telegram deep link opens in TeleFlip`() {
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("https://t.me/linkpoint_releases"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("https://telegram.me/someuser"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("https://www.t.me/someuser"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("https://www.telegram.me/someuser"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("tg://resolve?domain=linkpoint_releases"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("tg://proxy?server=10.0.0.1&port=1080"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            BrowserNewWindow.actionFor("tg://login?token=abc123"),
+        )
     }
 
     @Test
@@ -40,6 +80,14 @@ class BrowserNewWindowTest {
         assertEquals(
             BrowserNewWindow.Action.OPEN_EXTERNALLY,
             BrowserNewWindow.actionFor("mailto:joe@example.com"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            BrowserNewWindow.actionFor("tg://join?invite=abc123"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            BrowserNewWindow.actionFor("tg://msg?text=hello"),
         )
     }
 
@@ -96,6 +144,12 @@ class BrowserNewWindowTest {
         assertTrue(
             BrowserNewWindow.shouldApply(
                 activityGone = false,
+                BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
+            ),
+        )
+        assertTrue(
+            BrowserNewWindow.shouldApply(
+                activityGone = false,
                 BrowserNewWindow.Action.OPEN_EXTERNALLY,
             ),
         )
@@ -129,6 +183,12 @@ class BrowserNewWindowTest {
             BrowserNewWindow.shouldApply(
                 activityGone = true,
                 BrowserNewWindow.Action.LOAD_IN_PLACE,
+            ),
+        )
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = true,
+                BrowserNewWindow.Action.OPEN_IN_TELEFLIP,
             ),
         )
         assertFalse(
@@ -181,5 +241,41 @@ class BrowserNewWindowTest {
 
         assertFalse(controller.onCreateWindow(msg))
         controller.destroy()
+    }
+
+    @Test
+    fun `new window telegram deep link launches MainActivity explicitly`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val mainWebView = WebView(activity)
+        val controller = BrowserNewWindowController(mainWebView, activity) {}
+        val transport = mainWebView.WebViewTransport()
+        val msg = Message.obtain(Handler(Looper.getMainLooper())).apply { obj = transport }
+
+        assertTrue(controller.onCreateWindow(msg))
+        val capture = requireNotNull(transport.webView)
+        val client = Shadows.shadowOf(capture).webViewClient
+        client.onPageStarted(capture, "https://t.me/linkpoint_releases", null)
+
+        val started = Shadows.shadowOf(activity).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals(Uri.parse("https://t.me/linkpoint_releases"), started.data)
+        assertEquals(MainActivity::class.java.name, started.component?.className)
+        val expectedFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        assertEquals(expectedFlags, started.flags and expectedFlags)
+    }
+
+    @Test
+    fun `openInTeleFlip launches MainActivity with explicit ACTION_VIEW intent`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        openInTeleFlip(activity, "tg://resolve?domain=linkpoint_releases")
+
+        val started = Shadows.shadowOf(activity).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals(Uri.parse("tg://resolve?domain=linkpoint_releases"), started.data)
+        assertEquals(MainActivity::class.java.name, started.component?.className)
+        val expectedFlags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        assertEquals(expectedFlags, started.flags and expectedFlags)
     }
 }

@@ -123,6 +123,10 @@ class BrowserNewWindowController(
                 webView.loadUrl(address)
                 announce(activity.getString(R.string.browser_new_window_opened))
             }
+            BrowserNewWindow.Action.OPEN_IN_TELEFLIP -> {
+                discardPending()
+                openInTeleFlip(activity, address)
+            }
             BrowserNewWindow.Action.OPEN_EXTERNALLY -> {
                 discardPending()
                 openExternally(activity, address)

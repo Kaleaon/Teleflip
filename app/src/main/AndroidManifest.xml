@@ -74,6 +74,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tg" android:host="resolve" />
                 <data android:scheme="tg" android:host="proxy" />
                 <data android:scheme="tg" android:host="socks" />
                 <data android:scheme="tg" android:host="boost" />

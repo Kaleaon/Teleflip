@@ -11,11 +11,12 @@ package com.teleflip.app.browser
  * links to. A `file:` link could probe local files, an `intent:` link
  * could fire an arbitrary component, and a `javascript:`/`data:` link is
  * a spoofing vector. This policy is the gate: only `http`/`https` (plus
- * the empty `about:blank` page) load in the WebView; `tel:`/`mailto:`/
- * `sms:` go to the phone's own apps and `tg:` goes to the OS handler
- * (TeleFlip's own in-app tg:// routing lands with the t.me deep-link
- * item); everything else is blocked with the same "Unsupported link
- * type" message the chat link router already uses ([LinkRouter]).
+ * the empty `about:blank` page) load in the WebView; Telegram deep links
+ * (`t.me`, `telegram.me`, and supported `tg://` links) go directly to
+ * [com.teleflip.app.MainActivity]; `tel:`/`mailto:`/`sms:`/`smsto:` and
+ * unrecognized `tg:` links go to the phone's own apps; everything else
+ * is blocked with the same "Unsupported link type" message the chat link
+ * router already uses ([LinkRouter]).
  *
  * Pure JVM: no `android.*` imports, so it runs in plain JUnit.
  */
@@ -25,7 +26,10 @@ object BrowserUrlPolicy {
         /** http/https (or about:blank): load it in the WebView. */
         LOAD_IN_WEBVIEW,
 
-        /** tel:/mailto:/sms:/tg:: hand it to the OS via ACTION_VIEW. */
+        /** Telegram deep links (t.me, telegram.me, supported tg://): hand directly to MainActivity. */
+        OPEN_IN_TELEFLIP,
+
+        /** tel:/mailto:/sms:/smsto: and unrecognized tg:: hand to the OS via ACTION_VIEW. */
         OPEN_EXTERNALLY,
 
         /** Anything else: do not load, tell Joe the link type is unsupported. */
@@ -33,7 +37,7 @@ object BrowserUrlPolicy {
     }
 
     /** Schemes handed to the OS instead of the WebView. */
-    private val EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "smsto", "tg")
+    private val EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "smsto")
 
     fun actionFor(rawUrl: String): UrlAction {
         val url = rawUrl.trim()
@@ -42,7 +46,20 @@ object BrowserUrlPolicy {
         val colon = url.indexOf(':')
         if (colon <= 0) return UrlAction.BLOCK
         return when (url.substring(0, colon).lowercase()) {
-            "http", "https" -> UrlAction.LOAD_IN_WEBVIEW
+            "http", "https" -> {
+                if (DeepLinkRouter.classify(url) != DeepLinkDestination.Other) {
+                    UrlAction.OPEN_IN_TELEFLIP
+                } else {
+                    UrlAction.LOAD_IN_WEBVIEW
+                }
+            }
+            "tg" -> {
+                if (DeepLinkRouter.classify(url) != DeepLinkDestination.Other) {
+                    UrlAction.OPEN_IN_TELEFLIP
+                } else {
+                    UrlAction.OPEN_EXTERNALLY
+                }
+            }
             in EXTERNAL_SCHEMES -> UrlAction.OPEN_EXTERNALLY
             else -> UrlAction.BLOCK
         }
