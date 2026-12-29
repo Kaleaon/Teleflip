@@ -13,6 +13,7 @@ import com.teleflip.app.browser.BrowserTextEncoding
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.BrowserUserAgent
 import com.teleflip.app.browser.BrowserZoomHelper
+import com.teleflip.app.browser.LinkRoutingMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executor
@@ -69,6 +70,7 @@ data class BrowserSettingsSnapshot(
     val softwareRenderingEnabled: Boolean,
     val pageBackgroundColour: Int,
     val homepage: String?,
+    val linkRoutingMode: LinkRoutingMode,
 )
 
 /**
@@ -174,6 +176,22 @@ object BrowserStorage {
      * stale or hand-edited value can never produce a weird zoom.
      */
     fun getTextZoom(context: Context): Int = getOrLoadSettings(context).textZoom
+
+    /**
+     * Persisted outbound link-routing preference (`in_app`, `native_first`, or `external_browser`).
+     * Defaults to [LinkRoutingMode.IN_APP_BROWSER] so existing installs see no unexpected change.
+     */
+    fun getLinkRoutingMode(context: Context): LinkRoutingMode = getOrLoadSettings(context).linkRoutingMode
+
+    @Synchronized
+    fun setLinkRoutingMode(
+        context: Context,
+        mode: LinkRoutingMode,
+    ) {
+        getPrefs(context).edit().putString(PREF_LINK_ROUTING_MODE, mode.id).apply()
+        dirty.set(true)
+        updateSnapshotIfLoaded { it.copy(linkRoutingMode = mode) }
+    }
 
     @Synchronized
     fun setTextZoom(
@@ -1105,6 +1123,7 @@ private const val PREF_CACHE_MODE = "pref_browser_cache_mode"
 private const val PREF_FIT_PAGE_WIDTH_ENABLED = "pref_browser_fit_page_width_enabled"
 private const val PREF_SOFTWARE_RENDERING_ENABLED = "pref_browser_software_rendering_enabled"
 private const val PREF_PAGE_BACKGROUND_COLOUR = "pref_browser_page_background_colour"
+private const val PREF_LINK_ROUTING_MODE = "pref_browser_link_routing_mode"
 
 private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -1194,6 +1213,7 @@ private fun loadSettingsSnapshot(prefs: SharedPreferences): BrowserSettingsSnaps
         softwareRenderingEnabled = prefs.getBoolean(PREF_SOFTWARE_RENDERING_ENABLED, false),
         pageBackgroundColour = prefs.getInt(PREF_PAGE_BACKGROUND_COLOUR, -1),
         homepage = BrowserHomepage.sanitize(prefs.getString(PREF_HOMEPAGE, null)),
+        linkRoutingMode = LinkRoutingMode.fromId(prefs.getString(PREF_LINK_ROUTING_MODE, null)),
     )
 }
 

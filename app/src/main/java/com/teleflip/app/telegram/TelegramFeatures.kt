@@ -561,6 +561,7 @@ class TelegramFeatures(
         paidMessageStarCount: Long = 0L,
         hasSpoiler: Boolean = false,
         showCaptionAboveMedia: Boolean = false,
+        sendWithoutCompression: Boolean = false,
         done: (Result<TdApi.Messages>) -> Unit,
     ) {
         if (items.size !in 2..10 || items.any { !java.io.File(it.path).isFile || java.io.File(it.path).length() == 0L }) {
@@ -588,6 +589,7 @@ class TelegramFeatures(
                     caption = itemCaption,
                     hasSpoiler = hasSpoiler,
                     showCaptionAboveMedia = i == 0 && showCaptionAboveMedia,
+                    sendWithoutCompression = sendWithoutCompression,
                 )
             }.toTypedArray<TdApi.InputMessageContent>()
         query(
@@ -606,21 +608,32 @@ class TelegramFeatures(
         caption: TdApi.FormattedText,
         hasSpoiler: Boolean,
         showCaptionAboveMedia: Boolean,
+        sendWithoutCompression: Boolean = false,
     ): TdApi.InputMessageContent =
-        if (item.isVideo) {
-            TdApi.InputMessageVideo().apply {
-                video = TdApi.InputVideo().apply { video = TdApi.InputFileLocal(item.path) }
-                this.caption = caption
-                this.hasSpoiler = hasSpoiler
-                this.showCaptionAboveMedia = showCaptionAboveMedia
-            }
-        } else {
-            TdApi.InputMessagePhoto().apply {
-                photo = TdApi.InputPhoto().apply { photo = TdApi.InputFileLocal(item.path) }
-                this.caption = caption
-                this.hasSpoiler = hasSpoiler
-                this.showCaptionAboveMedia = showCaptionAboveMedia
-            }
+        when {
+            sendWithoutCompression ->
+                TdApi.InputMessageDocument().apply {
+                    document =
+                        TdApi.InputDocument().apply {
+                            document = TdApi.InputFileLocal(item.path)
+                            disableContentTypeDetection = true
+                        }
+                    this.caption = caption
+                }
+            item.isVideo ->
+                TdApi.InputMessageVideo().apply {
+                    video = TdApi.InputVideo().apply { video = TdApi.InputFileLocal(item.path) }
+                    this.caption = caption
+                    this.hasSpoiler = hasSpoiler
+                    this.showCaptionAboveMedia = showCaptionAboveMedia
+                }
+            else ->
+                TdApi.InputMessagePhoto().apply {
+                    photo = TdApi.InputPhoto().apply { photo = TdApi.InputFileLocal(item.path) }
+                    this.caption = caption
+                    this.hasSpoiler = hasSpoiler
+                    this.showCaptionAboveMedia = showCaptionAboveMedia
+                }
         }
 
     fun passwordCallback(

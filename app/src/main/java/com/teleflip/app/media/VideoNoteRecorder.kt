@@ -66,6 +66,10 @@ class VideoNoteRecorder(private val context: Context) {
 
     @Volatile internal var currentFile: File? = null
 
+    @Volatile internal var cameraThread: HandlerThread? = null
+
+    private var cameraHandler: Handler? = null
+
     private var length: Int = 0
     private var orientationHint: Int = 0
 
@@ -107,7 +111,7 @@ class VideoNoteRecorder(private val context: Context) {
         targets.forEach { requestBuilder.addTarget(it) }
         session.setRepeatingRequest(requestBuilder.build(), null, handler)
     }
-    internal var cameraHandlerProvider: () -> Handler = { sharedCameraHandler }
+    internal var cameraHandlerProvider: () -> Handler = { ensureCameraHandlerOnWorker() }
     internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
     internal var outputDirProvider: () -> File = { StorageManager.getCacheSubdirectory(context, VideoNoteCachePruner.SUBDIR_NAME) }
     internal var workerExecutor: ExecutorService = sharedWorkerExecutor
@@ -205,9 +209,11 @@ class VideoNoteRecorder(private val context: Context) {
             return false
         }
         orientationHint = characteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
-        val opened = openCamera(cameraId, mySession) ?: return false
-        if (sessionId.get() != mySession) {
-            runCatching { opened.close() }
+        val handler = cameraHandlerProvider()
+        val opened = openCamera(cameraId, mySession, handler)
+        if (opened == null || sessionId.get() != mySession) {
+            runCatching { opened?.close() }
+            releaseAll(stopRecorder = false)
             return false
         }
         cameraDevice = opened
@@ -276,6 +282,7 @@ class VideoNoteRecorder(private val context: Context) {
     private fun openCamera(
         cameraId: String,
         mySession: Int,
+        handler: Handler,
     ): CameraDevice? {
         val openedRef = AtomicReference<CameraDevice?>(null)
         val latch = CountDownLatch(1)
@@ -311,7 +318,7 @@ class VideoNoteRecorder(private val context: Context) {
                 }
             }
         return try {
-            cameraOpener(cameraId, callback, cameraHandlerProvider())
+            cameraOpener(cameraId, callback, handler)
             if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 Log.e(TAG, "Timed out waiting for camera $cameraId to open")
                 runCatching { openedRef.getAndSet(null)?.close() }
@@ -482,6 +489,32 @@ class VideoNoteRecorder(private val context: Context) {
         if (file != null) {
             VideoNoteCachePruner.unmarkActive(file)
         }
+        val thread = cameraThread
+        cameraThread = null
+        cameraHandler = null
+        if (thread != null) {
+            runCatching { thread.quitSafely() }
+        }
+    }
+
+    private fun ensureCameraHandlerOnWorker(): Handler {
+        val existingHandler = cameraHandler
+        val existingThread = cameraThread
+        if (existingHandler != null && existingThread != null && existingThread.isAlive) {
+            return existingHandler
+        }
+        if (existingThread != null) {
+            runCatching { existingThread.quitSafely() }
+        }
+        val thread =
+            HandlerThread("VideoNoteRecorderCamera").apply {
+                isDaemon = true
+                start()
+            }
+        val handler = Handler(thread.looper)
+        cameraThread = thread
+        cameraHandler = handler
+        return handler
     }
 
     private fun createMediaRecorder(): MediaRecorder =
@@ -503,15 +536,6 @@ class VideoNoteRecorder(private val context: Context) {
 
         private val sharedWorkerExecutor: ExecutorService =
             IdleTimeoutExecutors.newSingleThreadExecutor("VideoNoteRecorderWorker")
-
-        private val sharedCameraHandler: Handler by lazy {
-            val thread =
-                HandlerThread("VideoNoteRecorderCamera").apply {
-                    isDaemon = true
-                    start()
-                }
-            Handler(thread.looper)
-        }
 
         /** Runtime permissions the record dialog must hold first. */
         val requiredPermissions: Array<String> =

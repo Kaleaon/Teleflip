@@ -102,6 +102,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/activity_browser.xml",
             "app/src/main/res/layout/activity_main.xml",
             "app/src/main/res/layout/dialog_export_progress.xml",
+            "app/src/main/res/layout/dialog_forward_compose.xml",
             "app/src/main/res/layout/dialog_mcp_image_description.xml",
             "app/src/main/res/layout/dialog_mcp_summary.xml",
             "app/src/main/res/layout/dialog_mcp_translation.xml",

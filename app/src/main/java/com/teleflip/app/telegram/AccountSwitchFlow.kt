@@ -96,6 +96,7 @@ class AccountSwitchFlow(
     private val clearMessageLoadStates: () -> Unit = {},
     private val resetNotificationMuteState: () -> Unit = {},
     private val clearUserChatIndex: () -> Unit = {},
+    private val resetFolderSyncState: () -> Unit = {},
 ) {
     /**
      * Switch the active account slot (parity B12 slice 2). The
@@ -162,6 +163,7 @@ class AccountSwitchFlow(
         folderUnreadCounts.value = emptyMap()
         setMainChatListPosition(0)
         folderLoadsInFlight.clear()
+        resetFolderSyncState()
         clearContactsAndUserStatuses()
         clearStoryPosters()
         activeLiveShares.value = emptyList()

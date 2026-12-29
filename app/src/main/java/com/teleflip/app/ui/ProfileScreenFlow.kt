@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.browser.BioLinkExtractor
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.ChatMetadataPolicy
@@ -48,6 +49,7 @@ class ProfileScreenActions(
     val formatAutoDeleteTimer: (Int) -> String,
     val showSelfDestructTimerMenu: (ChatModel) -> Unit,
     val notify: (msg: String, isError: Boolean) -> Unit,
+    val openLink: (String) -> Unit = {},
 )
 
 /** Sibling dialog/screen flows the profile screen opens. */
@@ -172,14 +174,11 @@ class ProfileScreenFlow(
             }
         }
 
-        rowBio?.setOnClickListener {
-            val bio = tvBio.text.toString().trim()
-            if (bio.isNotEmpty()) {
-                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Bio", bio))
-                actions.notify("Copied bio to clipboard", false)
-            }
+        val activateBio: () -> Unit = {
+            activateProfileBio(activity, tvBio.text.toString().trim(), actions)
         }
+
+        rowBio?.setOnClickListener { activateBio() }
 
         bindProfileHighlights(chat, tvHighlights)
         btnPrivacyPolicy?.setOnClickListener { openBotPrivacyPolicy(activity, actions.notify, chat) }
@@ -241,14 +240,8 @@ class ProfileScreenFlow(
                     actions.notify("Copied $uname to clipboard", false)
                 }
             }
-            val copyBio = {
-                val bio = tvBio.text.toString().trim()
-                if (bio.isNotEmpty()) {
-                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Bio", bio))
-                    actions.notify("Copied bio to clipboard", false)
-                }
-            }
+            val bioSoftkeyLabel =
+                if (BioLinkExtractor.extract(tvBio.text.toString()).isNotEmpty()) "Options" else "Copy"
 
             val config =
                 when (focusedView?.id) {
@@ -257,7 +250,7 @@ class ProfileScreenFlow(
                     R.id.layout_profile_phone_row -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(rowPhone) })
                     R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
                     R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
-                    R.id.layout_profile_bio_row -> ProfileSoftkeyAction("Copy", "Copy", copyBio)
+                    R.id.layout_profile_bio_row -> ProfileSoftkeyAction(bioSoftkeyLabel, bioSoftkeyLabel, activateBio)
                     R.id.btn_profile_tg_call -> {
                         val callAction: () -> Unit = {
                             val userId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
@@ -915,6 +908,37 @@ private fun bindProfileHighlights(
     tvHighlights?.visibility = View.VISIBLE
     tvHighlights?.text = highlights.joinToString(separator = " · ")
     tvHighlights?.contentDescription = highlights.joinToString(separator = ", ")
+}
+
+private fun activateProfileBio(
+    activity: AppCompatActivity,
+    bio: String,
+    actions: ProfileScreenActions,
+) {
+    if (bio.isEmpty()) return
+    val urls = BioLinkExtractor.extract(bio)
+    if (urls.isEmpty()) {
+        copyProfileText(activity, actions.notify, "Bio", bio, "Copied bio to clipboard")
+        return
+    }
+    val options = mutableListOf<MenuOption>()
+    options.add(
+        MenuOption(1, activity.getString(R.string.ui_profilescreenflow_copy_bio)) {
+            copyProfileText(activity, actions.notify, "Bio", bio, "Copied bio to clipboard")
+        },
+    )
+    urls.forEachIndexed { index, url ->
+        options.add(
+            MenuOption(index + 2, activity.getString(R.string.ui_profilescreenflow_open_bio_link, url)) {
+                actions.openLink(url)
+            },
+        )
+    }
+    OptionsMenuDialog(
+        activity,
+        activity.getString(R.string.ui_profilescreenflow_bio_actions_title),
+        options,
+    ).show()
 }
 
 private fun copyProfileText(

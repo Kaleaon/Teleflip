@@ -480,6 +480,9 @@ data class CachedMessage(
     val liveHeadingDegrees: Int = 0,
     val liveProximityRadiusMeters: Int = 0,
     val invoiceNeedShippingAddress: Boolean = false,
+    val forwardSourceChatId: Long = 0L,
+    val forwardSourceMessageId: Long = 0L,
+    val forwardOriginUserId: Long = 0L,
 ) {
     fun toModel(): MessageModel =
         MessageModel(
@@ -505,6 +508,9 @@ data class CachedMessage(
             reactions = reactions,
             canGetAddedReactions = canGetAddedReactions,
             forwardedFrom = forwardedFrom,
+            forwardSourceChatId = forwardSourceChatId,
+            forwardSourceMessageId = forwardSourceMessageId,
+            forwardOriginUserId = forwardOriginUserId,
             pollQuestion = pollQuestion,
             pollOptions = pollOptions,
             pollIsAnonymous = pollIsAnonymous,
@@ -572,6 +578,9 @@ data class CachedMessage(
                 isPinned = model.isPinned,
                 reactions = model.reactions,
                 forwardedFrom = model.forwardedFrom,
+                forwardSourceChatId = model.forwardSourceChatId,
+                forwardSourceMessageId = model.forwardSourceMessageId,
+                forwardOriginUserId = model.forwardOriginUserId,
                 pollQuestion = model.pollQuestion,
                 pollOptions = model.pollOptions,
                 pollIsAnonymous = model.pollIsAnonymous,
@@ -1473,6 +1482,9 @@ object ChatCacheCodec {
         w.reactionsField("reactions", message.reactions)
         w.booleanField("canGetAddedReactions", message.canGetAddedReactions)
         w.stringField("forwardedFrom", message.forwardedFrom)
+        w.longField("forwardSourceChatId", message.forwardSourceChatId)
+        w.longField("forwardSourceMessageId", message.forwardSourceMessageId)
+        w.longField("forwardOriginUserId", message.forwardOriginUserId)
         w.stringField("pollQuestion", message.pollQuestion)
         w.pollOptionsField("pollOptions", message.pollOptions)
         w.booleanField("pollIsAnonymous", message.pollIsAnonymous)
@@ -1561,6 +1573,9 @@ object ChatCacheCodec {
             reactions = fieldReactions(fields, "reactions"),
             canGetAddedReactions = fieldBoolean(fields, "canGetAddedReactions", false),
             forwardedFrom = fieldString(fields, "forwardedFrom", ""),
+            forwardSourceChatId = fieldLong(fields, "forwardSourceChatId", 0L),
+            forwardSourceMessageId = fieldLong(fields, "forwardSourceMessageId", 0L),
+            forwardOriginUserId = fieldLong(fields, "forwardOriginUserId", 0L),
             pollQuestion = fieldString(fields, "pollQuestion", ""),
             pollOptions = fieldPollOptions(fields, "pollOptions"),
             pollIsAnonymous = fieldBoolean(fields, "pollIsAnonymous", true),

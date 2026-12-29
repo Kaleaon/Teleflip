@@ -1,6 +1,7 @@
 package com.teleflip.app.media
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -10,17 +11,35 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.teleflip.app.IdleTimeoutExecutors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
 
 enum class PlayerState { IDLE, PLAYING, PAUSED, COMPLETED, ERROR }
 
 class VoicePlayer(context: Context) {
+    companion object {
+        internal const val PREFS_NAME = "teleflip_prefs"
+        internal const val VOICE_SPEED_KEY = "voice_playback_speed"
+        internal val PLAYBACK_SPEED_STEPS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
+        private const val DEFAULT_SPEED = 1.0f
+    }
+
     private val appContext: Context = context.applicationContext ?: context
+    private val prefs: SharedPreferences? =
+        try {
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        } catch (_: Exception) {
+            null
+        }
     private val tag = "VoicePlayer"
     internal var mediaPlayer: MediaPlayer? = null
     internal var mediaPlayerFactory: () -> MediaPlayer = { MediaPlayer() }
+    internal var releaseExecutor: Executor = sharedReleaseExecutor
     private var currentPlayingPath: String? = null
 
     var currentState: PlayerState = PlayerState.IDLE
@@ -102,22 +121,41 @@ class VoicePlayer(context: Context) {
         }
     }
 
-    var currentSpeed: Float = 1.0f
+    var currentSpeed: Float = loadSavedSpeed()
         private set
 
-    fun cyclePlaybackSpeed(): Float {
-        currentSpeed =
-            when (currentSpeed) {
-                1.0f -> 1.5f
-                1.5f -> 2.0f
-                else -> 1.0f
+    private fun loadSavedSpeed(): Float {
+        val saved =
+            try {
+                prefs?.getFloat(VOICE_SPEED_KEY, DEFAULT_SPEED)
+            } catch (_: Exception) {
+                null
             }
+        return if (saved != null && saved in PLAYBACK_SPEED_STEPS) saved else DEFAULT_SPEED
+    }
+
+    private fun saveSpeed(speed: Float) {
+        if (speed !in PLAYBACK_SPEED_STEPS) return
+        try {
+            prefs?.edit()?.putFloat(VOICE_SPEED_KEY, speed)?.apply()
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to persist playback speed: ${e.message}")
+        }
+    }
+
+    fun cyclePlaybackSpeed(): Float {
+        val currentIdx = PLAYBACK_SPEED_STEPS.indexOfFirst { it == currentSpeed }
+        val nextIdx = if (currentIdx in PLAYBACK_SPEED_STEPS.indices) (currentIdx + 1) % PLAYBACK_SPEED_STEPS.size else 0
+        currentSpeed = PLAYBACK_SPEED_STEPS[nextIdx]
+        saveSpeed(currentSpeed)
         applyPlaybackSpeed()
         return currentSpeed
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        currentSpeed = speed
+        val validated = if (speed in PLAYBACK_SPEED_STEPS) speed else DEFAULT_SPEED
+        currentSpeed = validated
+        saveSpeed(validated)
         applyPlaybackSpeed()
     }
 
@@ -128,7 +166,6 @@ class VoicePlayer(context: Context) {
             player.playbackParams = params.setSpeed(currentSpeed)
         } catch (e: Exception) {
             Log.e(tag, "Failed to set playback params speed: ${e.message}")
-            currentSpeed = 1.0f
         }
     }
 
@@ -401,6 +438,24 @@ class VoicePlayer(context: Context) {
             player.setOnPreparedListener(null)
             player.setOnCompletionListener(null)
             player.setOnErrorListener(null)
+        } catch (e: Exception) {
+            Log.e(tag, "Error clearing mediaPlayer listeners: ${e.message}")
+        }
+
+        val releaseTask = Runnable { stopAndReleaseMediaPlayer(player, stopBeforeRelease) }
+        try {
+            releaseExecutor.execute(releaseTask)
+        } catch (e: RejectedExecutionException) {
+            Log.e(tag, "Release executor rejected teardown; releasing synchronously: ${e.message}")
+            releaseTask.run()
+        }
+    }
+
+    private fun stopAndReleaseMediaPlayer(
+        player: MediaPlayer,
+        stopBeforeRelease: Boolean,
+    ) {
+        try {
             if (stopBeforeRelease) {
                 player.stop()
             }
@@ -421,4 +476,9 @@ class VoicePlayer(context: Context) {
 
     /** Playing or paused on this path — the player still holds the file. */
     fun isActivePath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null
+
+    companion object {
+        private val sharedReleaseExecutor: ExecutorService =
+            IdleTimeoutExecutors.newSingleThreadExecutor("VoicePlayerReleaseWorker")
+    }
 }
