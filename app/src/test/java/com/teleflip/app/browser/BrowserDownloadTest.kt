@@ -5728,4 +5728,73 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesKdeCollabioAndFujitsuOfficeCompanions() {
+        // The office family covers the plain and legacy
+        // documents, but its KDE, Collabio and Fujitsu
+        // companions were missing: a KWord, KSpread,
+        // KPresenter, Karbon, KChart, KFormula, Kivio
+        // or Kontour file, a Collabio document,
+        // spreadsheet or presentation, a Fujitsu Oasys
+        // file, or a Fuji Xerox DocuWorks file served
+        // without an extension in its name — or from
+        // the site root, where the type names it —
+        // saved extensionless, and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.kde.kword" to "kwd",
+                "application/vnd.kde.kspread" to "ksp",
+                "application/vnd.kde.kpresenter" to "kpr",
+                "application/vnd.kde.karbon" to "karbon",
+                "application/vnd.kde.kchart" to "chrt",
+                "application/vnd.kde.kformula" to "kfo",
+                "application/vnd.kde.kivio" to "flw",
+                "application/vnd.kde.kontour" to "kon",
+                "application/vnd.collabio.xodocuments.document" to "xodt",
+                "application/vnd.collabio.xodocuments.document-template" to "xott",
+                "application/vnd.collabio.xodocuments.spreadsheet" to "xods",
+                "application/vnd.collabio.xodocuments.spreadsheet-template" to "xots",
+                "application/vnd.collabio.xodocuments.presentation" to "xodp",
+                "application/vnd.collabio.xodocuments.presentation-template" to "xotp",
+                "application/vnd.fujitsu.oasys" to "oas",
+                "application/vnd.fujitsu.oasys2" to "oa2",
+                "application/vnd.fujitsu.oasys3" to "oa3",
+                "application/vnd.fujitsu.oasysgp" to "fg5",
+                "application/vnd.fujitsu.oasysprs" to "bh2",
+                "application/vnd.fujixerox.ddd" to "ddd",
+                "application/vnd.fujixerox.docuworks" to "xdw",
+                "application/vnd.fujixerox.docuworks.binder" to "xbd",
+                "application/vnd.fujixerox.docuworks.container" to "xct",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.kwd",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.kde.kword",
+            ),
+        )
+        assertEquals(
+            "sheet.ksp",
+            BrowserDownload.filenameFor(
+                "https://example.com/sheet",
+                null,
+                "application/vnd.kde.kspread",
+            ),
+        )
+        assertEquals(
+            "sheet.ksp",
+            BrowserDownload.filenameFor(
+                "https://example.com/sheet.ksp",
+                null,
+                "application/vnd.kde.kspread",
+            ),
+        )
+    }
 }

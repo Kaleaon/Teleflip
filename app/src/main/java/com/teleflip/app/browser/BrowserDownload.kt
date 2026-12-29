@@ -1470,6 +1470,38 @@ private val mimeExtensions =
         "application/vnd.sun.xml.writer" to "sxw",
         "application/vnd.sun.xml.writer.global" to "sxg",
         "application/vnd.sun.xml.writer.template" to "stw",
+        // The KDE, Collabio and Fujitsu office
+        // companions beside the legacy documents
+        // above: a KWord, KSpread, KPresenter, Karbon,
+        // KChart, KFormula, Kivio or Kontour file, a
+        // Collabio document, spreadsheet or
+        // presentation, a Fujitsu Oasys file, or a
+        // Fuji Xerox DocuWorks file named without an
+        // extension saved extensionless, and nothing
+        // opens it by extension.
+        "application/vnd.kde.kword" to "kwd",
+        "application/vnd.kde.kspread" to "ksp",
+        "application/vnd.kde.kpresenter" to "kpr",
+        "application/vnd.kde.karbon" to "karbon",
+        "application/vnd.kde.kchart" to "chrt",
+        "application/vnd.kde.kformula" to "kfo",
+        "application/vnd.kde.kivio" to "flw",
+        "application/vnd.kde.kontour" to "kon",
+        "application/vnd.collabio.xodocuments.document" to "xodt",
+        "application/vnd.collabio.xodocuments.document-template" to "xott",
+        "application/vnd.collabio.xodocuments.spreadsheet" to "xods",
+        "application/vnd.collabio.xodocuments.spreadsheet-template" to "xots",
+        "application/vnd.collabio.xodocuments.presentation" to "xodp",
+        "application/vnd.collabio.xodocuments.presentation-template" to "xotp",
+        "application/vnd.fujitsu.oasys" to "oas",
+        "application/vnd.fujitsu.oasys2" to "oa2",
+        "application/vnd.fujitsu.oasys3" to "oa3",
+        "application/vnd.fujitsu.oasysgp" to "fg5",
+        "application/vnd.fujitsu.oasysprs" to "bh2",
+        "application/vnd.fujixerox.ddd" to "ddd",
+        "application/vnd.fujixerox.docuworks" to "xdw",
+        "application/vnd.fujixerox.docuworks.binder" to "xbd",
+        "application/vnd.fujixerox.docuworks.container" to "xct",
     )
 
 /**
