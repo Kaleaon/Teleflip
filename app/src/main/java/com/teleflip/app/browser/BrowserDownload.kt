@@ -496,8 +496,8 @@ object BrowserDownload {
     /**
      * The extension for a MIME type, or "" when it is not a
      * known type. A type nobody listed still names the
-     * format inside it through its structured suffix —
-     * application/ld+json is json, application/atom+xml is
+     * format inside it through its structured suffix — a
+     * vendor +json document is json, a vendor +xml one is
      * xml, a vendor +yaml document is yaml — while a listed
      * type keeps its own extension over its suffix: an epub
      * is not saved as a zip, nor an svg as an xml.
@@ -1404,6 +1404,40 @@ private val mimeExtensions =
         "application/x-texinfo" to "texi",
         "application/x-dvi" to "dvi",
         "application/x-latex" to "latex",
+        // The feed and linked-data family: judged by
+        // the structured suffix alone an Atom or RSS
+        // feed, an RDF graph, a JSON-LD document, a
+        // SPARQL result, a SARIF report, a citation
+        // style, a Metalink or a GML map saved as
+        // plain xml or json, and the Turtle,
+        // N-Triples, N-Quads, TriG, Notation3, SPARQL
+        // query, SPDX, chess, genealogy, Graphviz or
+        // Go game file beside them saved
+        // extensionless — nothing opens any of them
+        // by extension.
+        "application/atom+xml" to "atom",
+        "application/rss+xml" to "rss",
+        "application/x-rss+xml" to "rss",
+        "application/rdf+xml" to "rdf",
+        "application/ld+json" to "jsonld",
+        "application/n-triples" to "nt",
+        "application/n-quads" to "nq",
+        "application/trig" to "trig",
+        "text/turtle" to "ttl",
+        "text/n3" to "n3",
+        "application/sparql-query" to "rq",
+        "application/sparql-results+xml" to "srx",
+        "application/sarif+json" to "sarif",
+        "text/spdx" to "spdx",
+        "application/vnd.citationstyles.style+xml" to "csl",
+        "application/vnd.chess-pgn" to "pgn",
+        "text/vnd.familysearch.gedcom" to "ged",
+        "application/vnd.familysearch.gedcom+zip" to "gdz",
+        "application/metalink4+xml" to "meta4",
+        "application/vnd.openstreetmap.data+xml" to "osm",
+        "application/gml+xml" to "gml",
+        "text/vnd.graphviz" to "gv",
+        "application/x-go-sgf" to "sgf",
     )
 
 /**

@@ -1867,8 +1867,8 @@ class BrowserDownloadTest {
                 "application/x-iso9660-image" to "iso",
                 "application/wasm" to "wasm",
                 "font/woff2" to "woff2",
-                "application/ld+json" to "json",
-                "application/atom+xml" to "xml",
+                "application/vnd.example+json" to "json",
+                "application/vnd.example+xml" to "xml",
                 "application/vnd.example+zip" to "zip",
             )
         for ((mime, extension) in known) {
@@ -5586,6 +5586,76 @@ class BrowserDownloadTest {
                 "https://example.com/main.kt",
                 null,
                 "text/x-kotlin",
+            ),
+        )
+    }
+
+    @Test
+    fun testMimeExtensionNamesFeedAndLinkedDataCompanions() {
+        // The structured-suffix fallback named the format
+        // inside a feed or linked-data file, not the file
+        // itself: an Atom or RSS feed, an RDF, JSON-LD,
+        // Turtle, N-Triples, N-Quads, TriG or Notation3
+        // graph, a SPARQL query or result, a SARIF or
+        // SPDX report, a citation style, a chess game, a
+        // genealogy file, a Metalink, an OpenStreetMap or
+        // GML map, a Graphviz graph or a Go game record
+        // served without an extension in its name — or
+        // from the site root, where the type names it —
+        // saved as plain xml or json, or extensionless,
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/atom+xml" to "atom",
+                "application/rss+xml" to "rss",
+                "application/x-rss+xml" to "rss",
+                "application/rdf+xml" to "rdf",
+                "application/ld+json" to "jsonld",
+                "application/n-triples" to "nt",
+                "application/n-quads" to "nq",
+                "application/trig" to "trig",
+                "text/turtle" to "ttl",
+                "text/n3" to "n3",
+                "application/sparql-query" to "rq",
+                "application/sparql-results+xml" to "srx",
+                "application/sarif+json" to "sarif",
+                "text/spdx" to "spdx",
+                "application/vnd.citationstyles.style+xml" to "csl",
+                "application/vnd.chess-pgn" to "pgn",
+                "text/vnd.familysearch.gedcom" to "ged",
+                "application/vnd.familysearch.gedcom+zip" to "gdz",
+                "application/metalink4+xml" to "meta4",
+                "application/vnd.openstreetmap.data+xml" to "osm",
+                "application/gml+xml" to "gml",
+                "text/vnd.graphviz" to "gv",
+                "application/x-go-sgf" to "sgf",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.atom",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/atom+xml",
+            ),
+        )
+        assertEquals(
+            "graph.ttl",
+            BrowserDownload.filenameFor(
+                "https://example.com/graph",
+                null,
+                "text/turtle",
+            ),
+        )
+        assertEquals(
+            "graph.ttl",
+            BrowserDownload.filenameFor(
+                "https://example.com/graph.ttl",
+                null,
+                "text/turtle",
             ),
         )
     }
