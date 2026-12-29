@@ -101,6 +101,9 @@ object BrowserDownload {
             "json-patch",
             "lostxml",
             "lostsyncxml",
+            "pkipath",
+            "rdf-crypt",
+            "pskcxml",
         )
 
     /**
@@ -2052,6 +2055,43 @@ private val mimeExtensions =
         "application/odx" to "odx",
         "application/ogg" to "ogx",
         "application/p21" to "p21",
+        // The next application types: a P2P overlay,
+        // PDX, PEM certificate chain, PICS rules,
+        // PKIX attribute certificate, PKIX path or
+        // PKIX CMP file, a provenance, CWW, HPUB,
+        // NPREND, RDF-XML crypt or XSF file, or a
+        // PSKC, reginfo, RELAX NG compact, resource
+        // lists, resource-lists diff, RFC, RLS
+        // services, route APD or route S-TSID file
+        // named without an extension saved
+        // extensionless (or as plain xml/zip by
+        // suffix), and nothing opens it by
+        // extension. The long PKIX path, RDF-XML
+        // crypt and PSKC extensions join the long
+        // real extensions so a name already carrying
+        // one gains no second.
+        "application/p2p-overlay+xml" to "relo",
+        "application/pdx" to "pdx",
+        "application/pem-certificate-chain" to "pem",
+        "application/pics-rules" to "prf",
+        "application/pkix-attr-cert" to "ac",
+        "application/pkix-pkipath" to "pkipath",
+        "application/pkixcmp" to "pki",
+        "application/provenance+xml" to "provx",
+        "application/prs.cww" to "cw",
+        "application/prs.hpub+zip" to "hpub",
+        "application/prs.nprend" to "rnd",
+        "application/prs.rdf-xml-crypt" to "rdf-crypt",
+        "application/prs.xsf+xml" to "xsf",
+        "application/pskc+xml" to "pskcxml",
+        "application/reginfo+xml" to "rif",
+        "application/relax-ng-compact-syntax" to "rnc",
+        "application/resource-lists+xml" to "rl",
+        "application/resource-lists-diff+xml" to "rld",
+        "application/rfc+xml" to "rfcxml",
+        "application/rls-services+xml" to "rs",
+        "application/route-apd+xml" to "rapd",
+        "application/route-s-tsid+xml" to "sls",
     )
 
 /**

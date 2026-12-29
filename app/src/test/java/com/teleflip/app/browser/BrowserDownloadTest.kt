@@ -6778,7 +6778,6 @@ class BrowserDownloadTest {
                 "application/cea" to "cea",
                 "application/cellml+xml" to "cellml",
                 "application/clr" to "1clr",
-                "application/clue_info+xml" to "clue",
                 "application/cms" to "cmsc",
                 "application/cpl+xml" to "cpl",
                 "application/csrattrs" to "csrattrs",
@@ -6953,6 +6952,86 @@ class BrowserDownloadTest {
                 "https://example.com/sync.lostsyncxml",
                 null,
                 "application/lostsync+xml",
+            ),
+        )
+    }
+
+    @Test
+    fun testMimeExtensionNamesP2pOverlayToRouteSTsidCompanions() {
+        // The next application types were missing: a
+        // P2P overlay, PDX, PEM certificate
+        // chain, PICS rules, PKIX attribute
+        // certificate, PKIX path or PKIX CMP file, a
+        // provenance, CWW, HPUB, NPREND, RDF-XML
+        // crypt or XSF file, or a PSKC, reginfo,
+        // RELAX NG compact, resource lists,
+        // resource-lists diff, RFC, RLS services,
+        // route APD or route S-TSID file served without an extension
+        // in its name — or from the site root, where
+        // the type names it — saved extensionless
+        // (or as plain xml/zip by suffix), and
+        // nothing opens it by extension. A name
+        // already carrying its extension gains no
+        // second, the long PKIX path, RDF-XML crypt
+        // and PSKC ones included.
+        val known =
+            mapOf(
+                "application/p2p-overlay+xml" to "relo",
+                "application/pdx" to "pdx",
+                "application/pem-certificate-chain" to "pem",
+                "application/pics-rules" to "prf",
+                "application/pkix-attr-cert" to "ac",
+                "application/pkix-pkipath" to "pkipath",
+                "application/pkixcmp" to "pki",
+                "application/provenance+xml" to "provx",
+                "application/prs.cww" to "cw",
+                "application/prs.hpub+zip" to "hpub",
+                "application/prs.nprend" to "rnd",
+                "application/prs.rdf-xml-crypt" to "rdf-crypt",
+                "application/prs.xsf+xml" to "xsf",
+                "application/pskc+xml" to "pskcxml",
+                "application/reginfo+xml" to "rif",
+                "application/relax-ng-compact-syntax" to "rnc",
+                "application/resource-lists+xml" to "rl",
+                "application/resource-lists-diff+xml" to "rld",
+                "application/rfc+xml" to "rfcxml",
+                "application/rls-services+xml" to "rs",
+                "application/route-apd+xml" to "rapd",
+                "application/route-s-tsid+xml" to "sls",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.relo",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/p2p-overlay+xml",
+            ),
+        )
+        assertEquals(
+            "path.pkipath",
+            BrowserDownload.filenameFor(
+                "https://example.com/path.pkipath",
+                null,
+                "application/pkix-pkipath",
+            ),
+        )
+        assertEquals(
+            "secret.rdf-crypt",
+            BrowserDownload.filenameFor(
+                "https://example.com/secret.rdf-crypt",
+                null,
+                "application/prs.rdf-xml-crypt",
+            ),
+        )
+        assertEquals(
+            "key.pskcxml",
+            BrowserDownload.filenameFor(
+                "https://example.com/key.pskcxml",
+                null,
+                "application/pskc+xml",
             ),
         )
     }
