@@ -29,6 +29,8 @@ class GroupSettingsFlow(
     private val onLinkedChatUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onDirectMessagesUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onForumStateUpdated: (Long, Boolean) -> Unit = { _, _ -> },
+    private val onAggressiveAntiSpamUpdated: (Long, Boolean) -> Unit = { _, _ -> },
+    private val onHiddenMembersUpdated: (Long, Boolean) -> Unit = { _, _ -> },
     private val onAvailableReactionsUpdated: (Long, Int) -> Unit = { _, _ -> },
 ) {
     private data class SelfRole(
@@ -328,6 +330,66 @@ class GroupSettingsFlow(
         }
     }
 
+    fun toggleAggressiveAntiSpam(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = runSupergroupFlagToggle(
+        chatId = chatId,
+        supergroupError = "Aggressive anti-spam is only available for supergroups",
+        capabilityCheck = { it.capabilities.canToggleAggressiveAntiSpam },
+        capabilityError = "Aggressive anti-spam cannot be changed for this group",
+        query = { supergroupId -> TdApi.ToggleSupergroupHasAggressiveAntiSpamEnabled(supergroupId, enabled) },
+        onUpdated = { onAggressiveAntiSpamUpdated(chatId, enabled) },
+        fallbackError = "Could not update aggressive anti-spam",
+        onResult = onResult,
+    )
+
+    fun toggleHideMembers(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = runSupergroupFlagToggle(
+        chatId = chatId,
+        supergroupError = "Hide members is only available for supergroups",
+        capabilityCheck = { it.capabilities.canHideMembers },
+        capabilityError = "Hide members cannot be changed for this group",
+        query = { supergroupId -> TdApi.ToggleSupergroupHasHiddenMembers(supergroupId, enabled) },
+        onUpdated = { onHiddenMembersUpdated(chatId, enabled) },
+        fallbackError = "Could not update hide members",
+        onResult = onResult,
+    )
+
+    @Suppress("LongParameterList")
+    private fun runSupergroupFlagToggle(
+        chatId: Long,
+        supergroupError: String,
+        capabilityCheck: (GroupSettingsPolicy.Settings) -> Boolean,
+        capabilityError: String,
+        query: (Long) -> TdApi.Function<*>,
+        onUpdated: () -> Unit,
+        fallbackError: String,
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        if (tdClient() == null) {
+            onResult(false, TelegramCallbackErrors.notInitialized("GroupSettingsFlow"))
+            return
+        }
+        scope.launch {
+            try {
+                val settings = settingsState(chatId)
+                val supergroupId = settings.supergroupId
+                if (supergroupId == null || settings.isChannel) error(supergroupError)
+                if (!capabilityCheck(settings)) error(capabilityError)
+                sendQuery(query(supergroupId))
+                onUpdated()
+                withContext(Dispatchers.Main) { onResult(true, null) }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(false, e.message ?: fallbackError) }
+            }
+        }
+    }
+
     fun setAvailableReactions(
         chatId: Long,
         mode: GroupSettingsPolicy.ReactionMode,
@@ -421,6 +483,8 @@ class GroupSettingsFlow(
                 isSupergroup = supergroupId != null,
                 isChannel = isChannel,
                 adminCanManageDirectMessages = role.adminCanManageDirectMessages,
+                canToggleAggressiveAntiSpam = fullInfo?.canToggleAggressiveAntiSpam == true,
+                canHideMembers = fullInfo?.canHideMembers == true,
             )
         return GroupSettingsPolicy.Settings(
             chatId = chatId,
@@ -437,6 +501,8 @@ class GroupSettingsFlow(
                     isForum = supergroup?.isForum == true,
                     hasForumTabs = supergroup?.hasForumTabs == true,
                     hasForumSidebar = supergroup?.hasForumSidebar == true,
+                    hasAggressiveAntiSpamEnabled = fullInfo?.hasAggressiveAntiSpamEnabled == true,
+                    hasHiddenMembers = fullInfo?.hasHiddenMembers == true,
                 ),
             linkedChat = GroupSettingsPolicy.LinkedChat(linkedChatId, linkedChatTitle),
             directMessages =

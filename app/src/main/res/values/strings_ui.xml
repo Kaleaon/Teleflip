@@ -95,6 +95,8 @@
     <string name="ui_mentionpickerdialog_text">%1$d.</string>
     <string name="ui_messageadapter_text">💬 %1$s</string>
     <string name="ui_messageadapter_forwarded_from">↪ Forwarded from %1$s</string>
+    <string name="ui_messageadapter_forwarded_from_navigable">↪ Forwarded from %1$s ›</string>
+    <string name="ui_messageadapter_forwarded_from_navigable_cd">Forwarded from %1$s, jump to source</string>
     <string name="ui_messageadapter_paid_media_stars_press_ok_to_unlock">🔒 [Paid Media • ⭐ %1$d Stars%2$s • Press OK to Unlock]</string>
     <string name="ui_messageadapter_stars">⭐ %1$d Stars</string>
     <string name="ui_pinnedbannerflow_pinned">📌 Pinned: %1$s</string>
@@ -123,6 +125,11 @@
     <string name="ui_searchdialog_sender">Sender: %1$s</string>
     <string name="ui_searcherrorviewhelper_text">⚠ %1$s</string>
     <string name="ui_searchrecentsviewhelper_text">🕒 %1$s</string>
+    <string name="ui_searchrecentsviewhelper_text_focused">🕒 %1$s ×</string>
+    <string name="ui_searchrecentsviewhelper_remove_query_action">Remove recent search</string>
+    <string name="ui_searchrecentsviewhelper_remove_chat_action">Remove from recent chats</string>
+    <string name="ui_searchrecentsviewhelper_clear_searches_cd">Clear recent searches</string>
+    <string name="ui_searchrecentsviewhelper_clear_chats_cd">Clear all recent chats</string>
     <string name="ui_settingsrenderflow_account">Account: %1$s%2$s</string>
     <string name="ui_settingsrenderflow_storage">💾 Storage: %1$s</string>
     <string name="ui_settingsrenderflow_keep_media">⏳ Keep Media: %1$s</string>
@@ -161,6 +168,13 @@
     <string name="ui_settings_bio">%1$sBio: %2$s</string>
     <string name="ui_settings_save_to_downloads">📁 Save to Downloads: %1$s</string>
     <string name="ui_settings_night_mode">🌙 Night Mode: %1$s</string>
+    <string name="ui_night_mode_dialog_title">🌙 Night Mode</string>
+    <string name="ui_night_mode_active_banner">Active: %1$s</string>
+    <string name="ui_night_mode_dialog_hint">Use D-pad or keys 1-6. Manual theme is kept when Off.</string>
+    <string name="ui_night_mode_scheduled_summary">Scheduled (%1$s - %2$s)</string>
+    <string name="ui_night_mode_start_hour_title">🌙 Night Start Hour</string>
+    <string name="ui_night_mode_end_hour_title">🌙 Night End Hour</string>
+    <string name="ui_night_mode_hour_picker_hint">Pick an hour to activate Scheduled night mode.</string>
     <string name="ui_settings_font_size">🔤 Font Size: %1$s</string>
     <string name="ui_settings_media_cache_limit">📦 Media Cache Limit: %1$s</string>
     <string name="ui_recording_starting">Starting recording…</string>

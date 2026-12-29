@@ -101,6 +101,8 @@
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
             android:textStyle="italic"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:visibility="gone"
             android:layout_marginBottom="2dp" />
 

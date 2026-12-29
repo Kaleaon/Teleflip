@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -14,14 +15,20 @@ import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.InlineBotPolicy
+import com.teleflip.app.model.InlineBotResult
+import com.teleflip.app.model.InlineBotResultType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.model.SavedGifItem
+import com.teleflip.app.model.UiText
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -601,6 +608,105 @@ class InlineBotDrawerAndSwitchInlineTest {
 
         controller.pause().stop().destroy()
     }
+
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-mdpi")
+    fun narrow240dpDrawerCapsSwitchPmButtonAndPreservesHeaderWidth() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        val manager = TelegramManager(activity)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        val longMiniAppLabel = "Open Interactive Bot Dashboard"
+        stubNarrowDrawerPages(client, longMiniAppLabel)
+
+        val fixture = setupHost(activity, manager, testGroupChat())
+        fixture.etCompose.setText("@wiki open")
+        fixture.controller.onComposeTextChanged("@wiki open")
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        layoutRoot240x320(fixture.root)
+
+        val tvHeader = fixture.root.findViewById<TextView>(R.id.tv_inline_drawer_header)
+        val btnSwitchPm = fixture.root.findViewById<Button>(R.id.btn_inline_switch_pm)
+        assertEquals(View.VISIBLE, btnSwitchPm.visibility)
+        assertEquals(1, btnSwitchPm.maxLines)
+        assertEquals(TextUtils.TruncateAt.END, btnSwitchPm.ellipsize)
+        assertEquals(MiniAppPolicy.buttonLabel(longMiniAppLabel), btnSwitchPm.contentDescription)
+        assertTrue("Expected button width <= 108px, was ${btnSwitchPm.width}", btnSwitchPm.width <= 108)
+        assertTrue("Expected header width >= 110px, was ${tvHeader.width}", tvHeader.width >= 110)
+
+        // When switch-PM button is GONE, header expands to full 224dp inner width
+        fixture.etCompose.setText("@wiki plain")
+        fixture.controller.onComposeTextChanged("@wiki plain")
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        layoutRoot240x320(fixture.root)
+
+        assertEquals(View.GONE, btnSwitchPm.visibility)
+        assertNull(btnSwitchPm.contentDescription)
+        assertEquals(224, tvHeader.width)
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-mdpi")
+    fun narrow240dpSubtitleExpandsOnFocusResetsOnRecycleAndKeepsComposeVisible() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).create().start().resume().visible()
+        val activity = controller.get()
+        val manager = TelegramManager(activity)
+        val client = mock(Client::class.java)
+        manager.setTdClientForTesting(client)
+        stubNarrowSubtitleBot(client)
+
+        val fixture = setupHost(activity, manager, testGroupChat())
+        fixture.etCompose.setText("@wiki docs")
+        fixture.controller.onComposeTextChanged("@wiki docs")
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        layoutRoot240x320(fixture.root)
+
+        val rv = fixture.root.findViewById<RecyclerView>(R.id.rv_inline_results)
+        val row0 = rv.findViewHolderForAdapterPosition(0)!!.itemView
+        val sub0 = row0.findViewById<TextView>(R.id.tv_inline_subtitle)
+        assertEquals(2, sub0.maxLines)
+
+        row0.requestFocus()
+        assertEquals(4, sub0.maxLines)
+
+        // Blurring row 0 collapses subtitle back to 2 lines
+        fixture.etCompose.requestFocus()
+        assertEquals(2, sub0.maxLines)
+
+        // Scrolling to row 1 and focusing it expands row 1 to 4 lines
+        rv.scrollToPosition(1)
+        layoutRoot240x320(fixture.root)
+        val row1 = rv.findViewHolderForAdapterPosition(1)!!.itemView
+        val sub1 = row1.findViewById<TextView>(R.id.tv_inline_subtitle)
+        assertEquals(2, sub1.maxLines)
+        row1.requestFocus()
+        assertEquals(4, sub1.maxLines)
+
+        layoutRoot240x320(fixture.root)
+        val metrics = activity.resources.displayMetrics
+        val expectedMaxHeight = InlineBotPolicy.drawerMaxHeightPx(metrics.heightPixels, metrics.density)
+        assertEquals(expectedMaxHeight, rv.height)
+        val compose = fixture.root.findViewById<View>(R.id.layout_compose)
+        assertEquals(View.VISIBLE, compose.visibility)
+        assertTrue("Expected compose bar visible within 320px viewport", compose.height > 0 && compose.bottom <= 320)
+
+        // Recycled holders must reset expanded subtitle maxLines back to 2
+        val recycledView = LayoutInflater.from(activity).inflate(R.layout.item_inline_bot_result, rv, false)
+        val recycledHolder = InlineBotResultAdapter.RowHolder(recycledView)
+        val recycledSubtitle = recycledView.findViewById<TextView>(R.id.tv_inline_subtitle)
+        recycledSubtitle.maxLines = 4
+        recycledHolder.bindResult(sampleInlineResult(), onFocused = {}, onSelected = {})
+        assertEquals(2, recycledSubtitle.maxLines)
+
+        recycledSubtitle.maxLines = 4
+        recycledHolder.bindLoadMore(isLoading = false, onFocused = {}, onSelected = {})
+        assertEquals(2, recycledSubtitle.maxLines)
+
+        controller.pause().stop().destroy()
+    }
 }
 
 private fun testGroupChat(): ChatModel {
@@ -614,6 +720,83 @@ private fun testGroupChat(): ChatModel {
         chatType = ChatType.GROUP,
     )
 }
+
+private fun layoutRoot240x320(root: View) {
+    root.measure(
+        View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+    )
+    root.layout(0, 0, 240, 320)
+}
+
+private fun stubNarrowDrawerPages(
+    client: Client,
+    miniAppButtonText: String,
+) {
+    doAnswer { inv ->
+        val req = inv.getArgument<TdApi.Function<*>>(0)
+        val handler = inv.getArgument<Client.ResultHandler>(1)
+        when (req) {
+            is TdApi.SearchPublicChat -> handler.onResult(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(50L) })
+            is TdApi.GetUser -> handler.onResult(inlineBotUser())
+            is TdApi.GetInlineQueryResults -> {
+                val button =
+                    if (req.query == "open") {
+                        TdApi.InlineQueryResultsButton(
+                            miniAppButtonText,
+                            TdApi.InlineQueryResultsButtonTypeWebApp("https://example.com/app"),
+                        )
+                    } else {
+                        null
+                    }
+                handler.onResult(
+                    TdApi.InlineQueryResults(
+                        400L,
+                        button,
+                        arrayOf(TdApi.InlineQueryResultArticle("r1", "", "Article", "Summary", null)),
+                        "",
+                    ),
+                )
+            }
+        }
+        null
+    }.`when`(client).send(any(), any())
+}
+
+private fun stubNarrowSubtitleBot(client: Client) {
+    val longDesc =
+        "Detailed inline result description that wraps across multiple lines on narrow 240dp flip-phone screens when focused."
+    doAnswer { inv ->
+        val req = inv.getArgument<TdApi.Function<*>>(0)
+        val handler = inv.getArgument<Client.ResultHandler>(1)
+        when (req) {
+            is TdApi.SearchPublicChat -> handler.onResult(TdApi.Chat().apply { type = TdApi.ChatTypePrivate(50L) })
+            is TdApi.GetUser -> handler.onResult(inlineBotUser())
+            is TdApi.GetInlineQueryResults ->
+                handler.onResult(
+                    TdApi.InlineQueryResults(
+                        401L,
+                        null,
+                        arrayOf(
+                            TdApi.InlineQueryResultArticle("r1", "", "First", longDesc, null),
+                            TdApi.InlineQueryResultArticle("r2", "", "Second", longDesc, null),
+                        ),
+                        "p2",
+                    ),
+                )
+        }
+        null
+    }.`when`(client).send(any(), any())
+}
+
+private fun sampleInlineResult(): InlineBotResult =
+    InlineBotResult(
+        queryId = 401L,
+        id = "r_recycled",
+        type = InlineBotResultType.ARTICLE,
+        title = "Recycled",
+        subtitle = UiText.Dynamic("Recycled subtitle text"),
+    )
 
 private fun inlineBotUser(): TdApi.User {
     return TdApi.User().apply {

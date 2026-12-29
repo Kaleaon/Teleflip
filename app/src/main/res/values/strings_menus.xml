@@ -331,6 +331,7 @@
 
     <!-- MessageOptionsDialogs.kt -->
     <string name="menu_message_options_dialogs_speed_1_0x">Speed 1.0x</string>
+    <string name="menu_message_options_dialogs_speed_1_25x">Speed 1.25x</string>
     <string name="menu_message_options_dialogs_speed_1_5x">Speed 1.5x</string>
     <string name="menu_message_options_dialogs_speed_2_0x">Speed 2.0x</string>
     <string name="menu_message_options_dialogs_resend_message">Resend Message</string>
@@ -339,6 +340,8 @@
     <string name="menu_message_options_dialogs_quote_part_reply">❝ Quote Part &amp; Reply</string>
     <string name="menu_message_options_dialogs_message">💬 Message %1$s</string>
     <string name="menu_message_options_dialogs_jump_to_quoted_message">⤴ Jump to Quoted Message</string>
+    <string name="menu_message_options_dialogs_jump_to_original_message">↪ Jump to Original Message</string>
+    <string name="menu_message_options_dialogs_open_original_chat">↪ Open Original Chat</string>
     <string name="menu_message_options_dialogs_edit_message">✏️ Edit Message</string>
     <string name="menu_message_options_dialogs_edit_caption">✏️ Edit Caption</string>
     <string name="menu_message_options_dialogs_replace_media">🔄 Replace Media</string>
@@ -358,7 +361,8 @@
     <string name="menu_message_options_dialogs_save_gif">💾 Save GIF</string>
     <string name="menu_message_options_dialogs_save_media_to_device">💾 Save Media to Device</string>
     <string name="menu_message_options_dialogs_save_text_to_file">💾 Save Text to File</string>
-    <string name="menu_message_options_dialogs_open_in_organic_maps">Open in Organic Maps</string>
+    <string name="menu_message_options_dialogs_open_in_map_app">Open in Map App</string>
+    <string name="menu_message_options_dialogs_open_in_web_browser">Open in Web Browser</string>
     <string name="menu_message_options_dialogs_copy_google_maps_link">Copy Google Maps Link</string>
     <string name="menu_message_options_dialogs_transcribe_voice_note">🔤 Transcribe Voice Note</string>
     <string name="menu_message_options_dialogs_items_in_this_message">Items in this message</string>
@@ -471,6 +475,9 @@
     <string name="menu_settings_render_flow_option_3">%1$s%2$s (%3$s)</string>
     <string name="menu_settings_render_flow_custom_language_code">✏️ Custom language code...</string>
     <string name="menu_settings_render_flow_option_4">%1$s%2$s</string>
+    <string name="menu_night_mode_scheduled_option">%1$sScheduled (%2$s - %3$s)</string>
+    <string name="menu_night_mode_start_hour_option">Start Hour: %1$s</string>
+    <string name="menu_night_mode_end_hour_option">End Hour: %1$s</string>
 
     <!-- SharedMediaDialogs.kt -->
     <string name="menu_shared_media_dialogs_jump_to_message_in_chat">Jump to message in chat</string>
@@ -611,6 +618,9 @@
     <string name="menu_story_publish_confirm_selection">✓ Confirm selection (%1$d)</string>
     <string name="menu_story_publish_user_checkbox">%1$s %2$s</string>
     <string name="menu_pinned_messages_unpin_message">Unpin Message</string>
+    <string name="menu_send_options_send_without_compression">Send Without Compression</string>
+    <string name="menu_send_options_send_album_as_files">Send Album as Files</string>
+    <string name="menu_send_options_uncompressed_hint">Original quality file; spoiler and view once disabled.</string>
     <string name="menu_send_options_hide_with_spoiler">Hide with Spoiler</string>
     <string name="menu_send_options_caption_above_media">Caption Above Media</string>
     <string name="menu_send_options_send_silently_plain">Send Silently</string>

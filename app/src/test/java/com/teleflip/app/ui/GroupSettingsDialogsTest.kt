@@ -101,6 +101,23 @@ class GroupSettingsDialogsTest {
         }.`when`(telegramManager).toggleGroupTopicsMode(anyLong(), anyBoolean(), anyKotlin())
 
         doAnswer { invocation ->
+            val enabled = invocation.getArgument<Boolean>(1)
+            val callback = invocation.getArgument<(Boolean, String?) -> Unit>(2)
+            currentSettings =
+                currentSettings.copy(flags = currentSettings.flags.copy(hasAggressiveAntiSpamEnabled = enabled))
+            callback(true, null)
+            null
+        }.`when`(telegramManager).toggleGroupAggressiveAntiSpam(anyLong(), anyBoolean(), anyKotlin())
+
+        doAnswer { invocation ->
+            val hidden = invocation.getArgument<Boolean>(1)
+            val callback = invocation.getArgument<(Boolean, String?) -> Unit>(2)
+            currentSettings = currentSettings.copy(flags = currentSettings.flags.copy(hasHiddenMembers = hidden))
+            callback(true, null)
+            null
+        }.`when`(telegramManager).toggleGroupHideMembers(anyLong(), anyBoolean(), anyKotlin())
+
+        doAnswer { invocation ->
             val callback = invocation.getArgument<(List<GroupSettingsPolicy.DiscussionChatOption>, String?) -> Unit>(1)
             callback(listOf(GroupSettingsPolicy.DiscussionChatOption(chatId = 900L, title = "General Chat")), null)
             null
@@ -216,6 +233,75 @@ class GroupSettingsDialogsTest {
         returnedSettings.onBackPressed()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(1, parentBackCount)
+    }
+
+    @Test
+    fun supergroupAntiSpamAndHideMembersToggles_renderInDesignOrderAndUpdateInPlace() {
+        currentSettings =
+            GroupSettingsPolicy.Settings(
+                chatId = chat.id,
+                title = "Flip Phone Dev",
+                supergroupId = 1001L,
+                isChannel = false,
+                username = "flipphonedev",
+                flags =
+                    GroupSettingsPolicy.Flags(
+                        hasProtectedContent = false,
+                        isAllHistoryAvailable = true,
+                        isForum = false,
+                        hasAggressiveAntiSpamEnabled = true,
+                        hasHiddenMembers = false,
+                    ),
+                reactions = GroupSettingsPolicy.ReactionSettings(mode = GroupSettingsPolicy.ReactionMode.ALL),
+                capabilities =
+                    GroupSettingsPolicy.Capabilities(
+                        canEditUsername = true,
+                        canToggleProtectedContent = true,
+                        canToggleHistory = true,
+                        canToggleTopics = true,
+                        canToggleAggressiveAntiSpam = true,
+                        canHideMembers = true,
+                        canManageReactions = true,
+                    ),
+            )
+
+        dialogs.showGroupSettingsMenu(chat)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val settingsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val rv = settingsDialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        assertEquals(7, rv.adapter?.itemCount)
+
+        val expectedInitialLabels =
+            listOf(
+                "Public Username (@flipphonedev)",
+                "Protect Content: Off",
+                "Chat History: Visible",
+                "Topics Mode: Off",
+                "Aggressive Anti-Spam: On",
+                "Hide Members: Off",
+                "Allowed Reactions: All",
+            )
+        expectedInitialLabels.forEachIndexed { index, expected ->
+            val label = rv.findViewHolderForAdapterPosition(index)?.itemView?.findViewById<TextView>(R.id.tv_option_label)?.text?.toString()
+            assertEquals("Row $index label mismatch", expected, label)
+        }
+
+        // Toggle row 4 (Aggressive Anti-Spam: On -> Off) and row 5 (Hide Members: Off -> On)
+        for ((rowIndex, expectedAfter) in listOf(4 to "Aggressive Anti-Spam: Off", 5 to "Hide Members: On")) {
+            val rowView = rv.findViewHolderForAdapterPosition(rowIndex)?.itemView
+            assertNotNull("Expected row $rowIndex to be bound", rowView)
+            rowView!!.requestFocus()
+            assertTrue(settingsDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+            assertSame(settingsDialog, ShadowDialog.getLatestDialog())
+            assertTrue(settingsDialog.isShowing)
+            assertEquals(rowIndex, focusedAdapterPosition(settingsDialog, rv))
+            val afterLabel =
+                rv.findViewHolderForAdapterPosition(rowIndex)?.itemView?.findViewById<TextView>(R.id.tv_option_label)?.text?.toString()
+            assertEquals(expectedAfter, afterLabel)
+        }
     }
 
     @Test

@@ -41,10 +41,10 @@ object AudioMiniPlayerFormatter {
 
     fun speedBadge(speed: Float): String? {
         if (speed <= 1.0f) return null
-        return if (speed % 1.0f == 0.0f) {
-            "${speed.toInt()}x"
-        } else {
-            String.format(Locale.US, "%.1fx", speed)
+        return when {
+            speed % 1.0f == 0.0f -> "${speed.toInt()}x"
+            speed == 1.25f -> "1.25x"
+            else -> String.format(Locale.US, "%.1fx", speed)
         }
     }
 

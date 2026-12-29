@@ -60,15 +60,7 @@ internal class ChatPickerKeyRouter(
                 moveDownFromInput()
                 true
             }
-            SoftkeyUtils.isCenterKey(keyCode) -> {
-                dialog.keypadEngine?.commitCurrentChar()
-                if ((dialog.rvChats.adapter?.itemCount ?: 0) > 0) {
-                    focusRowAt(0)
-                    true
-                } else {
-                    superCall()
-                }
-            }
+            SoftkeyUtils.isCenterKey(keyCode) && dialog.handleCenterPress() -> true
             else -> superCall()
         }
 

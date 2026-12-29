@@ -46,6 +46,20 @@ class RecentSearchQueryStore(
         prefs.edit().putString(KEY_RECENT_QUERIES, updated.joinToString(DELIMITER.toString())).apply()
     }
 
+    fun removeQuery(query: String): Boolean {
+        val normalized = query.trim().replace('\n', ' ').replace('\r', ' ').trim()
+        if (normalized.isEmpty()) return false
+        val existing = getRecentQueries()
+        val updated = existing.filterNot { it.equals(normalized, ignoreCase = true) }
+        if (updated.size == existing.size) return false
+        if (updated.isEmpty()) {
+            prefs.edit().remove(KEY_RECENT_QUERIES).apply()
+        } else {
+            prefs.edit().putString(KEY_RECENT_QUERIES, updated.joinToString(DELIMITER.toString())).apply()
+        }
+        return true
+    }
+
     fun clear() {
         prefs.edit().remove(KEY_RECENT_QUERIES).apply()
     }

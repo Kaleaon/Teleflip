@@ -6,12 +6,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.VoiceRecordingCachePruner
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 enum class VoiceRecorderError {
     PERMISSION_DENIED,
@@ -508,10 +508,6 @@ class VoiceRecorder(private val context: Context) {
         private const val AUDIO_SAMPLE_RATE = 44100
 
         private val sharedWorkerExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "VoiceRecorderWorker").apply {
-                    isDaemon = true
-                }
-            }
+            IdleTimeoutExecutors.newSingleThreadExecutor("VoiceRecorderWorker")
     }
 }

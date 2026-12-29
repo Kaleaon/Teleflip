@@ -2,4 +2,8 @@
 <resources>
     <!-- Wider cap on 320dp+ viewports so compact warnings fit while keeping >= 60% width for tv_chat_title. -->
     <dimen name="chat_time_max_width">80dp</dimen>
+    <!-- Preserves the existing 196dp QR code and generous quiet zone on 320dp+ viewports. -->
+    <dimen name="profile_qr_content_padding">16dp</dimen>
+    <dimen name="profile_qr_frame_padding">14dp</dimen>
+    <dimen name="profile_qr_image_size">196dp</dimen>
 </resources>
