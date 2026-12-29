@@ -9,11 +9,14 @@ import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.InChatSearchSession
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
+import com.teleflip.app.model.MessageSearchResult
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
+import com.teleflip.app.ui.InChatSearchSessionController
 import com.teleflip.app.ui.MenuOption
 import com.teleflip.app.ui.OptionsMenuDialog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w320dp-h800dp")
+@Suppress("LargeClass")
 class MainActivityConversationDpadTest {
     private lateinit var controller: ActivityController<MainActivity>
     private lateinit var activity: MainActivity
@@ -747,6 +751,80 @@ class MainActivityConversationDpadTest {
         assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue("Plain row should keep focus when btn_jump_to_bottom is hidden", vh0.itemView.isFocused)
         assertFalse(btnJumpToBottom.isFocused)
+    }
+
+    @Test
+    fun testInChatSearchBannerDpadUpAndHorizontalSkipsDisabledButtons() {
+        openTestConversation(pinnedIds = emptyList())
+
+        val searchController = getInChatSearchController()
+        val btnPrev = activity.findViewById<Button>(R.id.btn_in_chat_search_prev)
+        val btnNext = activity.findViewById<Button>(R.id.btn_in_chat_search_next)
+        val btnList = activity.findViewById<Button>(R.id.btn_in_chat_search_list)
+        val btnClose = activity.findViewById<Button>(R.id.btn_in_chat_search_close)
+
+        val matches =
+            listOf(
+                MessageSearchResult(101L, chatId, "Alice", "Alice", "First pinned message", "10:00"),
+                MessageSearchResult(102L, chatId, "Alice", "Bob", "Second pinned message", "10:01"),
+            )
+
+        // Match 1 of 2: btnPrev is disabled, so DPAD_UP from row 0 must focus btnNext.
+        searchController.startSession(
+            InChatSearchSession(
+                chatId = chatId,
+                query = "pinned",
+                results = matches,
+                currentIndex = 0,
+                nextFromMessageId = 0L,
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        assertFalse("btnPrev should be disabled on match 1", btnPrev.isEnabled)
+        assertTrue("btnNext should be enabled on match 1", btnNext.isEnabled)
+
+        focusMessage(0)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("DPAD_UP on match 1 should focus enabled btnNext", btnNext.isFocused)
+        assertFalse("Disabled btnPrev must not receive focus", btnPrev.isFocused)
+
+        // Last match (2 of 2): btnNext is disabled, so DPAD_RIGHT from btnPrev skips btnNext to btnList
+        // and DPAD_LEFT from btnList returns to btnPrev.
+        searchController.startSession(
+            InChatSearchSession(
+                chatId = chatId,
+                query = "pinned",
+                results = matches,
+                currentIndex = 1,
+                nextFromMessageId = 0L,
+            ),
+        )
+        ShadowLooper.idleMainLooper()
+        assertTrue("btnPrev should be enabled on last match", btnPrev.isEnabled)
+        assertFalse("btnNext should be disabled on last match", btnNext.isEnabled)
+
+        focusMessage(0)
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue("DPAD_UP on last match should focus enabled btnPrev", btnPrev.isFocused)
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("DPAD_RIGHT from btnPrev should skip disabled btnNext to btnList", btnList.isFocused)
+        assertFalse(btnNext.isFocused)
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertTrue("DPAD_RIGHT from btnList should focus btnClose", btnClose.isFocused)
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue("DPAD_LEFT from btnClose should focus btnList", btnList.isFocused)
+
+        assertTrue(dispatchDown(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue("DPAD_LEFT from btnList should skip disabled btnNext back to btnPrev", btnPrev.isFocused)
+    }
+
+    private fun getInChatSearchController(): InChatSearchSessionController {
+        val method = MainActivity::class.java.getDeclaredMethod("getInChatSearchSessionController")
+        method.isAccessible = true
+        return method.invoke(activity) as InChatSearchSessionController
     }
 
     // recognizeSpeech launches async (scope.launch in
