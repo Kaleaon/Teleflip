@@ -1024,6 +1024,91 @@ class VoiceRecorderPlayerTest {
         }
     }
 
+    @Test
+    fun testVoiceRecorderAmplitudePollingHandlesRuntimeExceptionsWithoutAborting() {
+        val tempDir = Files.createTempDirectory("voice_amp_err").toFile()
+        try {
+            val recorder = createDirectVoiceRecorder(dummyContext())
+            val mockMediaRecorder = mock(MediaRecorder::class.java)
+            `when`(mockMediaRecorder.maxAmplitude).thenThrow(RuntimeException("invalid state"))
+            recorder.mediaRecorderFactory = { mockMediaRecorder }
+            recorder.outputDirProvider = { tempDir }
+
+            var started = false
+            var capturedError: VoiceRecorderError? = null
+            recorder.startRecording(
+                onTick = {},
+                onError = { err, _ -> capturedError = err },
+                onStarted = { started = it },
+            )
+            assertTrue(started)
+
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+            assertNull("getMaxAmplitude RuntimeException must not fail recording", capturedError)
+            assertTrue("Recorder must remain active after amplitude read exception", recorder.isRecording())
+
+            recorder.currentFile!!.writeBytes(byteArrayOf(1, 2, 3, 4))
+            var recording: VoiceRecording? = null
+            recorder.stopRecording { recording = it }
+
+            assertNotNull("stopRecording should still return recording", recording)
+            assertEquals("Failed amplitude reads should fall back to empty waveform", 0, recording!!.waveform.size)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testVoiceRecorderPauseResumeAndEndToEndSendAttachesNonEmptyWaveform() {
+        val tempDir = Files.createTempDirectory("voice_waveform_e2e").toFile()
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val (activity, mockClient, chat) = createConversationActivity()
+        val mockMediaRecorder = mock(MediaRecorder::class.java)
+        `when`(mockMediaRecorder.maxAmplitude).thenReturn(5_000, 15_000, 30_000, 10_000, 20_000)
+        activity.voiceRecorder.mediaRecorderFactory = { mockMediaRecorder }
+        activity.voiceRecorder.outputDirProvider = { tempDir }
+
+        try {
+            activity.startVoiceRecordingFlow(chat)
+            ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
+
+            // Pause excludes amplitude sampling during paused interval
+            activity.findViewById<View>(R.id.tv_softkey_left).performClick()
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+
+            // Resume and sample more audio
+            activity.findViewById<View>(R.id.tv_softkey_left).performClick()
+            ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
+
+            activity.voiceRecorder.currentFile!!.writeBytes(byteArrayOf(0x00, 0x00, 0x00, 0x18))
+            activity.stopVoiceRecordingForReview(chat)
+            ShadowLooper.idleMainLooper()
+
+            val pending = activity.pendingVoiceRecording
+            assertNotNull("Pending recording should exist", pending)
+            assertTrue("Pending recording should carry encoded waveform bytes", pending!!.waveform.isNotEmpty())
+            val expectedWaveform = pending.waveform.copyOf()
+
+            Mockito.reset(mockClient)
+            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CALL))
+            ShadowLooper.idleMainLooper()
+
+            val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+            verify(mockClient, atLeastOnce()).send(captor.capture(), Mockito.any())
+            val sendVoiceRequest = captor.allValues.filterIsInstance<TdApi.SendMessage>().firstOrNull()
+            assertNotNull("Expected TdApi.SendMessage", sendVoiceRequest)
+            val content = sendVoiceRequest!!.inputMessageContent as TdApi.InputMessageVoiceNote
+            assertTrue("Expected non-empty InputVoiceNote.waveform", content.voiceNote.waveform.isNotEmpty())
+            assertTrue(
+                "Expected InputVoiceNote.waveform to match recorded waveform",
+                expectedWaveform.contentEquals(content.voiceNote.waveform),
+            )
+        } finally {
+            activity.cancelActiveVoiceOperations(chat)
+            tempDir.deleteRecursively()
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun extractMenuOptions(dialog: OptionsMenuDialog): List<MenuOption> {
         val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")

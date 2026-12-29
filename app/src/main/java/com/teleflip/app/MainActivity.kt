@@ -2913,7 +2913,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             voiceRecorder = { voiceRecorder },
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
-            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce, disableNotification, schedulingState ->
+            sendVoiceNote = { chatId, path, durationSeconds, waveform, replyToMessageId, isViewOnce, disableNotification, schedulingState ->
                 val targetChat = activeChat?.takeIf { it.id == chatId }
                 if (targetChat != null) {
                     paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
@@ -2921,6 +2921,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             chatId,
                             path,
                             durationSeconds,
+                            waveform = waveform,
                             disableNotification = disableNotification,
                             schedulingState = schedulingState,
                             replyToMessageId = replyToMessageId,
@@ -2933,6 +2934,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         chatId,
                         path,
                         durationSeconds,
+                        waveform = waveform,
                         disableNotification = disableNotification,
                         schedulingState = schedulingState,
                         replyToMessageId = replyToMessageId,

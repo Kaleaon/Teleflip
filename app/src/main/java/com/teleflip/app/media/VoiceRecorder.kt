@@ -25,7 +25,23 @@ enum class VoiceRecorderError {
 data class VoiceRecording(
     val file: File,
     val durationSeconds: Int,
-)
+    val waveform: ByteArray = byteArrayOf(),
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VoiceRecording) return false
+        return file == other.file &&
+            durationSeconds == other.durationSeconds &&
+            waveform.contentEquals(other.waveform)
+    }
+
+    override fun hashCode(): Int {
+        var result = file.hashCode()
+        result = 31 * result + durationSeconds
+        result = 31 * result + waveform.contentHashCode()
+        return result
+    }
+}
 
 class VoiceRecorder(private val context: Context) {
     private val tag = "VoiceRecorder"
@@ -44,6 +60,7 @@ class VoiceRecorder(private val context: Context) {
 
     private var starting = false
     private var recordingSessionId: Long = 0
+    private val amplitudeSamples = mutableListOf<Int>()
 
     internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
     internal var outputDirProvider: () -> File = {
@@ -51,6 +68,7 @@ class VoiceRecorder(private val context: Context) {
     }
     internal var clockMillis: () -> Long = { System.currentTimeMillis() }
     internal var workerExecutor: ExecutorService = sharedWorkerExecutor
+    internal var amplitudePollIntervalMs: Long = AMPLITUDE_POLL_MS
 
     private val handler = Handler(Looper.getMainLooper())
     internal var mainPoster: (() -> Unit) -> Unit = { action -> handler.post(action) }
@@ -82,6 +100,43 @@ class VoiceRecorder(private val context: Context) {
                 handler.postDelayed(this, TICK_MS)
             }
         }
+
+    private val amplitudePollRunnable =
+        object : Runnable {
+            override fun run() {
+                val sessionId: Long
+                synchronized(stateLock) {
+                    if (!isRecording || isPaused) return
+                    sessionId = recordingSessionId
+                }
+                workerExecutor.execute {
+                    sampleAmplitudeOnWorker(sessionId)
+                }
+                handler.postDelayed(this, amplitudePollIntervalMs)
+            }
+        }
+
+    private fun readAmplitudeSafely(rec: MediaRecorder): Int? =
+        try {
+            rec.maxAmplitude.coerceAtLeast(0)
+        } catch (e: RuntimeException) {
+            Log.w(tag, "Failed to sample max amplitude: ${e.message}")
+            null
+        }
+
+    private fun sampleAmplitudeOnWorker(sessionId: Long) {
+        val rec =
+            synchronized(stateLock) {
+                if (!isRecording || isPaused || sessionId != recordingSessionId) return
+                recorder
+            } ?: return
+        val amplitude = readAmplitudeSafely(rec) ?: return
+        synchronized(stateLock) {
+            if (isRecording && !isPaused && sessionId == recordingSessionId) {
+                amplitudeSamples.add(amplitude)
+            }
+        }
+    }
 
     private fun createMediaRecorder(): MediaRecorder {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -131,8 +186,10 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            amplitudeSamples.clear()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         workerExecutor.execute {
             releaseRecorderOnWorker(rec, file, shouldStop = wasRecording, deleteFile = true)
         }
@@ -199,6 +256,7 @@ class VoiceRecorder(private val context: Context) {
                         startTimeMillis = clockMillis()
                         onTickListener = onTick
                         onErrorListener = onError
+                        amplitudeSamples.clear()
                         true
                     }
                 }
@@ -206,7 +264,11 @@ class VoiceRecorder(private val context: Context) {
                 releaseRecorderOnWorker(mediaRecorder, file, shouldStop = true, deleteFile = true)
                 false
             } else {
-                postToMain { handler.post(tickerRunnable) }
+                postToMain {
+                    handler.post(tickerRunnable)
+                    handler.removeCallbacks(amplitudePollRunnable)
+                    handler.postDelayed(amplitudePollRunnable, amplitudePollIntervalMs)
+                }
                 true
             }
         } catch (e: Exception) {
@@ -221,6 +283,7 @@ class VoiceRecorder(private val context: Context) {
                         recordingSessionId++
                         onTickListener = null
                         onErrorListener = null
+                        amplitudeSamples.clear()
                     }
                     activeSession
                 }
@@ -309,13 +372,18 @@ class VoiceRecorder(private val context: Context) {
         }
         if (rec == null) return false
         return try {
+            val prePauseSample = readAmplitudeSafely(rec)
             rec.pause()
             synchronized(stateLock) {
                 if (!isRecording || sessionId != recordingSessionId) return false
+                if (prePauseSample != null) {
+                    amplitudeSamples.add(prePauseSample)
+                }
                 accumulatedDurationMillis = currentElapsedMillisLocked()
                 isPaused = true
             }
             handler.removeCallbacks(tickerRunnable)
+            handler.removeCallbacks(amplitudePollRunnable)
             true
         } catch (e: RuntimeException) {
             Log.e(tag, "Failed to pause recording: ${e.message}")
@@ -351,6 +419,8 @@ class VoiceRecorder(private val context: Context) {
             postToMain {
                 handler.removeCallbacks(tickerRunnable)
                 handler.post(tickerRunnable)
+                handler.removeCallbacks(amplitudePollRunnable)
+                handler.postDelayed(amplitudePollRunnable, amplitudePollIntervalMs)
             }
             true
         } catch (e: RuntimeException) {
@@ -386,8 +456,10 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            amplitudeSamples.clear()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         releaseRecorderOnWorker(rec, file, shouldStop = wasRecording, deleteFile = true)
         if (callback != null) {
             postToMain { callback.invoke(error, message) }
@@ -396,6 +468,7 @@ class VoiceRecorder(private val context: Context) {
 
     fun stopRecording(onResult: (VoiceRecording?) -> Unit) {
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         workerExecutor.execute {
             val result = stopRecordingOnWorker()
             postToMain { onResult(result) }
@@ -406,9 +479,12 @@ class VoiceRecorder(private val context: Context) {
         val rec: MediaRecorder?
         val durationSec: Int
         val file: File?
+        val wasPaused: Boolean
+        val samples: MutableList<Int>
         synchronized(stateLock) {
             if (!isRecording) return null
             durationSec = maxOf(1, (currentElapsedMillisLocked() / 1000L).toInt())
+            wasPaused = isPaused
             isRecording = false
             isPaused = false
             starting = false
@@ -421,12 +497,18 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            samples = amplitudeSamples.toMutableList()
+            amplitudeSamples.clear()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
+        if (rec != null && !wasPaused) {
+            readAmplitudeSafely(rec)?.let { samples.add(it) }
+        }
         releaseRecorderOnWorker(rec, file, shouldStop = true, deleteFile = false)
 
         return if (file != null && file.exists() && file.length() > 0L) {
-            VoiceRecording(file, durationSec)
+            VoiceRecording(file, durationSec, VoiceWaveformEncoder.encode(samples))
         } else {
             file?.delete()
             null
@@ -455,8 +537,10 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            amplitudeSamples.clear()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         workerExecutor.execute {
             releaseRecorderOnWorker(rec, file, shouldStop = wasRecording, deleteFile = true)
             if (onComplete != null) {
@@ -504,6 +588,7 @@ class VoiceRecorder(private val context: Context) {
 
     companion object {
         private const val TICK_MS = 500L
+        private const val AMPLITUDE_POLL_MS = 100L
         private const val AUDIO_BIT_RATE = 32000
         private const val AUDIO_SAMPLE_RATE = 44100
 
