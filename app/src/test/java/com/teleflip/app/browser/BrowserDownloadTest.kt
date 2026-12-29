@@ -4725,4 +4725,71 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesMediaCompanions() {
+        // The common picture, sound and movie types named
+        // their extensions, but their companions did not:
+        // a JPEG XL, Photoshop or GIMP picture, an AIFF,
+        // AU, CAF or Windows Media sound, or a Flash,
+        // Windows Media, M4V, transport-stream, 3GPP2 or
+        // ASF movie served without an extension in its
+        // name — or from the site root, where the type
+        // names it — saved extensionless, and nothing
+        // would open it by extension. The portable
+        // pixmap family and the X bitmaps name theirs
+        // too, and a name already carrying its extension
+        // gains no second.
+        val known =
+            mapOf(
+                "image/jxl" to "jxl",
+                "image/vnd.adobe.photoshop" to "psd",
+                "image/x-photoshop" to "psd",
+                "image/x-xcf" to "xcf",
+                "image/x-portable-pixmap" to "ppm",
+                "image/x-portable-graymap" to "pgm",
+                "image/x-portable-bitmap" to "pbm",
+                "image/x-portable-anymap" to "pnm",
+                "image/x-xbitmap" to "xbm",
+                "image/x-xpixmap" to "xpm",
+                "audio/aiff" to "aiff",
+                "audio/x-aiff" to "aiff",
+                "audio/basic" to "au",
+                "audio/x-caf" to "caf",
+                "audio/x-ms-wma" to "wma",
+                "video/x-flv" to "flv",
+                "video/x-ms-wmv" to "wmv",
+                "video/x-m4v" to "m4v",
+                "video/mp2t" to "ts",
+                "video/3gpp2" to "3g2",
+                "video/x-ms-asf" to "asf",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.jxl",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "image/jxl",
+            ),
+        )
+        assertEquals(
+            "movie.ts",
+            BrowserDownload.filenameFor(
+                "https://example.com/movie",
+                null,
+                "video/mp2t",
+            ),
+        )
+        assertEquals(
+            "photo.jxl",
+            BrowserDownload.filenameFor(
+                "https://example.com/photo.jxl",
+                null,
+                "image/jxl",
+            ),
+        )
+    }
 }
