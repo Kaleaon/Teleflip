@@ -1804,6 +1804,46 @@ private val mimeExtensions =
         "text/vnd.ficlab.flt" to "flt",
         "text/vnd.fly" to "fly",
         "text/vnd.fmi.flexstor" to "flx",
+        // The remaining text types: a troff, Hans,
+        // HGL, 3DML, Spot, media-package,
+        // commcenter, WarpScript, SOSI or Java ME
+        // descriptor file, a Qt Linguist, WAP SI,
+        // SL, WML or WMLScript file, a WGSL
+        // shader, or a Boo, C/C++ header, component,
+        // D, Java, moc, Pascal, GCD, setext, SFV or
+        // shell file named without an extension
+        // saved extensionless, and nothing opens it
+        // by extension.
+        "text/troff" to "t",
+        "text/vnd.a" to "a",
+        "text/vnd.exchangeable" to "vfk",
+        "text/vnd.hans" to "hans",
+        "text/vnd.hgl" to "hgl",
+        "text/vnd.in3d.3dml" to "3dml",
+        "text/vnd.in3d.spot" to "spot",
+        "text/vnd.ms-mediapackage" to "mpf",
+        "text/vnd.net2phone.commcenter.command" to "ccc",
+        "text/vnd.senx.warpscript" to "mc2",
+        "text/vnd.sosi" to "sos",
+        "text/vnd.sun.j2me.app-descriptor" to "jad",
+        "text/vnd.trolltech.linguist" to "ts",
+        "text/vnd.wap.si" to "si",
+        "text/vnd.wap.sl" to "sl",
+        "text/vnd.wap.wml" to "wml",
+        "text/vnd.wap.wmlscript" to "wmls",
+        "text/wgsl" to "wgsl",
+        "text/x-boo" to "boo",
+        "text/x-c++hdr" to "hpp",
+        "text/x-chdr" to "h",
+        "text/x-component" to "htc",
+        "text/x-dsrc" to "d",
+        "text/x-java" to "java",
+        "text/x-moc" to "moc",
+        "text/x-pascal" to "pas",
+        "text/x-pcs-gcd" to "gcd",
+        "text/x-setext" to "etx",
+        "text/x-sfv" to "sfv",
+        "text/x-sh" to "sh",
     )
 
 /**
