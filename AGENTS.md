@@ -82,7 +82,7 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      # or via environment variable:
      RELEASE_TAG=v1.2.3 ./scripts/verify-release-config.sh
      ```
-   - CI runs three parallel verification jobs (`static-analysis`, `lint-and-assemble`, and `unit-tests`) behind the `build-and-test` gate using these Gradle commands:
+   - CI runs four parallel verification jobs (`repo-hygiene`, `static-analysis`, `lint-and-assemble`, and `unit-tests`) behind the `build-and-test` gate. `repo-hygiene` runs Gitleaks, `./scripts/verify-release-config.sh`, the GitHub Actions SHA-pinning guard, the pre-commit file hygiene hooks, and `python3 scripts/check_i18n_guardrails.py`; the three Gradle jobs run these commands:
      ```bash
      ./gradlew ktlintCheck detekt
      ./gradlew lintDebug assembleDebug
