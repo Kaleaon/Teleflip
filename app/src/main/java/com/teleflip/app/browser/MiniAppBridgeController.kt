@@ -422,8 +422,16 @@ class MiniAppBridgeController(
 
     private fun handleOpenLink(url: String) {
         if (url.isEmpty()) return
-        if (BrowserUrlPolicy.actionFor(url) == BrowserUrlPolicy.UrlAction.BLOCK) return
-        onOpenLink(url)
+        when (BrowserUrlPolicy.actionFor(url)) {
+            BrowserUrlPolicy.UrlAction.BLOCK -> return
+            BrowserUrlPolicy.UrlAction.OPEN_INTENT_URI ->
+                BrowserIntentUriHandler.handleIntentUri(activity, url) { fallbackUrl ->
+                    webView.loadUrl(fallbackUrl)
+                }
+            BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW,
+            BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY,
+            -> onOpenLink(url)
+        }
     }
 
     private fun showPopup(params: MiniAppPopupParams): Boolean {
