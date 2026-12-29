@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -267,5 +268,106 @@ class GroupMembersFlowPaginationAndAdminsTest {
 
         assertEquals("Network unavailable", err)
         assertEquals(listOf(1L), results.map { it.userId })
+    }
+
+    @Test
+    fun updateMembersCache_capsPerChatCacheAtMaxAndSkipsAppendWhenFull() {
+        val f =
+            flow { fn ->
+                when (fn) {
+                    is TdApi.GetChat -> supergroupChat()
+                    is TdApi.GetSupergroupMembers -> {
+                        val startId = fn.offset + 1L
+                        val pageMembers =
+                            Array(fn.limit) { index ->
+                                chatMember(startId + index, TdApi.ChatMemberStatusMember())
+                            }
+                        TdApi.ChatMembers(600, pageMembers)
+                    }
+                    is TdApi.GetUser -> user(fn.userId, "Member ${fn.userId}")
+                    else -> TdApi.Ok()
+                }
+            }
+
+        var firstPage: GroupMembersPage? = null
+        f.loadGroupMembersPage(chatId = 100L, offset = 0, limit = GroupMembersFlow.DEFAULT_PAGE_LIMIT) { page, err ->
+            assertNull(err)
+            firstPage = page
+        }
+        assertEquals(GroupMembersFlow.MAX_CACHED_MEMBERS_PER_CHAT, firstPage!!.members.size)
+        val cachedAfterFirst = groupMembersCache[100L]
+        assertNotNull(cachedAfterFirst)
+        assertEquals(GroupMembersFlow.MAX_CACHED_MEMBERS_PER_CHAT, cachedAfterFirst!!.size)
+
+        var secondPage: GroupMembersPage? = null
+        f.loadGroupMembersPage(chatId = 100L, offset = 200, limit = GroupMembersFlow.DEFAULT_PAGE_LIMIT) { page, err ->
+            assertNull(err)
+            secondPage = page
+        }
+        assertEquals(GroupMembersFlow.DEFAULT_PAGE_LIMIT, secondPage!!.members.size)
+        assertEquals(201L, secondPage!!.members.first().userId)
+        assertSame(
+            "Subsequent offset > 0 page must return early without replacing the full cache list",
+            cachedAfterFirst,
+            groupMembersCache[100L],
+        )
+        assertEquals(GroupMembersFlow.MAX_CACHED_MEMBERS_PER_CHAT, groupMembersCache[100L]!!.size)
+    }
+
+    @Test
+    fun updateMembersCache_appendsOnlyRemainingUniqueSlotsBelowCap() {
+        val f =
+            flow { fn ->
+                when (fn) {
+                    is TdApi.GetChat -> supergroupChat()
+                    is TdApi.GetSupergroupMembers -> {
+                        val ids =
+                            if (fn.offset == 0) {
+                                (1L..150L).toList()
+                            } else {
+                                // 10 duplicates (141..150) + 90 new IDs (151..240)
+                                (141L..240L).toList()
+                            }
+                        TdApi.ChatMembers(
+                            300,
+                            ids.map { chatMember(it, TdApi.ChatMemberStatusMember()) }.toTypedArray(),
+                        )
+                    }
+                    is TdApi.GetUser -> user(fn.userId, "Member ${fn.userId}")
+                    else -> TdApi.Ok()
+                }
+            }
+
+        f.loadGroupMembersPage(chatId = 100L, offset = 0, limit = 150) { _, err -> assertNull(err) }
+        assertEquals(150, groupMembersCache[100L]?.size)
+
+        f.loadGroupMembersPage(chatId = 100L, offset = 150, limit = 100) { _, err -> assertNull(err) }
+        val cached = groupMembersCache[100L].orEmpty()
+        assertEquals(GroupMembersFlow.MAX_CACHED_MEMBERS_PER_CHAT, cached.size)
+        assertEquals((1L..200L).toList(), cached.map { it.userId })
+    }
+
+    @Test
+    fun updateMembersCache_capsOffsetZeroWhenResponseExceedsCap() {
+        val f =
+            flow { fn ->
+                when (fn) {
+                    is TdApi.GetChat -> supergroupChat()
+                    is TdApi.GetSupergroupMembers -> {
+                        val oversized = Array(250) { i -> chatMember(i + 1L, TdApi.ChatMemberStatusMember()) }
+                        TdApi.ChatMembers(250, oversized)
+                    }
+                    is TdApi.GetUser -> user(fn.userId, "Member ${fn.userId}")
+                    else -> TdApi.Ok()
+                }
+            }
+
+        f.loadGroupMembersPage(chatId = 100L, offset = 0, limit = GroupMembersFlow.DEFAULT_PAGE_LIMIT) { _, err ->
+            assertNull(err)
+        }
+        val cached = groupMembersCache[100L].orEmpty()
+        assertEquals(GroupMembersFlow.MAX_CACHED_MEMBERS_PER_CHAT, cached.size)
+        assertEquals(1L, cached.first().userId)
+        assertEquals(200L, cached.last().userId)
     }
 }

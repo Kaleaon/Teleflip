@@ -348,4 +348,42 @@ class BrowserFormParserTest {
         val plainText = BrowserFormElement(BrowserElementKind.TEXT, "text")
         assertEquals("  keep spaces  ", BrowserFormParser.normalizeInputValue(plainText, "  keep spaces  "))
     }
+
+    @Test
+    fun parseMetadata_rejectsOversizedPayloadsAbove65536Chars() {
+        val oversizedValue = "a".repeat(BrowserFormParser.MAX_METADATA_LENGTH + 1)
+        val oversizedPayload = """{"kind":"textarea","inputType":"","label":"Big","value":"$oversizedValue"}"""
+        assertNull(BrowserFormParser.parseMetadata(oversizedPayload))
+
+        val huge100kPayload = """{"kind":"textarea","inputType":"","label":"Big","value":"${"x".repeat(100 * 1024)}"}"""
+        assertNull(BrowserFormParser.parseMetadata(huge100kPayload))
+
+        val maxEditableValue = "b".repeat(BrowserFocusIndexer.MAX_TEXT_VALUE_LENGTH)
+        val boundedPayload = """{"kind":"textarea","inputType":"","label":"Notes","value":"$maxEditableValue"}"""
+        val parsed = BrowserFormParser.parseMetadata(boundedPayload)
+        assertEquals(BrowserElementKind.TEXTAREA, parsed?.kind)
+        assertEquals(BrowserFocusIndexer.MAX_TEXT_VALUE_LENGTH, parsed?.value?.length)
+    }
+
+    @Test
+    fun parseMetadata_handlesWindowed200OptionSelectPreservingDomIndices() {
+        val optionsJson =
+            (900 until 1100).joinToString(",") { domIdx ->
+                """{"index":$domIdx,"label":"Option $domIdx","selected":${domIdx == 1000}}"""
+            }
+        val payload =
+            """{"kind":"select","inputType":"","label":"Country","value":"opt1000",""" +
+                """"selectedIndex":1000,"multiple":false,"targetToken":"t42","options":[$optionsJson]}"""
+        assertTrue(payload.length <= BrowserFormParser.MAX_METADATA_LENGTH)
+
+        val element = BrowserFormParser.parseMetadata(payload)
+        assertEquals(BrowserElementKind.SELECT, element?.kind)
+        assertEquals(200, element?.options?.size)
+        assertEquals(900, element?.options?.first()?.index)
+        assertEquals(1099, element?.options?.last()?.index)
+        assertEquals(1000, element?.options?.first { it.selected }?.index)
+
+        val action = BrowserFormParser.classify(element) as BrowserFormAction.OpenSelectDialog
+        assertEquals(100 / 9, action.initialPage)
+    }
 }

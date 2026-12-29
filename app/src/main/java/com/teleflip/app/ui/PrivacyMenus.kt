@@ -18,10 +18,12 @@ import com.teleflip.app.telegram.UserHydration
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
+import com.teleflip.app.telegram.defaultMessageAutoDeleteTime
 import com.teleflip.app.telegram.privacy
 import com.teleflip.app.telegram.privacyUser
 import com.teleflip.app.telegram.setAccountTtl
 import com.teleflip.app.telegram.setArchiveChatListSettings
+import com.teleflip.app.telegram.setDefaultMessageAutoDeleteTime
 import com.teleflip.app.telegram.setPrivacyRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -47,11 +49,6 @@ class PrivacyMenus(
         val setting: TdApi.UserPrivacySetting,
     )
 
-    private data class ExceptionCandidate(
-        val id: Long,
-        val label: String,
-    )
-
     fun open() {
         val options =
             PRIVACY_CATEGORIES.mapIndexed { index, category ->
@@ -59,10 +56,74 @@ class PrivacyMenus(
                     openCategory(category)
                 }
             } +
-                MenuOption(PRIVACY_CATEGORIES.size + 1, UiText.resource(R.string.menu_privacy_menus_archive_mute_non_contacts)) {
-                    toggleArchiveAndMuteNonContacts()
+                MenuOption(PRIVACY_CATEGORIES.size + 1, UiText.resource(R.string.menu_privacy_menus_archive_settings)) {
+                    openArchiveSettings()
                 }
         menu("Privacy", options)
+    }
+
+    fun openArchiveSettings() {
+        api().archiveChatListSettings { settingsResult ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                settingsResult.fold(
+                    onSuccess = { settings ->
+                        api().canArchiveAndMuteNonContacts { canResult ->
+                            activity.runOnUiThread {
+                                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                                showArchiveSettings(settings, canResult.getOrNull())
+                            }
+                        }
+                    },
+                    onFailure = { error ->
+                        notify(
+                            com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                error,
+                                "Unable to load archive settings.",
+                            ),
+                            true,
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    private fun showArchiveSettings(
+        settings: TdApi.ArchiveChatListSettings,
+        canArchiveNonContacts: Boolean?,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val options =
+            listOf(
+                MenuOption(
+                    1,
+                    PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                        enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                        available = canArchiveNonContacts != false,
+                    ),
+                ) {
+                    toggleArchiveAndMuteNonContacts(
+                        cachedSettings = settings,
+                        available = canArchiveNonContacts,
+                        onUpdated = { updated -> showArchiveSettings(updated, true) },
+                        onUnavailable = { showArchiveSettings(settings, false) },
+                    )
+                },
+                MenuOption(2, PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(settings.keepUnmutedChatsArchived)) {
+                    toggleKeepUnmutedChatsArchived(
+                        cachedSettings = settings,
+                        onUpdated = { updated -> showArchiveSettings(updated, canArchiveNonContacts) },
+                    )
+                },
+                MenuOption(3, PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(settings.keepChatsFromFoldersArchived)) {
+                    toggleKeepChatsFromFoldersArchived(
+                        cachedSettings = settings,
+                        onUpdated = { updated -> showArchiveSettings(updated, canArchiveNonContacts) },
+                    )
+                },
+            )
+        OptionsMenuDialog(context = activity, title = "Archive Settings", options = options, onCancel = { open() }).show()
     }
 
     fun toggleArchiveAndMuteNonContacts(
@@ -78,7 +139,16 @@ class PrivacyMenus(
                 onUnavailable()
                 onDone()
             }
-            true -> toggleAvailableArchiveSettings(cachedSettings, onUpdated, onDone)
+            true ->
+                toggleArchiveSetting(
+                    cachedSettings = cachedSettings,
+                    transform = PrivacyRulePolicy::toggleArchiveAndMuteNonContacts,
+                    successMessage = { updated ->
+                        "Archive & mute non-contacts ${if (updated.archiveAndMuteNewChatsFromUnknownUsers) "enabled" else "disabled"}"
+                    },
+                    onUpdated = onUpdated,
+                    onDone = onDone,
+                )
             null -> {
                 api().canArchiveAndMuteNonContacts { canResult ->
                     activity.runOnUiThread {
@@ -86,7 +156,7 @@ class PrivacyMenus(
                         canResult.fold(
                             onSuccess = { canArchive ->
                                 if (canArchive) {
-                                    toggleAvailableArchiveSettings(cachedSettings, onUpdated, onDone)
+                                    toggleArchiveAndMuteNonContacts(cachedSettings, true, onUpdated, onUnavailable, onDone)
                                 } else {
                                     notify("Archive & mute non-contacts is unavailable for this account", false)
                                     onUnavailable()
@@ -110,17 +180,48 @@ class PrivacyMenus(
         }
     }
 
-    private fun toggleAvailableArchiveSettings(
+    fun toggleKeepUnmutedChatsArchived(
+        cachedSettings: TdApi.ArchiveChatListSettings? = null,
+        onUpdated: (TdApi.ArchiveChatListSettings) -> Unit = {},
+        onDone: () -> Unit = {},
+    ) {
+        toggleArchiveSetting(
+            cachedSettings = cachedSettings,
+            transform = PrivacyRulePolicy::toggleKeepUnmutedChatsArchived,
+            successMessage = { updated ->
+                "Keep unmuted archived ${if (updated.keepUnmutedChatsArchived) "enabled" else "disabled"}"
+            },
+            onUpdated = onUpdated,
+            onDone = onDone,
+        )
+    }
+
+    fun toggleKeepChatsFromFoldersArchived(
+        cachedSettings: TdApi.ArchiveChatListSettings? = null,
+        onUpdated: (TdApi.ArchiveChatListSettings) -> Unit = {},
+        onDone: () -> Unit = {},
+    ) {
+        toggleArchiveSetting(
+            cachedSettings = cachedSettings,
+            transform = PrivacyRulePolicy::toggleKeepChatsFromFoldersArchived,
+            successMessage = { updated ->
+                "Keep folder chats archived ${if (updated.keepChatsFromFoldersArchived) "enabled" else "disabled"}"
+            },
+            onUpdated = onUpdated,
+            onDone = onDone,
+        )
+    }
+
+    private fun toggleArchiveSetting(
         cachedSettings: TdApi.ArchiveChatListSettings?,
+        transform: (TdApi.ArchiveChatListSettings) -> TdApi.ArchiveChatListSettings,
+        successMessage: (TdApi.ArchiveChatListSettings) -> String,
         onUpdated: (TdApi.ArchiveChatListSettings) -> Unit,
         onDone: () -> Unit,
     ) {
         if (cachedSettings != null) {
-            saveArchiveChatListSettings(
-                PrivacyRulePolicy.toggleArchiveAndMuteNonContacts(cachedSettings),
-                onUpdated,
-                onDone,
-            )
+            val updated = transform(cachedSettings)
+            saveArchiveChatListSettings(updated, successMessage(updated), onUpdated, onDone)
             return
         }
         api().archiveChatListSettings { result ->
@@ -128,11 +229,8 @@ class PrivacyMenus(
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 result.fold(
                     onSuccess = { current ->
-                        saveArchiveChatListSettings(
-                            PrivacyRulePolicy.toggleArchiveAndMuteNonContacts(current),
-                            onUpdated,
-                            onDone,
-                        )
+                        val updated = transform(current)
+                        saveArchiveChatListSettings(updated, successMessage(updated), onUpdated, onDone)
                     },
                     onFailure = { error ->
                         notify(
@@ -151,6 +249,7 @@ class PrivacyMenus(
 
     private fun saveArchiveChatListSettings(
         updated: TdApi.ArchiveChatListSettings,
+        successMessage: String,
         onUpdated: (TdApi.ArchiveChatListSettings) -> Unit,
         onDone: () -> Unit,
     ) {
@@ -159,8 +258,7 @@ class PrivacyMenus(
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                 result.fold(
                     onSuccess = {
-                        val stateLabel = if (updated.archiveAndMuteNewChatsFromUnknownUsers) "enabled" else "disabled"
-                        notify("Archive & mute non-contacts $stateLabel", false)
+                        notify(successMessage, false)
                         onUpdated(updated)
                     },
                     onFailure = { error ->
@@ -294,6 +392,76 @@ class PrivacyMenus(
             display(result) {
                 notify("Account auto-delete set to ${PrivacyRulePolicy.formatTtl(days)}", false)
                 onUpdated(days)
+            }
+        }
+    }
+
+    fun openDefaultAutoDeleteTimer(
+        cachedSeconds: Int? = null,
+        onUpdated: (Int) -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ) {
+        api().defaultMessageAutoDeleteTime { result ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { timer -> showDefaultAutoDeletePicker(timer.time, onUpdated, onCancel) },
+                    onFailure = { error ->
+                        if (cachedSeconds != null) {
+                            showDefaultAutoDeletePicker(cachedSeconds, onUpdated, onCancel)
+                        } else {
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                    error,
+                                    "Unable to load auto-delete timer.",
+                                ),
+                                true,
+                            )
+                            onCancel?.invoke()
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun showDefaultAutoDeletePicker(
+        currentSeconds: Int,
+        onUpdated: (Int) -> Unit,
+        onCancel: (() -> Unit)?,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val presets = PrivacyRulePolicy.DEFAULT_AUTO_DELETE_PRESETS
+        val options =
+            presets.mapIndexed { index, preset ->
+                val prefix = if (preset.seconds == currentSeconds) "✓ " else ""
+                MenuOption(index + 1, UiText.resource(R.string.menu_privacy_menus_option, prefix, preset.label)) {
+                    saveDefaultAutoDeleteTimer(preset.seconds, onUpdated)
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = "Auto-Delete Messages (${PrivacyRulePolicy.formatDefaultAutoDelete(currentSeconds)})",
+            options = options,
+            onCancel = onCancel,
+        ).apply {
+            secondaryHint = "Applies to all new private chats and groups you create."
+            initialFocusIndex = presets.indexOfFirst { it.seconds == currentSeconds }.takeIf { it >= 0 } ?: 0
+        }.show()
+    }
+
+    private fun saveDefaultAutoDeleteTimer(
+        seconds: Int,
+        onUpdated: (Int) -> Unit,
+    ) {
+        api().setDefaultMessageAutoDeleteTime(seconds) { result ->
+            display(result) {
+                val label = PrivacyRulePolicy.formatDefaultAutoDelete(seconds)
+                notify(
+                    if (seconds == 0) "Auto-delete messages turned off" else "Auto-delete messages set to $label",
+                    false,
+                )
+                onUpdated(seconds)
             }
         }
     }
@@ -479,22 +647,6 @@ class PrivacyMenus(
         renderPage(0)
     }
 
-    private fun buildCandidates(
-        knownById: Map<Long, String>,
-        resolvedMissing: Map<Long, String>,
-        existingIds: Set<Long>,
-    ): List<ExceptionCandidate> {
-        val combined = LinkedHashMap<Long, String>()
-        existingIds.forEach { id ->
-            val label = knownById[id] ?: resolvedMissing[id] ?: "#$id"
-            combined[id] = label
-        }
-        knownById.entries
-            .sortedBy { it.value.lowercase() }
-            .forEach { (id, label) -> combined.putIfAbsent(id, label) }
-        return combined.map { (id, label) -> ExceptionCandidate(id, label) }
-    }
-
     private fun <T> display(
         result: Result<T>,
         action: (T) -> Unit,
@@ -538,27 +690,48 @@ class PrivacyMenus(
                 TelegramFeatures.Audience.CONTACTS -> "Contacts"
                 TelegramFeatures.Audience.NOBODY -> "Nobody"
             }
+    }
+}
 
-        private fun formatContactName(contact: ContactModel): String {
-            val fullName = "${contact.firstName} ${contact.lastName}".trim()
-            return when {
-                fullName.isNotEmpty() -> fullName
-                contact.username.isNotBlank() -> "@${contact.username}"
-                else -> "User #${contact.userId}"
-            }
-        }
+private data class ExceptionCandidate(
+    val id: Long,
+    val label: String,
+)
 
-        private fun formatTdUserName(
-            user: TdApi.User,
-            fallbackId: Long,
-        ): String {
-            val fullName = "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}".trim()
-            val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
-            return when {
-                fullName.isNotEmpty() -> fullName
-                username.isNotBlank() -> "@$username"
-                else -> "User #$fallbackId"
-            }
-        }
+private fun buildCandidates(
+    knownById: Map<Long, String>,
+    resolvedMissing: Map<Long, String>,
+    existingIds: Set<Long>,
+): List<ExceptionCandidate> {
+    val combined = LinkedHashMap<Long, String>()
+    existingIds.forEach { id ->
+        val label = knownById[id] ?: resolvedMissing[id] ?: "#$id"
+        combined[id] = label
+    }
+    knownById.entries
+        .sortedBy { it.value.lowercase() }
+        .forEach { (id, label) -> combined.putIfAbsent(id, label) }
+    return combined.map { (id, label) -> ExceptionCandidate(id, label) }
+}
+
+private fun formatContactName(contact: ContactModel): String {
+    val fullName = "${contact.firstName} ${contact.lastName}".trim()
+    return when {
+        fullName.isNotEmpty() -> fullName
+        contact.username.isNotBlank() -> "@${contact.username}"
+        else -> "User #${contact.userId}"
+    }
+}
+
+private fun formatTdUserName(
+    user: TdApi.User,
+    fallbackId: Long,
+): String {
+    val fullName = "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}".trim()
+    val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
+    return when {
+        fullName.isNotEmpty() -> fullName
+        username.isNotBlank() -> "@$username"
+        else -> "User #$fallbackId"
     }
 }

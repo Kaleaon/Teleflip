@@ -42,7 +42,7 @@ class BrowserUrlPolicyTest {
     }
 
     @Test
-    fun testPhoneMailAndUnrecognizedTelegramSchemesOpenExternally() {
+    fun testPhoneMailGeoMarketAndUnrecognizedTelegramSchemesOpenExternally() {
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tel:+13095551234"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("TEL:+13095551234"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("mailto:joe@example.com"))
@@ -50,16 +50,31 @@ class BrowserUrlPolicyTest {
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("smsto:+13095551234"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tg://join?invite=abc123"))
         assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("tg://msg?text=hello"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("geo:37.7749,-122.4194?q=coffee"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("GEO:0,0"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("market://details?id=com.example"))
+        assertEquals(UrlAction.OPEN_EXTERNALLY, BrowserUrlPolicy.actionFor("MARKET://search?q=maps"))
+    }
+
+    @Test
+    fun testIntentSchemeUsesIntentUriAction() {
+        assertEquals(
+            UrlAction.OPEN_INTENT_URI,
+            BrowserUrlPolicy.actionFor("intent://scan/#Intent;scheme=zxing;end"),
+        )
+        assertEquals(
+            UrlAction.OPEN_INTENT_URI,
+            BrowserUrlPolicy.actionFor("INTENT://maps.example/#Intent;scheme=https;end"),
+        )
     }
 
     @Test
     fun testDangerousSchemesAreBlocked() {
         assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("file:///sdcard/secret.txt"))
-        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("intent://scan/#Intent;scheme=zxing;end"))
         assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("javascript:alert(1)"))
         assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("data:text/html,<h1>hi</h1>"))
+        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("content://com.example.provider/secret"))
         assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("ftp://example.com/file"))
-        assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("market://details?id=com.example"))
         assertEquals(UrlAction.BLOCK, BrowserUrlPolicy.actionFor("about:config"))
     }
 

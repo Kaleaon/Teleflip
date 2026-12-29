@@ -120,8 +120,10 @@ class BrowserNewWindowController(
             BrowserNewWindow.Action.WAIT_FOR_ADDRESS -> Unit
             BrowserNewWindow.Action.LOAD_IN_PLACE -> {
                 discardPending()
-                webView.loadUrl(address)
-                announce(activity.getString(R.string.browser_new_window_opened))
+                if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(activity, address)) {
+                    webView.loadUrl(address)
+                    announce(activity.getString(R.string.browser_new_window_opened))
+                }
             }
             BrowserNewWindow.Action.OPEN_IN_TELEFLIP -> {
                 discardPending()
@@ -130,6 +132,12 @@ class BrowserNewWindowController(
             BrowserNewWindow.Action.OPEN_EXTERNALLY -> {
                 discardPending()
                 openExternally(activity, address)
+            }
+            BrowserNewWindow.Action.OPEN_INTENT_URI -> {
+                discardPending()
+                BrowserIntentUriHandler.handleIntentUri(activity, address) { fallbackUrl ->
+                    webView.loadUrl(fallbackUrl)
+                }
             }
             BrowserNewWindow.Action.BLOCK -> {
                 discardPending()

@@ -72,7 +72,7 @@ class BrowserNewWindowTest {
     }
 
     @Test
-    fun `phone address goes to the phone apps`() {
+    fun `phone geo and market addresses go to external apps`() {
         assertEquals(
             BrowserNewWindow.Action.OPEN_EXTERNALLY,
             BrowserNewWindow.actionFor("tel:+13095550100"),
@@ -89,6 +89,22 @@ class BrowserNewWindowTest {
             BrowserNewWindow.Action.OPEN_EXTERNALLY,
             BrowserNewWindow.actionFor("tg://msg?text=hello"),
         )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            BrowserNewWindow.actionFor("geo:37.7749,-122.4194"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            BrowserNewWindow.actionFor("market://details?id=com.example"),
+        )
+    }
+
+    @Test
+    fun `intent address uses sanitized intent uri action`() {
+        assertEquals(
+            BrowserNewWindow.Action.OPEN_INTENT_URI,
+            BrowserNewWindow.actionFor("intent://scan/#Intent;scheme=zxing;end"),
+        )
     }
 
     @Test
@@ -103,7 +119,15 @@ class BrowserNewWindowTest {
         )
         assertEquals(
             BrowserNewWindow.Action.BLOCK,
-            BrowserNewWindow.actionFor("intent://scan/#Intent;scheme=zxing;end"),
+            BrowserNewWindow.actionFor("data:text/html,<h1>hi</h1>"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.BLOCK,
+            BrowserNewWindow.actionFor("content://com.example/secret"),
+        )
+        assertEquals(
+            BrowserNewWindow.Action.BLOCK,
+            BrowserNewWindow.actionFor("about:config"),
         )
     }
 
@@ -156,6 +180,12 @@ class BrowserNewWindowTest {
         assertTrue(
             BrowserNewWindow.shouldApply(
                 activityGone = false,
+                BrowserNewWindow.Action.OPEN_INTENT_URI,
+            ),
+        )
+        assertTrue(
+            BrowserNewWindow.shouldApply(
+                activityGone = false,
                 BrowserNewWindow.Action.BLOCK,
             ),
         )
@@ -195,6 +225,12 @@ class BrowserNewWindowTest {
             BrowserNewWindow.shouldApply(
                 activityGone = true,
                 BrowserNewWindow.Action.OPEN_EXTERNALLY,
+            ),
+        )
+        assertFalse(
+            BrowserNewWindow.shouldApply(
+                activityGone = true,
+                BrowserNewWindow.Action.OPEN_INTENT_URI,
             ),
         )
         assertFalse(

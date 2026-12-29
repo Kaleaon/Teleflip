@@ -47,6 +47,9 @@ object BrowserNewWindow {
         /** Hand it to the OS via ACTION_VIEW. */
         OPEN_EXTERNALLY,
 
+        /** Parse, sanitize, and launch an intent: URI with web fallback. */
+        OPEN_INTENT_URI,
+
         /** Refuse it and say the link type is unsupported. */
         BLOCK,
 
@@ -64,6 +67,7 @@ object BrowserNewWindow {
             BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> Action.LOAD_IN_PLACE
             BrowserUrlPolicy.UrlAction.OPEN_IN_TELEFLIP -> Action.OPEN_IN_TELEFLIP
             BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> Action.OPEN_EXTERNALLY
+            BrowserUrlPolicy.UrlAction.OPEN_INTENT_URI -> Action.OPEN_INTENT_URI
             BrowserUrlPolicy.UrlAction.BLOCK -> Action.BLOCK
         }
     }

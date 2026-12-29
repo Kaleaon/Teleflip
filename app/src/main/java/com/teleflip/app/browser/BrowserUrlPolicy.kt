@@ -29,15 +29,18 @@ object BrowserUrlPolicy {
         /** Telegram deep links (t.me, telegram.me, supported tg://): hand directly to MainActivity. */
         OPEN_IN_TELEFLIP,
 
-        /** tel:/mailto:/sms:/smsto: and unrecognized tg:: hand to the OS via ACTION_VIEW. */
+        /** tel:/mailto:/sms:/smsto:/geo:/market: and unrecognized tg:: hand to the OS via ACTION_VIEW. */
         OPEN_EXTERNALLY,
+
+        /** intent:: parse, sanitize, and launch via Intent.URI_INTENT_SCHEME with web fallback. */
+        OPEN_INTENT_URI,
 
         /** Anything else: do not load, tell Joe the link type is unsupported. */
         BLOCK,
     }
 
     /** Schemes handed to the OS instead of the WebView. */
-    private val EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "smsto")
+    private val EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "smsto", "geo", "market")
 
     fun actionFor(rawUrl: String): UrlAction {
         val url = rawUrl.trim()
@@ -60,6 +63,7 @@ object BrowserUrlPolicy {
                     UrlAction.OPEN_EXTERNALLY
                 }
             }
+            "intent" -> UrlAction.OPEN_INTENT_URI
             in EXTERNAL_SCHEMES -> UrlAction.OPEN_EXTERNALLY
             else -> UrlAction.BLOCK
         }

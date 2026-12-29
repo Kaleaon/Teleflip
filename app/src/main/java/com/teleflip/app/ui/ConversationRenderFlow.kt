@@ -118,6 +118,7 @@ class ConversationRenderActions(
     val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
     val syncActivePlaybackToAdapter: (Long, MessageAdapter) -> Unit = { _, _ -> },
     val showEmojiPicker: (ChatModel) -> Unit = {},
+    val jumpToForwardedSource: (MessageModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -149,6 +150,7 @@ class ConversationRenderSiblingsB(
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
     val inChatSearchController: () -> InChatSearchSessionController? = { null },
+    val updateVoiceChatBanner: (ChatModel) -> Unit = {},
 )
 
 /**
@@ -189,6 +191,7 @@ class ConversationRenderFlow(
         binding.tvTopBannerCounter?.setOnClickListener {
             siblingsB.bannerCoordinator()?.cycleTopBanner(1)
         }
+        siblingsB.updateVoiceChatBanner(chat)
         state.setActiveChat(chat)
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)
@@ -301,6 +304,9 @@ class ConversationRenderFlow(
                     state.setFocusedMessageId(focusedMsg.id)
                     siblingsB.conversationKeypadSoftkeyFlow().updateSoftkeysForInlineControl(focusedMsg, controlId)
                     siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+                },
+                onForwardHeaderClick = { forwardedMsg ->
+                    actions.jumpToForwardedSource(forwardedMsg)
                 },
             )
         adapter.translationResolver = actions.translationResolver
@@ -673,6 +679,7 @@ class ConversationRenderFlow(
             state.setInitialConversationScrollDone(true)
             state.telegramManager().jumpToMessage(chat.id, targetMessageId) { found ->
                 if (!found && state.activeChat()?.id == chat.id && state.currentScreen() == Screen.CONVERSATION) {
+                    actions.showToast("Original message is unavailable")
                     state.telegramManager().loadMessages(chat.id)
                 }
             }

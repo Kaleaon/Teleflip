@@ -6,6 +6,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChecklistTask
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.resolveForTest
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.drinkless.tdlib.Client
@@ -86,11 +87,14 @@ class ChecklistFlowAndExtractionTest {
                 isOutbound = false,
                 mediaType = MediaType.CHECKLIST,
                 isEdited = false,
-                checklistTitle = "Weekend Groceries",
-                checklistTasks =
-                    listOf(
-                        ChecklistTask(10, "Buy milk", isDone = false),
-                        ChecklistTask(20, "Coffee beans", isDone = false),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        checklistTitle = "Weekend Groceries",
+                        checklistTasks =
+                            listOf(
+                                ChecklistTask(10, "Buy milk", isDone = false),
+                                ChecklistTask(20, "Coffee beans", isDone = false),
+                            ),
                     ),
             )
         val messagesFlow = MutableStateFlow(mapOf(88L to listOf(initial)))

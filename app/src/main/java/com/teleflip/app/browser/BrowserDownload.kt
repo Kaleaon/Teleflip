@@ -132,6 +132,10 @@ object BrowserDownload {
             "portpkg",
             "preminet",
             "cryptonote",
+            "wspolicy",
+            "sv4cpio",
+            "x_b",
+            "x_t",
         )
 
     /**
@@ -508,7 +512,7 @@ object BrowserDownload {
                 // The sidecar learns a size stated now; a
                 // known size is never forgotten for an
                 // unknown one.
-                if (identity.second < 0 && contentLength >= 0) {
+                if (identity != null && identity.second < 0 && contentLength >= 0) {
                     DownloadIdentity.writeIdentity(candidate, url, contentLength)
                 }
                 return candidate
@@ -2775,6 +2779,92 @@ private val mimeExtensions =
         "application/voucher-cms+json" to "vcj",
         "application/watcherinfo+xml" to "wif",
         "application/wsdl+xml" to "wsdl",
+        // The next application companions: a WS-Policy,
+        // Lotus 1-2-3, bcpio, CDF, CDLink, COMSOL, font,
+        // PCF font, GanttProject, graphing calculator,
+        // GNU tar or compressed GNU tar, HWP, ICA, Info,
+        // Internet signup, iPhone, Jmol, LyX, LZH, LZX,
+        // or FrameMaker file named without an extension
+        // saved extensionless (the XML type as plain xml
+        // by its suffix), and nothing opens it by
+        // extension.
+        "application/wspolicy+xml" to "wspolicy",
+        "application/x-123" to "wk",
+        "application/x-bcpio" to "bcpio",
+        "application/x-cdf" to "cdf",
+        "application/x-cdlink" to "vcd",
+        "application/x-comsol" to "mph",
+        "application/x-font" to "pfa",
+        "application/x-font-pcf" to "pcf",
+        "application/x-ganttproject" to "gan",
+        "application/x-graphing-calculator" to "gcf",
+        "application/x-gtar" to "gtar",
+        "application/x-gtar-compressed" to "tgz",
+        "application/x-hwp" to "hwp",
+        "application/x-ica" to "ica",
+        "application/x-info" to "info",
+        "application/x-internet-signup" to "ins",
+        "application/x-iphone" to "iii",
+        "application/x-jmol" to "jmz",
+        "application/x-lyx" to "lyx",
+        "application/x-lzh" to "lzh",
+        "application/x-lzx" to "lzx",
+        "application/x-maker" to "frm",
+        // The next application companions: an MS-DOS
+        // program, Netscape proxy autoconfig, NWC, Oz
+        // application, QGIS, QuickTime player, RDP,
+        // Silverlight, SV4 cpio or CRC, TeX GF or PK,
+        // trash, troff man/me/ms, ustar, WAIS source,
+        // Wingz, or XCAP att/caps/diff file named without
+        // an extension saved extensionless (the XML types
+        // as plain xml by their suffix), and nothing opens
+        // it by extension.
+        "application/x-msdos-program" to "com",
+        "application/x-ns-proxy-autoconfig" to "pac",
+        "application/x-nwc" to "nwc",
+        "application/x-oz-application" to "oza",
+        "application/x-qgis" to "qgs",
+        "application/x-quicktimeplayer" to "qtl",
+        "application/x-rdp" to "rdp",
+        "application/x-silverlight" to "scr",
+        "application/x-sv4cpio" to "sv4cpio",
+        "application/x-sv4crc" to "sv4crc",
+        "application/x-tex-gf" to "gf",
+        "application/x-tex-pk" to "pk",
+        "application/x-trash" to "bak",
+        "application/x-troff-man" to "man",
+        "application/x-troff-me" to "me",
+        "application/x-troff-ms" to "ms",
+        "application/x-ustar" to "ustar",
+        "application/x-wais-source" to "src",
+        "application/x-wingz" to "wz",
+        "application/xcap-att+xml" to "xav",
+        "application/xcap-caps+xml" to "xca",
+        "application/xcap-diff+xml" to "xdf",
+        // The last listed companions: an XCAP el, error or
+        // ns, XFDF, XLIFF, XML DTD or external parsed
+        // entity, XOP, XV, YANG or YIN file, a Molconn-Z
+        // file, or a Parasolid transmit binary or text
+        // file named without an extension saved
+        // extensionless (the XML types as plain xml by
+        // their suffix), and nothing opens it by
+        // extension. The underscored Parasolid extensions
+        // join the long real extensions above, so a name
+        // already carrying one gains no second.
+        "application/xcap-el+xml" to "xel",
+        "application/xcap-error+xml" to "xer",
+        "application/xcap-ns+xml" to "xns",
+        "application/xfdf" to "xfdf",
+        "application/xliff+xml" to "xlf",
+        "application/xml-dtd" to "dtd",
+        "application/xml-external-parsed-entity" to "ent",
+        "application/xop+xml" to "xop",
+        "application/xv+xml" to "mxml",
+        "application/yang" to "yang",
+        "application/yin+xml" to "yin",
+        "chemical/x-molconn-z" to "b",
+        "model/vnd.parasolid.transmit.binary" to "x_b",
+        "model/vnd.parasolid.transmit.text" to "x_t",
     )
 
 /**
