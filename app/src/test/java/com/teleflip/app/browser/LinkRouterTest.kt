@@ -202,6 +202,21 @@ class LinkRouterTest {
     }
 
     @Test
+    fun testDangerousSchemesStayUnsupported() {
+        assertEquals(LinkDestination.Unsupported, LinkRouter.route("intent://scan/#Intent;scheme=zxing;end", true))
+        assertEquals(LinkDestination.Unsupported, LinkRouter.route("file:///sdcard/secret.txt", true))
+        assertEquals(LinkDestination.Unsupported, LinkRouter.route("javascript:alert(1)", true))
+        assertEquals(LinkDestination.Unsupported, LinkRouter.route("data:text/html,<h1>hi</h1>", true))
+    }
+
+    @Test
+    fun testNativeAppWebUrlsRouteToBrowserFallbackDestinations() {
+        assertEquals(LinkDestination.InAppBrowser, LinkRouter.route("https://www.youtube.com/watch?v=abc", true))
+        assertEquals(LinkDestination.ExternalBrowser, LinkRouter.route("https://www.youtube.com/watch?v=abc", false))
+        assertEquals(LinkDestination.InAppBrowser, LinkRouter.route("https://www.reddit.com/r/android", true))
+    }
+
+    @Test
     fun testLinkRoutingModeFromIdFallsBackToInAppBrowser() {
         assertEquals(LinkRoutingMode.IN_APP_BROWSER, LinkRoutingMode.DEFAULT)
         assertEquals(LinkRoutingMode.IN_APP_BROWSER, LinkRoutingMode.fromId(null))

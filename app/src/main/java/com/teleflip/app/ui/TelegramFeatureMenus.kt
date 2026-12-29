@@ -2,7 +2,6 @@ package com.teleflip.app.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
@@ -10,6 +9,7 @@ import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.ExternalLinkLauncher
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
+import com.teleflip.app.browser.NativeAppHandoffCoordinator
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
@@ -188,7 +188,7 @@ class TelegramFeatureMenus(
         when (LinkRouter.route(normalizedUrl, BrowserActivity.isWebViewAvailable(), mode)) {
             LinkDestination.InAppBrowser -> openBrowserUrl(normalizedUrl)
             LinkDestination.NativeAppOrInAppBrowser -> {
-                if (!ExternalLinkLauncher.tryLaunchNativeApp(activity, normalizedUrl)) {
+                if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(activity, normalizedUrl)) {
                     openBrowserUrl(normalizedUrl)
                 }
             }
@@ -202,9 +202,7 @@ class TelegramFeatureMenus(
         if (ExternalLinkLauncher.openInExternalApp(activity, url, BrowserStorage.getLinkRoutingMode(activity))) {
             return
         }
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: android.content.ActivityNotFoundException) {
+        if (!NativeAppHandoffCoordinator.openExternally(activity, url)) {
             notify("No application can open this link", true)
         }
     }
