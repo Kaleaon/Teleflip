@@ -100,6 +100,7 @@ class ConversationFocusFlow(
 
     private fun isMessageInlineControlView(view: View): Boolean =
         when (view.id) {
+            R.id.tv_forwarded_header,
             R.id.tv_reply_quote,
             R.id.btn_transcribe,
             R.id.tv_reactions,

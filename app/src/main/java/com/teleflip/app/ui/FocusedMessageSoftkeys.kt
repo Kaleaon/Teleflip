@@ -128,8 +128,14 @@ class FocusedMessageSoftkeys(
                 }
             }
             MediaType.LOCATION -> {
-                updateFocusedSoftkeys(msg, rightLabel, "Organic Maps") {
-                    LocationHelper.openInOrganicMaps(activity, msg.latitude, msg.longitude)
+                updateFocusedSoftkeys(msg, rightLabel, "Open Map") {
+                    LocationHelper.openLocation(
+                        activity,
+                        msg.latitude,
+                        msg.longitude,
+                        msg.venueTitle,
+                        msg.venueAddress,
+                    )
                 }
             }
             MediaType.PHOTO, MediaType.STICKER -> {

@@ -1,9 +1,12 @@
 package com.teleflip.app.browser
 
+import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MessageEntitiesTest {
@@ -12,6 +15,7 @@ class MessageEntitiesTest {
         mediaCaption: String = "",
         mediaType: MediaType = MediaType.NONE,
         formatting: List<MessageFormatting> = emptyList(),
+        linkPreview: LinkPreviewSummary? = null,
     ) = MessageModel(
         id = 1L,
         chatId = 2L,
@@ -22,6 +26,7 @@ class MessageEntitiesTest {
         mediaType = mediaType,
         mediaCaption = mediaCaption,
         formatting = formatting,
+        linkPreview = linkPreview,
     )
 
     @Test
@@ -199,6 +204,128 @@ class MessageEntitiesTest {
                 MessageEntity(MessageEntityKind.CODE, "abc123", "abc123"),
             ),
             result,
+        )
+    }
+
+    @Test
+    fun testExtractsPreviewOnlyUrlAndReportsHasUrl() {
+        val msg =
+            message(
+                text = "Check this out",
+                linkPreview = LinkPreviewSummary(url = "  https://teleflip.app/release  ", title = "Release Notes"),
+            )
+
+        assertTrue(MessageEntities.hasUrl(msg))
+        assertEquals(
+            listOf(MessageEntity(MessageEntityKind.URL, "https://teleflip.app/release", "https://teleflip.app/release")),
+            MessageEntities.extract(msg),
+        )
+    }
+
+    @Test
+    fun testSkipsNullAndBlankLinkPreviewUrls() {
+        val noPreview = message(text = "Plain text")
+        val blankPreview =
+            message(
+                text = "Preview without url",
+                linkPreview = LinkPreviewSummary(url = "   ", title = "Untitled"),
+            )
+        val blankFormattingUrl =
+            message(
+                text = "Broken url entity",
+                formatting = listOf(MessageFormatting(0, 6, "url", "   ")),
+            )
+
+        assertFalse(MessageEntities.hasUrl(noPreview))
+        assertFalse(MessageEntities.hasUrl(blankPreview))
+        assertFalse(MessageEntities.hasUrl(blankFormattingUrl))
+        assertEquals(emptyList<MessageEntity>(), MessageEntities.extract(noPreview))
+        assertEquals(emptyList<MessageEntity>(), MessageEntities.extract(blankPreview))
+    }
+
+    @Test
+    fun testDeduplicatesExactAndNormalizedPreviewUrlsAgainstFormatting() {
+        val exactMatch =
+            message(
+                text = "https://example.com",
+                formatting = listOf(MessageFormatting(0, 19, "url", "https://example.com")),
+                linkPreview = LinkPreviewSummary(url = "https://example.com"),
+            )
+        val normalizedMatch =
+            message(
+                text = "Visit example.com",
+                formatting = listOf(MessageFormatting(6, 11, "url", "example.com")),
+                linkPreview = LinkPreviewSummary(url = "HTTPS://EXAMPLE.COM/"),
+            )
+        val httpVsHttpsMatch =
+            message(
+                text = "http://example.com/",
+                formatting = listOf(MessageFormatting(0, 19, "url", "http://example.com/")),
+                linkPreview = LinkPreviewSummary(url = "https://example.com"),
+            )
+
+        assertEquals(
+            listOf(MessageEntity(MessageEntityKind.URL, "https://example.com", "https://example.com")),
+            MessageEntities.extract(exactMatch),
+        )
+        assertEquals(
+            listOf(MessageEntity(MessageEntityKind.URL, "example.com", "example.com")),
+            MessageEntities.extract(normalizedMatch),
+        )
+        assertEquals(
+            listOf(MessageEntity(MessageEntityKind.URL, "http://example.com/", "http://example.com/")),
+            MessageEntities.extract(httpVsHttpsMatch),
+        )
+    }
+
+    @Test
+    fun testAppendsDistinctPreviewUrlAfterFormattingEntities() {
+        val msg =
+            message(
+                text = "See @alex and https://example.com/one",
+                formatting =
+                    listOf(
+                        MessageFormatting(4, 5, "mention"),
+                        MessageFormatting(14, 23, "url", "https://example.com/one"),
+                    ),
+                linkPreview = LinkPreviewSummary(url = "https://example.com/two"),
+            )
+
+        assertEquals(
+            listOf(
+                MessageEntity(MessageEntityKind.MENTION, "@alex", "@alex"),
+                MessageEntity(MessageEntityKind.URL, "https://example.com/one", "https://example.com/one"),
+                MessageEntity(MessageEntityKind.URL, "https://example.com/two", "https://example.com/two"),
+            ),
+            MessageEntities.extract(msg),
+        )
+    }
+
+    @Test
+    fun testPreservesCaseSensitiveUrlPathsAndHandlesMalformedUrls() {
+        val caseSensitivePaths =
+            message(
+                text = "Short links https://bit.ly/AbC",
+                formatting = listOf(MessageFormatting(12, 18, "url", "https://bit.ly/AbC")),
+                linkPreview = LinkPreviewSummary(url = "https://BIT.LY/abc"),
+            )
+        val malformedUrls =
+            message(
+                text = "Malformed link",
+                formatting = listOf(MessageFormatting(0, 9, "url", "https://example.com/bad path")),
+                linkPreview = LinkPreviewSummary(url = "https://example.com/bad path"),
+            )
+
+        assertEquals(
+            listOf(
+                MessageEntity(MessageEntityKind.URL, "https://bit.ly/AbC", "https://bit.ly/AbC"),
+                MessageEntity(MessageEntityKind.URL, "https://BIT.LY/abc", "https://BIT.LY/abc"),
+            ),
+            MessageEntities.extract(caseSensitivePaths),
+        )
+        assertEquals(
+            listOf(MessageEntity(MessageEntityKind.URL, "https://example.com/bad path", "https://example.com/bad path")),
+            MessageEntities.extract(malformedUrls),
         )
     }
 }

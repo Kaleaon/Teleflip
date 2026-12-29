@@ -294,18 +294,31 @@ class ConversationMenus(
         val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
             confirmPaidSend(chat) { paidStarCount ->
                 stagePickedMediaPath(activity, "ConversationMenus", item, notify) { filePath ->
-                    telegramManager.sendPhoto(
-                        chat.id,
-                        filePath,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = host.activeReplyMessageId(),
-                        isViewOnce = selection.isViewOnce,
-                        paidMessageStarCount = paidStarCount,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
+                    if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
+                        )
+                    } else {
+                        telegramManager.sendPhoto(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            hasSpoiler = selection.hasSpoiler,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            isViewOnce = selection.isViewOnce,
+                            paidMessageStarCount = paidStarCount,
+                            showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    }
                     if (host.activeReplyMessageId() != 0L) host.clearReplyOrEditMode()
                     notify(formatMediaDeliveryToast("photo", item.name, selection), false)
                     if (caption.isNotEmpty()) {
@@ -323,6 +336,7 @@ class ConversationMenus(
                 allowSpoiler = true,
                 allowViewOnce = true,
                 allowCaptionAbove = caption.isNotEmpty(),
+                allowUncompressed = true,
                 captionPreview = caption,
                 onSelected = dispatch,
             )
@@ -648,37 +662,7 @@ class ConversationMenus(
         val userId = telegramManager.getDirectChatUserId(chat.id) ?: chat.id
         val phoneNumber = telegramManager.getUserPhoneNumber(userId)
 
-        val options = mutableListOf<MenuOption>()
-
-        if (!phoneNumber.isNullOrBlank()) {
-            options.add(
-                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_phone_call, phoneNumber)) {
-                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
-                    try {
-                        activity.startActivity(dialIntent)
-                    } catch (e: Exception) {
-                        notify(
-                            com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
-                            true,
-                        )
-                    }
-                },
-            )
-        } else {
-            options.add(
-                MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_cellular_dialer)) {
-                    val dialIntent = Intent(Intent.ACTION_DIAL)
-                    try {
-                        activity.startActivity(dialIntent)
-                    } catch (e: Exception) {
-                        notify(
-                            com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
-                            true,
-                        )
-                    }
-                },
-            )
-        }
+        val options = mutableListOf(buildDialerOption(activity, phoneNumber, notify))
 
         options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_conversation_menus_telegram_voice_call)) {
@@ -707,6 +691,35 @@ class ConversationMenus(
             groupVoiceChatScreen = groupVoiceChatScreen,
             notify = notify,
         )
+    }
+}
+
+private fun buildDialerOption(
+    activity: AppCompatActivity,
+    phoneNumber: String?,
+    notify: (String, Boolean) -> Unit,
+): MenuOption {
+    val label =
+        if (!phoneNumber.isNullOrBlank()) {
+            UiText.resource(R.string.menu_conversation_menus_phone_call, phoneNumber)
+        } else {
+            UiText.resource(R.string.menu_conversation_menus_cellular_dialer)
+        }
+    return MenuOption(1, label) {
+        val dialIntent =
+            if (!phoneNumber.isNullOrBlank()) {
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+            } else {
+                Intent(Intent.ACTION_DIAL)
+            }
+        try {
+            activity.startActivity(dialIntent)
+        } catch (e: Exception) {
+            notify(
+                com.teleflip.app.model.UserErrorFormatter.formatException(e, "Could not open phone dialer."),
+                true,
+            )
+        }
     }
 }
 

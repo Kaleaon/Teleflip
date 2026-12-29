@@ -1500,6 +1500,7 @@ class TelegramManager(
         showCaptionAboveMedia,
     )
 
+    @Suppress("LongParameterList")
     fun sendDocument(
         chatId: Long,
         filePath: String,
@@ -1516,6 +1517,28 @@ class TelegramManager(
         schedulingState,
         replyToMessageId,
         paidMessageStarCount,
+        disableContentTypeDetection = false,
+    )
+
+    @Suppress("LongParameterList")
+    fun sendDocument(
+        chatId: Long,
+        filePath: String,
+        caption: String = "",
+        disableNotification: Boolean = false,
+        schedulingState: TdApi.MessageSchedulingState? = null,
+        replyToMessageId: Long = 0L,
+        paidMessageStarCount: Long = 0L,
+        disableContentTypeDetection: Boolean,
+    ) = mediaSendFlow.sendDocument(
+        chatId,
+        filePath,
+        caption,
+        disableNotification,
+        schedulingState,
+        replyToMessageId,
+        paidMessageStarCount,
+        disableContentTypeDetection,
     )
 
     /**
@@ -2644,6 +2667,18 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupSettingsFlow.toggleTopicsMode(chatId, enabled, onResult)
 
+    fun toggleGroupAggressiveAntiSpam(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleAggressiveAntiSpam(chatId, enabled, onResult)
+
+    fun toggleGroupHideMembers(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleHideMembers(chatId, enabled, onResult)
+
     fun setChatAvailableReactions(
         chatId: Long,
         mode: com.teleflip.app.model.GroupSettingsPolicy.ReactionMode,
@@ -2678,6 +2713,11 @@ class TelegramManager(
         query: String,
         onResult: (ChatModel?, String?) -> Unit,
     ) = chatResolveFlow.resolveAndCreateChat(query, onResult)
+
+    fun resolveChatById(
+        chatId: Long,
+        onResult: (ChatModel?, String?) -> Unit,
+    ) = chatResolveFlow.resolveChatById(chatId, onResult)
 
     fun openDirectChat(
         userId: Long,
@@ -3111,7 +3151,19 @@ class TelegramManager(
         onResult: (List<ChatModel>) -> Unit,
     ) = searchFlow.getRecentlyOpenedChats(limit, onResult)
 
+    fun getRecentlyFoundChats(
+        limit: Int = 20,
+        onResult: (List<ChatModel>) -> Unit,
+    ) = searchFlow.getRecentlyFoundChats(limit, onResult)
+
     fun addRecentlyFoundChat(chatId: Long) = searchFlow.addRecentlyFoundChat(chatId)
+
+    fun removeRecentlyFoundChat(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = searchFlow.removeRecentlyFoundChat(chatId, onResult)
+
+    fun clearRecentlyFoundChats(onResult: ((Boolean) -> Unit)? = null) = searchFlow.clearRecentlyFoundChats(onResult)
 
     fun hasCachedChat(chatId: Long): Boolean = searchFlow.hasCachedChat(chatId)
 
@@ -3683,6 +3735,12 @@ class TelegramManager(
         removeCaption: Boolean = false,
         onComplete: ((Boolean) -> Unit)? = null,
     ) = chatOpsFlow.forwardMessage(fromChatId, toChatId, messageId, sendCopy, removeCaption, onComplete)
+
+    fun sendForwardComment(
+        chatId: Long,
+        text: String,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = chatOpsFlow.sendForwardComment(chatId, text, onComplete)
 
     fun downloadFilePriority(fileId: Int) = downloadFlow.downloadFilePriority(fileId)
 
@@ -5362,6 +5420,24 @@ class TelegramManager(
             onForumStateUpdated = { chatId, isForum ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.isForum != isForum) it.copy(isForum = isForum) else it
+                }
+            },
+            onAggressiveAntiSpamUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasAggressiveAntiSpamEnabled != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasAggressiveAntiSpamEnabled = enabled) }
+                    } else {
+                        it
+                    }
+                }
+            },
+            onHiddenMembersUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasHiddenMembers != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasHiddenMembers = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onAvailableReactionsUpdated = { chatId, stateCode ->

@@ -542,7 +542,9 @@ class GroupCallFlow(
 
     private fun applyGroupCallMetadata(groupCall: TdApi.GroupCall): GroupCallSummary = GroupCallMapper.applyMetadata(groupCall, groupCallSummaries)
 
-    private fun mapParticipant(participant: TdApi.GroupCallParticipant): GroupCallParticipantModel = GroupCallMapper.mapParticipant(participant, userCache, chatMap)
+    private fun mapParticipant(participant: TdApi.GroupCallParticipant): GroupCallParticipantModel {
+        return GroupCallMapper.mapParticipant(participant, userCache, chatMap)
+    }
 
     private fun resolveSelfSender(current: ActiveGroupCall): TdApi.MessageSender? {
         val fromList = current.participants.firstOrNull { it.isCurrentUser }?.toTdSender()
@@ -619,7 +621,9 @@ class GroupCallFlow(
         activeGroupCall.value = null
     }
 
-    private fun hasRecordAudioPermission(): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    private fun hasRecordAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun prepareCallAudio() {
         session.prepareAudio(
