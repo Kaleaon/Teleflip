@@ -25,6 +25,9 @@ class BrowserOpenExternalTest {
         assertNull(BrowserOpenExternal.openableUrl("view-source:https://example.com/"))
         assertNull(BrowserOpenExternal.openableUrl("https://"))
         assertNull(BrowserOpenExternal.openableUrl("file:///sdcard/page.html"))
+        assertNull(BrowserOpenExternal.openableUrl("javascript:alert(1)"))
+        assertNull(BrowserOpenExternal.openableUrl("data:text/html,<script>alert(1)</script>"))
+        assertNull(BrowserOpenExternal.openableUrl("intent://scan/#Intent;end"))
     }
 
     @Test
@@ -38,5 +41,36 @@ class BrowserOpenExternalTest {
             BrowserOpenExternal.chooserTitle("http://example.com:8080/a?b=1"),
         )
         assertEquals("Open page in", BrowserOpenExternal.chooserTitle("https:///path"))
+    }
+
+    @Test
+    fun testFilterNonBrowserPackagesExcludesBrowsersSelfAndResolver() {
+        val result =
+            BrowserOpenExternal.filterNonBrowserPackages(
+                urlHandlerPackages =
+                    listOf(
+                        "com.android.chrome",
+                        "com.teleflip.app",
+                        "android",
+                        "com.google.android.youtube",
+                        "com.google.android.youtube",
+                        "org.mozilla.firefox",
+                        "",
+                    ),
+                genericBrowserPackages = setOf("com.android.chrome", "org.mozilla.firefox"),
+                selfPackage = "com.teleflip.app",
+            )
+        assertEquals(listOf("com.google.android.youtube"), result)
+    }
+
+    @Test
+    fun testFilterNonBrowserPackagesReturnsEmptyWhenOnlyBrowsersMatch() {
+        val result =
+            BrowserOpenExternal.filterNonBrowserPackages(
+                urlHandlerPackages = listOf("com.android.chrome", "org.mozilla.firefox"),
+                genericBrowserPackages = setOf("com.android.chrome", "org.mozilla.firefox"),
+                selfPackage = "com.teleflip.app",
+            )
+        assertEquals(emptyList<String>(), result)
     }
 }

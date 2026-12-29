@@ -309,4 +309,36 @@ class TelegramManagerSendOptionsTest {
         assertFalse(manager.extractHasSpoiler(TdApi.MessageText()))
         assertFalse(manager.extractHasSpoiler(null))
     }
+
+    @Test
+    fun testSendDocumentSetsDisableContentTypeDetectionWhenRequested() {
+        val manager = TelegramManager(mockContext)
+        manager.setTdClientForTesting(mockClient)
+
+        manager.sendDocument(chatId = 10L, filePath = "/tmp/default.pdf")
+        manager.sendDocument(
+            chatId = 10L,
+            filePath = "/tmp/receipt.png",
+            caption = "Original",
+            disableNotification = true,
+            replyToMessageId = 99L,
+            paidMessageStarCount = 5L,
+            disableContentTypeDetection = true,
+        )
+
+        val captor = ArgumentCaptor.forClass(TdApi.Function::class.java)
+        verify(mockClient, atLeastOnce()).send(captor.capture(), any())
+
+        val sendReqs = captor.allValues.filterIsInstance<TdApi.SendMessage>()
+        assertEquals(2, sendReqs.size)
+        val defaultDoc = sendReqs[0].inputMessageContent as TdApi.InputMessageDocument
+        val uncompressedDoc = sendReqs[1].inputMessageContent as TdApi.InputMessageDocument
+        assertFalse(defaultDoc.document.disableContentTypeDetection)
+        assertTrue(uncompressedDoc.document.disableContentTypeDetection)
+        assertEquals("/tmp/receipt.png", (uncompressedDoc.document.document as TdApi.InputFileLocal).path)
+        assertEquals("Original", uncompressedDoc.caption.text)
+        assertTrue(sendReqs[1].options.disableNotification)
+        assertEquals(5L, sendReqs[1].options.paidMessageStarCount)
+        assertEquals(99L, (sendReqs[1].replyTo as TdApi.InputMessageReplyToMessage).messageId)
+    }
 }

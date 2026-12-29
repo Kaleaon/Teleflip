@@ -3,6 +3,8 @@ package com.teleflip.app.ui
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import android.widget.EditText
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 /** Host seams back into `MainActivity` for [PickerResultHandlers]. */
 interface PickerResultHost {
@@ -245,6 +248,44 @@ class PickerResultHandlers(
         }
     }
 
+    private fun resolvePickedExtension(
+        uri: Uri,
+        fallbackExt: String,
+    ): String {
+        val displayExt =
+            runCatching {
+                activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                        normalizeExtension(name.substringAfterLast('.', ""))
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()
+        if (!displayExt.isNullOrEmpty()) return displayExt
+
+        val mime = runCatching { activity.contentResolver.getType(uri).orEmpty() }.getOrDefault("")
+        val mimeExt =
+            normalizeExtension(
+                COMMON_MIME_EXTENSIONS[mime.lowercase(Locale.ROOT)]
+                    ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(mime).orEmpty(),
+            )
+        if (!mimeExt.isNullOrEmpty()) return mimeExt
+
+        return normalizeExtension(fallbackExt) ?: fallbackExt
+    }
+
+    private fun normalizeExtension(rawExt: String): String? {
+        val cleaned = rawExt.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }.take(10)
+        return when {
+            cleaned.isEmpty() -> null
+            cleaned == "jpeg" -> "jpg"
+            else -> cleaned
+        }
+    }
+
     @Suppress("LongParameterList")
     fun handlePickerResultWithOptions(
         result: ActivityResult,
@@ -254,6 +295,8 @@ class PickerResultHandlers(
         allowSpoiler: Boolean,
         itemKind: String,
         allowCaptionAbove: Boolean = false,
+        allowUncompressed: Boolean = false,
+        uncompressedLabel: String = activity.getString(R.string.menu_send_options_send_without_compression),
         sendAction: (
             chatId: Long,
             path: String,
@@ -267,7 +310,8 @@ class PickerResultHandlers(
         val chat = host.activeChat() ?: return
         activity.lifecycleScope.launch {
             try {
-                val tempFile = copyPickedUriToCache(uri, "upload_${System.currentTimeMillis()}.$ext")
+                val resolvedExt = resolvePickedExtension(uri, ext)
+                val tempFile = copyPickedUriToCache(uri, "upload_${System.currentTimeMillis()}.$resolvedExt")
                 if (tempFile == null) return@launch
                 if (!isActivityActive()) {
                     tempFile.delete()
@@ -297,6 +341,8 @@ class PickerResultHandlers(
                             normalLabel = normalLabel,
                             allowSpoiler = allowSpoiler,
                             allowCaptionAbove = allowCaptionAbove && caption.isNotEmpty(),
+                            allowUncompressed = allowUncompressed,
+                            uncompressedLabel = uncompressedLabel,
                             captionPreview = caption,
                             onCancel = {
                                 StagedUploadCachePruner.unmarkActive(tempFile)
@@ -455,7 +501,8 @@ class PickerResultHandlers(
                                 mime.startsWith("video/") -> true
                                 else -> throw AlbumValidationException("Choose photos or videos only (2–10 items)")
                             }
-                        val suffix = if (isVideo) ".mp4" else ".jpg"
+                        val fallbackExt = if (isVideo) "mp4" else "jpg"
+                        val suffix = ".${resolvePickedExtension(uri, fallbackExt)}"
                         val file = File.createTempFile("album_", suffix, albumCacheDir)
                         prepared.add(PreparedAlbumItem(file = file, isVideo = isVideo))
                         val stream =
@@ -482,6 +529,8 @@ class PickerResultHandlers(
                             allowSpoiler = true,
                             allowViewOnce = false,
                             allowCaptionAbove = trimmedCaption.isNotEmpty(),
+                            allowUncompressed = true,
+                            uncompressedLabel = activity.getString(R.string.menu_send_options_send_album_as_files),
                             captionPreview = trimmedCaption,
                             onCancel = { prepared.forEach { it.file.delete() } },
                             onSelected = { selection -> dispatchAlbum(chat, prepared, caption, replyId, selection) },
@@ -547,6 +596,7 @@ class PickerResultHandlers(
             paidMessageStarCount = paidStarCount,
             hasSpoiler = selection.hasSpoiler,
             showCaptionAboveMedia = selection.showCaptionAboveMedia,
+            sendWithoutCompression = selection.sendWithoutCompression,
         ) { result ->
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing) {
@@ -569,13 +619,23 @@ class PickerResultHandlers(
         selection: MediaDeliverySelection,
     ) {
         val toast =
-            when {
-                selection.schedulingState is org.drinkless.tdlib.TdApi.MessageSchedulingStateSendWhenOnline ->
-                    "Album scheduled for when online"
-                selection.schedulingState != null -> "Album scheduled"
-                selection.disableNotification -> "Album queued silently"
-                selection.hasSpoiler -> "Spoiler album queued for sending"
-                else -> "Album queued for sending"
+            if (selection.sendWithoutCompression) {
+                when {
+                    selection.schedulingState is org.drinkless.tdlib.TdApi.MessageSchedulingStateSendWhenOnline ->
+                        "Album scheduled without compression for when online"
+                    selection.schedulingState != null -> "Album scheduled without compression"
+                    selection.disableNotification -> "Album queued silently without compression"
+                    else -> "Album queued without compression"
+                }
+            } else {
+                when {
+                    selection.schedulingState is org.drinkless.tdlib.TdApi.MessageSchedulingStateSendWhenOnline ->
+                        "Album scheduled for when online"
+                    selection.schedulingState != null -> "Album scheduled"
+                    selection.disableNotification -> "Album queued silently"
+                    selection.hasSpoiler -> "Spoiler album queued for sending"
+                    else -> "Album queued for sending"
+                }
             }
         notify(toast, false)
         if (host.activeChat()?.id == chatId &&
@@ -610,6 +670,23 @@ class PickerResultHandlers(
                 true,
             )
         }
+    }
+
+    companion object {
+        private val COMMON_MIME_EXTENSIONS =
+            mapOf(
+                "image/jpeg" to "jpg",
+                "image/png" to "png",
+                "image/webp" to "webp",
+                "image/heic" to "heic",
+                "image/heif" to "heif",
+                "image/gif" to "gif",
+                "video/mp4" to "mp4",
+                "video/x-matroska" to "mkv",
+                "video/webm" to "webm",
+                "video/quicktime" to "mov",
+                "video/3gpp" to "3gp",
+            )
     }
 }
 
