@@ -19,28 +19,40 @@ updates:
       prefix: "chore"
       include: "scope"
     ignore:
-      # Toolchain dependencies — com.android.application (8.6.0), org.jetbrains.kotlin.android (1.9.25),
-      # androidx.core:core-ktx (1.12.0), and androidx.appcompat:appcompat (1.6.1) must move together
-      # in a dedicated toolchain upgrade PR (isolated bumps break Gradle configuration, AAR metadata,
-      # or Kotlin metadata checks).
-      - dependency-name: "com.android.application"
-      - dependency-name: "org.jetbrains.kotlin.android"
-      - dependency-name: "androidx.core:core-ktx"
-      - dependency-name: "androidx.appcompat:appcompat"
-      # Pinned at 3.0.5 in app/build.gradle: 3.0.7 requires compileSdk 37 (project uses compileSdk 36 and AGP 8.6.0)
+      # Pinned at 3.0.5 in app/build.gradle: 3.0.7 requires compileSdk 37; bump only as part of a coordinated compileSdk and AGP toolchain upgrade
       - dependency-name: "io.github.pytgcalls:ntgcalls"
-      # Pinned at 1.1.0 in app/build.gradle: 1.4.0 requires AGP 8.9.1+ (project uses AGP 8.6.0)
+      # Pinned at 1.1.0 in app/build.gradle: 1.4.0 requires a newer AGP AAR metadata level; bump only as part of a coordinated AGP and Kotlin toolchain upgrade
       - dependency-name: "androidx.biometric:biometric"
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-major"
-      # Pinned at 2.9.0 in app/build.gradle: 2.12.0 uses Kotlin 2.1 metadata (project uses Kotlin 1.9.25)
+      # Pinned at 2.9.0 in app/build.gradle: 2.12.0 requires newer Kotlin metadata compatibility; bump only as part of a coordinated Kotlin toolchain upgrade
       - dependency-name: "androidx.work:work-*"
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-major"
       # Pinned at 1.8.1 in app/build.gradle: last CI-green version (1.11.0 failed CI on PRs #239/#244)
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-*"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # AGP minor/major upgrades require manual coordination with Kotlin, compileSdk, and core AndroidX
+      - dependency-name: "com.android.application"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # Kotlin plugin minor/major upgrades require manual coordination with AGP, compileSdk, and core AndroidX
+      - dependency-name: "org.jetbrains.kotlin.android"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # Core AndroidX minor/major upgrades require manual coordination with AGP, Kotlin, and compileSdk
+      - dependency-name: "androidx.core:core-ktx"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # AppCompat minor/major upgrades require manual coordination with AGP, Kotlin, and compileSdk
+      - dependency-name: "androidx.appcompat:appcompat"
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-major"
@@ -57,6 +69,9 @@ updates:
       androidx-lifecycle:
         patterns:
           - "androidx.lifecycle:lifecycle-*"
+      tdlib-android:
+        patterns:
+          - "io.github.tdlib-android:*"
 
   # Monitor GitHub Actions in .github/workflows/
   - package-ecosystem: "github-actions"
