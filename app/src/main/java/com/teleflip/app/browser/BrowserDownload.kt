@@ -1344,6 +1344,37 @@ private val mimeExtensions =
         "image/jxr" to "jxr",
         "image/jpm" to "jpm",
         "image/vnd.ms-modi" to "mdi",
+        // The rest of the sound and movie family beside
+        // the common audio and video above: an AC3, DTS
+        // or MLP surround track, a wideband AMR or GSM
+        // voice file, a RealAudio or Windows Media
+        // playlist, a SID tune, a DV or Motion JPEG 2000
+        // clip, an ISO segment, a Bink or Smacker game
+        // movie, an MNG animation, or a Flash movie
+        // named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "audio/ac3" to "ac3",
+        "audio/amr-wb" to "awb",
+        "audio/vnd.dts" to "dts",
+        "audio/vnd.dts.hd" to "dtshd",
+        "audio/vnd.dolby.mlp" to "mlp",
+        "audio/x-pn-realaudio" to "ra",
+        "audio/x-gsm" to "gsm",
+        "audio/x-ms-wax" to "wax",
+        "audio/mpegurl" to "m3u",
+        "audio/prs.sid" to "sid",
+        "audio/sp-midi" to "mid",
+        "video/dv" to "dv",
+        "video/iso.segment" to "m4s",
+        "video/mj2" to "mj2",
+        "video/vnd.radgamettools.bink" to "bik",
+        "video/vnd.radgamettools.smacker" to "smk",
+        "video/x-mng" to "mng",
+        "video/x-ms-wm" to "wm",
+        "video/x-ms-wmx" to "wmx",
+        "video/x-ms-wvx" to "wvx",
+        "application/x-shockwave-flash" to "swf",
     )
 
 /**

@@ -5455,4 +5455,72 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingAudioVideoCompanions() {
+        // The common sounds and movies named their
+        // extensions, but the rest of the family did
+        // not: an AC3, DTS or MLP surround track, a
+        // wideband AMR or GSM voice file, a RealAudio
+        // or Windows Media playlist, a SID tune, a DV
+        // or Motion JPEG 2000 clip, an ISO segment, a
+        // Bink or Smacker game movie, an MNG
+        // animation, or a Flash movie served without
+        // an extension in its name — or from the site
+        // root, where the type names it — saved
+        // extensionless, and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "audio/ac3" to "ac3",
+                "audio/amr-wb" to "awb",
+                "audio/vnd.dts" to "dts",
+                "audio/vnd.dts.hd" to "dtshd",
+                "audio/vnd.dolby.mlp" to "mlp",
+                "audio/x-pn-realaudio" to "ra",
+                "audio/x-gsm" to "gsm",
+                "audio/x-ms-wax" to "wax",
+                "audio/mpegurl" to "m3u",
+                "audio/prs.sid" to "sid",
+                "audio/sp-midi" to "mid",
+                "video/dv" to "dv",
+                "video/iso.segment" to "m4s",
+                "video/mj2" to "mj2",
+                "video/vnd.radgamettools.bink" to "bik",
+                "video/vnd.radgamettools.smacker" to "smk",
+                "video/x-mng" to "mng",
+                "video/x-ms-wm" to "wm",
+                "video/x-ms-wmx" to "wmx",
+                "video/x-ms-wvx" to "wvx",
+                "application/x-shockwave-flash" to "swf",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.ac3",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "audio/ac3",
+            ),
+        )
+        assertEquals(
+            "clip.m4s",
+            BrowserDownload.filenameFor(
+                "https://example.com/clip",
+                null,
+                "video/iso.segment",
+            ),
+        )
+        assertEquals(
+            "clip.m4s",
+            BrowserDownload.filenameFor(
+                "https://example.com/clip.m4s",
+                null,
+                "video/iso.segment",
+            ),
+        )
+    }
 }
