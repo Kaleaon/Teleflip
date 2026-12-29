@@ -82,6 +82,7 @@ object BrowserDownload {
             "appimage",
             "properties",
             "webmanifest",
+            "musicxml",
         )
 
     /**
@@ -1230,6 +1231,30 @@ private val mimeExtensions =
         "text/x-icalendar" to "ics",
         "application/x-ldif" to "ldif",
         "text/x-ldif" to "ldif",
+        // The scientific and map-data companions beside
+        // the GeoJSON, GPX and KML types above: a
+        // GeoPackage, an HDF or HDF5 dataset, a netCDF
+        // or FITS file, a protein, molecule or crystal
+        // file, a MusicXML score or a playlist named
+        // without an extension saved extensionless —
+        // the score as plain xml by its suffix — and
+        // nothing opens it by extension.
+        "application/geopackage+sqlite3" to "gpkg",
+        "application/vnd.geo+json" to "geojson",
+        "application/x-hdf" to "hdf",
+        "application/x-hdf5" to "h5",
+        "application/x-netcdf" to "nc",
+        "application/fits" to "fits",
+        "image/fits" to "fits",
+        "chemical/x-pdb" to "pdb",
+        "chemical/x-xyz" to "xyz",
+        "chemical/x-mdl-molfile" to "mol",
+        "chemical/x-cml" to "cml",
+        "chemical/x-cif" to "cif",
+        "application/vnd.recordare.musicxml+xml" to "musicxml",
+        "application/vnd.recordare.musicxml" to "mxl",
+        "audio/x-scpls" to "pls",
+        "application/pls+xml" to "pls",
     )
 
 /**

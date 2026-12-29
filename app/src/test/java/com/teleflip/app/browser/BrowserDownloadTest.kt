@@ -5194,4 +5194,64 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesScientificAndMapDataCompanions() {
+        // GeoJSON, GPX and KML named their extensions, but
+        // their scientific and map-data companions did not:
+        // a GeoPackage, an HDF or HDF5 dataset, a netCDF or
+        // FITS file, a protein, molecule or crystal file, a
+        // MusicXML score or a playlist served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless
+        // (the score as plain xml by its suffix), and nothing
+        // opens it by extension. A name already carrying
+        // its extension gains no second.
+        val known =
+            mapOf(
+                "application/geopackage+sqlite3" to "gpkg",
+                "application/vnd.geo+json" to "geojson",
+                "application/x-hdf" to "hdf",
+                "application/x-hdf5" to "h5",
+                "application/x-netcdf" to "nc",
+                "application/fits" to "fits",
+                "image/fits" to "fits",
+                "chemical/x-pdb" to "pdb",
+                "chemical/x-xyz" to "xyz",
+                "chemical/x-mdl-molfile" to "mol",
+                "chemical/x-cml" to "cml",
+                "chemical/x-cif" to "cif",
+                "application/vnd.recordare.musicxml+xml" to "musicxml",
+                "application/vnd.recordare.musicxml" to "mxl",
+                "audio/x-scpls" to "pls",
+                "application/pls+xml" to "pls",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.gpkg",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/geopackage+sqlite3",
+            ),
+        )
+        assertEquals(
+            "score.musicxml",
+            BrowserDownload.filenameFor(
+                "https://example.com/score",
+                null,
+                "application/vnd.recordare.musicxml+xml",
+            ),
+        )
+        assertEquals(
+            "score.musicxml",
+            BrowserDownload.filenameFor(
+                "https://example.com/score.musicxml",
+                null,
+                "application/vnd.recordare.musicxml+xml",
+            ),
+        )
+    }
 }
