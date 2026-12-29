@@ -7624,4 +7624,64 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesGeoplanToIbmElectronicCompanions() {
+        // The next application types were missing: a
+        // Geoplan, Geospace, Grafeq, Groove account, help,
+        // identity message, injector, tool message, tool
+        // template or vCard, HAL, HBCI, HDT, HHE lesson
+        // player, HP HPGL, HPID, HPS, JLYT or PCL, HSL,
+        // Hydrostatix SOF data, or IBM electronic media
+        // file served without an extension in its name —
+        // or from the site root, where the type names it —
+        // saved extensionless (or as plain xml by suffix),
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second,
+        // long ones included.
+        val known =
+            mapOf(
+                "application/vnd.geoplan" to "g2w",
+                "application/vnd.geospace" to "g3w",
+                "application/vnd.grafeq" to "gqf",
+                "application/vnd.groove-account" to "gac",
+                "application/vnd.groove-help" to "ghf",
+                "application/vnd.groove-identity-message" to "gim",
+                "application/vnd.groove-injector" to "grv",
+                "application/vnd.groove-tool-message" to "gtm",
+                "application/vnd.groove-tool-template" to "tpl",
+                "application/vnd.groove-vcard" to "vcg",
+                "application/vnd.hal+xml" to "hal",
+                "application/vnd.hbci" to "hbci",
+                "application/vnd.hdt" to "hdt",
+                "application/vnd.hhe.lesson-player" to "les",
+                "application/vnd.hp-hpgl" to "hpgl",
+                "application/vnd.hp-hpid" to "hpi",
+                "application/vnd.hp-hps" to "hps",
+                "application/vnd.hp-jlyt" to "jlt",
+                "application/vnd.hp-pcl" to "pcl",
+                "application/vnd.hsl" to "hsl",
+                "application/vnd.hydrostatix.sof-data" to "sfd-hdstx",
+                "application/vnd.ibm.electronic-media" to "emm",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.g2w",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.geoplan",
+            ),
+        )
+        assertEquals(
+            "data.sfd-hdstx",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.sfd-hdstx",
+                null,
+                "application/vnd.hydrostatix.sof-data",
+            ),
+        )
+    }
 }

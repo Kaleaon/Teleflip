@@ -125,6 +125,7 @@ object BrowserDownload {
             "ecigprofile",
             "ecigtheme",
             "genozip",
+            "sfd-hdstx",
         )
 
     /**
@@ -2402,6 +2403,40 @@ private val mimeExtensions =
         "application/vnd.gentoo.gpkg" to "gpkg.tar",
         "application/vnd.geometry-explorer" to "gex",
         "application/vnd.geonext" to "gxt",
+        // The next application companions: a Geoplan,
+        // Geospace, Grafeq, Groove account, help, identity
+        // message, injector, tool message, tool template
+        // or vCard, HAL, HBCI, HDT, HHE lesson player, HP
+        // HPGL, HPID, HPS, JLYT or PCL, HSL, Hydrostatix
+        // SOF data, or IBM electronic media file named
+        // without an extension saved extensionless (or as
+        // plain xml by suffix), and nothing opens it by
+        // extension. The long Hydrostatix extension joins
+        // the long real extensions above, so a name
+        // already carrying one gains no second. The HP
+        // types are keyed lowercase, as the lookup reads.
+        "application/vnd.geoplan" to "g2w",
+        "application/vnd.geospace" to "g3w",
+        "application/vnd.grafeq" to "gqf",
+        "application/vnd.groove-account" to "gac",
+        "application/vnd.groove-help" to "ghf",
+        "application/vnd.groove-identity-message" to "gim",
+        "application/vnd.groove-injector" to "grv",
+        "application/vnd.groove-tool-message" to "gtm",
+        "application/vnd.groove-tool-template" to "tpl",
+        "application/vnd.groove-vcard" to "vcg",
+        "application/vnd.hal+xml" to "hal",
+        "application/vnd.hbci" to "hbci",
+        "application/vnd.hdt" to "hdt",
+        "application/vnd.hhe.lesson-player" to "les",
+        "application/vnd.hp-hpgl" to "hpgl",
+        "application/vnd.hp-hpid" to "hpi",
+        "application/vnd.hp-hps" to "hps",
+        "application/vnd.hp-jlyt" to "jlt",
+        "application/vnd.hp-pcl" to "pcl",
+        "application/vnd.hsl" to "hsl",
+        "application/vnd.hydrostatix.sof-data" to "sfd-hdstx",
+        "application/vnd.ibm.electronic-media" to "emm",
     )
 
 /**
