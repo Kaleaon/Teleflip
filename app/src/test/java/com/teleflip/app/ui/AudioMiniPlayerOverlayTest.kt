@@ -124,6 +124,14 @@ class AudioMiniPlayerOverlayTest {
             AudioMiniPlayerFormatter.contentDescription(playing),
         )
 
+        val at125x = playing.copy(speed = 1.25f)
+        assertEquals("1.25x", AudioMiniPlayerFormatter.speedBadge(1.25f))
+        assertEquals("0:42 / 2:15 · 1.25x", AudioMiniPlayerFormatter.timeAndSpeedText(at125x))
+        assertEquals(
+            "Playing Maya Lin, Voice note, 0:42 of 2:15, 1.25x speed",
+            AudioMiniPlayerFormatter.contentDescription(at125x),
+        )
+
         val at1x = playing.copy(speed = 1.0f, isPaused = true)
         assertEquals("0:42 / 2:15", AudioMiniPlayerFormatter.timeAndSpeedText(at1x))
         assertEquals("Paused Maya Lin, Voice note, 0:42 of 2:15", AudioMiniPlayerFormatter.contentDescription(at1x))

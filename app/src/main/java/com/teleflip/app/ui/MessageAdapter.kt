@@ -706,7 +706,7 @@ class MessageAdapter(
                     tvMedia.visibility = View.VISIBLE
                     val isPlaying = (playingMessageId == message.id)
                     val isPaused = (pausedMessageId == message.id)
-                    val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
+                    val speedStr = formatVoiceSpeedLabel(currentSpeed)
                     val icon = playbackStateText(message)
                     tvMedia.text =
                         if (isViewOnceHidden && message.mediaType == MediaType.VOICE) {
@@ -1573,6 +1573,14 @@ private fun playbackPositionSuffix(
  * elapsed/total while a position is stored — "⏸ Playing 1:23 /
  * 4:56 (1.5x)".
  */
+internal fun formatVoiceSpeedLabel(speed: Float): String {
+    return if (speed == 1.25f) {
+        String.format(Locale.US, "%.2fx", speed)
+    } else {
+        String.format(Locale.US, "%.1fx", speed)
+    }
+}
+
 private fun playbackStateText(
     message: MessageModel,
     playingMessageId: Long?,
@@ -1582,7 +1590,7 @@ private fun playbackStateText(
 ): String {
     val isPlaying = (playingMessageId == message.id)
     val isPaused = (pausedMessageId == message.id)
-    val speedStr = String.format(Locale.US, "%.1fx", currentSpeed)
+    val speedStr = formatVoiceSpeedLabel(currentSpeed)
     val position = playbackPositionSuffix(message, playingMessageId, pausedMessageId, progress)
     return when {
         isPlaying -> "⏸ Playing$position ($speedStr)"

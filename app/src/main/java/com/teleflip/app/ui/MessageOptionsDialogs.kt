@@ -139,6 +139,11 @@ class MessageOptionsDialogs(
             },
         )
         options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_1_25x)) {
+                hosts.media.setVoiceSpeed(msg, 1.25f)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_1_5x)) {
                 hosts.media.setVoiceSpeed(msg, 1.5f)
             },

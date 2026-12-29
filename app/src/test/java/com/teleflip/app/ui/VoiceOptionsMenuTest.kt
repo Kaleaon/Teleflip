@@ -116,8 +116,8 @@ class VoiceOptionsMenuTest {
         val page1 = visibleOptionTitles(dialog)
 
         assertEquals(
-            listOf("Pause Voice Note", "Speed 1.0x", "Speed 1.5x", "Speed 2.0x"),
-            page1.take(4),
+            listOf("Pause Voice Note", "Speed 1.0x", "Speed 1.25x", "Speed 1.5x", "Speed 2.0x"),
+            page1.take(5),
         )
 
         // Page 2 must not contain duplicate playback/speed entries.
@@ -126,6 +126,7 @@ class VoiceOptionsMenuTest {
         val page2 = visibleOptionTitles(dialog)
         assertFalse(page2.contains("Pause Voice Note"))
         assertFalse(page2.contains("Speed 1.0x"))
+        assertFalse(page2.contains("Speed 1.25x"))
 
         // Go back to page 1 and press '1' -> Pause Voice Note invokes playVoice.
         dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
@@ -134,11 +135,19 @@ class VoiceOptionsMenuTest {
         ShadowLooper.idleMainLooper()
         verify(mediaHost).playVoice(voiceMsg)
 
-        // Reopen and press '3' -> Speed 1.5x invokes setVoiceSpeed.
+        // Reopen and press '3' -> Speed 1.25x invokes setVoiceSpeed.
         dialogs.showMessageOptionsMenu(voiceMsg)
         ShadowLooper.idleMainLooper()
         val dialog2 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         dialog2.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        ShadowLooper.idleMainLooper()
+        verify(mediaHost).setVoiceSpeed(voiceMsg, 1.25f)
+
+        // Reopen and press '4' -> Speed 1.5x invokes setVoiceSpeed.
+        dialogs.showMessageOptionsMenu(voiceMsg)
+        ShadowLooper.idleMainLooper()
+        val dialog3 = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        dialog3.onKeyDown(KeyEvent.KEYCODE_4, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4))
         ShadowLooper.idleMainLooper()
         verify(mediaHost).setVoiceSpeed(voiceMsg, 1.5f)
     }
@@ -171,8 +180,8 @@ class VoiceOptionsMenuTest {
         val page1 = visibleOptionTitles(dialog)
 
         assertEquals(
-            listOf("Resume Voice Note", "Speed 1.0x", "Speed 1.5x", "Speed 2.0x"),
-            page1.take(4),
+            listOf("Resume Voice Note", "Speed 1.0x", "Speed 1.25x", "Speed 1.5x", "Speed 2.0x"),
+            page1.take(5),
         )
         dialog.dismiss()
     }

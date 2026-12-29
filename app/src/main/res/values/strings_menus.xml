@@ -331,6 +331,7 @@
 
     <!-- MessageOptionsDialogs.kt -->
     <string name="menu_message_options_dialogs_speed_1_0x">Speed 1.0x</string>
+    <string name="menu_message_options_dialogs_speed_1_25x">Speed 1.25x</string>
     <string name="menu_message_options_dialogs_speed_1_5x">Speed 1.5x</string>
     <string name="menu_message_options_dialogs_speed_2_0x">Speed 2.0x</string>
     <string name="menu_message_options_dialogs_resend_message">Resend Message</string>
