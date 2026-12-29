@@ -18,6 +18,11 @@ data class AccountTtlPreset(
     val label: String,
 )
 
+data class DefaultAutoDeletePreset(
+    val seconds: Int,
+    val label: String,
+)
+
 /**
  * Pure parser, builder, and validator for TDLib [TdApi.UserPrivacySettingRules]
  * and [TdApi.AccountTtl] values. Preserves TDLib rule precedence (explicit user
@@ -28,6 +33,9 @@ data class AccountTtlPreset(
 object PrivacyRulePolicy {
     const val ACCOUNT_TTL_MIN_DAYS = 30
     const val ACCOUNT_TTL_MAX_DAYS = 730
+    const val SECONDS_PER_DAY = 86_400
+    const val DEFAULT_AUTO_DELETE_MAX_DAYS = 365
+    const val DEFAULT_AUTO_DELETE_MAX_SECONDS = DEFAULT_AUTO_DELETE_MAX_DAYS * SECONDS_PER_DAY
     const val OPTION_CAN_ARCHIVE_AND_MUTE_NON_CONTACTS = "can_archive_and_mute_new_chats_from_unknown_users"
 
     val ACCOUNT_TTL_PRESETS: List<AccountTtlPreset> =
@@ -38,6 +46,15 @@ object PrivacyRulePolicy {
             AccountTtlPreset(365, "12 months"),
             AccountTtlPreset(548, "18 months"),
             AccountTtlPreset(730, "24 months"),
+        )
+
+    val DEFAULT_AUTO_DELETE_PRESETS: List<DefaultAutoDeletePreset> =
+        listOf(
+            DefaultAutoDeletePreset(0, "Off"),
+            DefaultAutoDeletePreset(SECONDS_PER_DAY, "24 Hours"),
+            DefaultAutoDeletePreset(7 * SECONDS_PER_DAY, "7 Days"),
+            DefaultAutoDeletePreset(30 * SECONDS_PER_DAY, "30 Days"),
+            DefaultAutoDeletePreset(DEFAULT_AUTO_DELETE_MAX_SECONDS, "1 Year"),
         )
 
     fun parse(rules: TdApi.UserPrivacySettingRules?): PrivacyRuleConfig {
@@ -149,6 +166,16 @@ object PrivacyRulePolicy {
     fun formatTtl(days: Int): String =
         ACCOUNT_TTL_PRESETS.firstOrNull { it.days == days }?.label
             ?: "$days days"
+
+    fun isValidDefaultAutoDeleteSeconds(seconds: Int): Boolean = seconds in 0..DEFAULT_AUTO_DELETE_MAX_SECONDS && seconds % SECONDS_PER_DAY == 0
+
+    fun formatDefaultAutoDelete(seconds: Int): String =
+        DEFAULT_AUTO_DELETE_PRESETS.firstOrNull { it.seconds == seconds }?.label
+            ?: when {
+                seconds <= 0 -> "Off"
+                seconds % SECONDS_PER_DAY == 0 -> "${seconds / SECONDS_PER_DAY} Days"
+                else -> "${seconds}s"
+            }
 
     fun toggleArchiveAndMuteNonContacts(current: TdApi.ArchiveChatListSettings): TdApi.ArchiveChatListSettings =
         TdApi.ArchiveChatListSettings(

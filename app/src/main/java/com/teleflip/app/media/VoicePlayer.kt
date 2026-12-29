@@ -1,6 +1,7 @@
 package com.teleflip.app.media
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -17,7 +18,20 @@ import java.io.File
 enum class PlayerState { IDLE, PLAYING, PAUSED, COMPLETED, ERROR }
 
 class VoicePlayer(context: Context) {
+    companion object {
+        internal const val PREFS_NAME = "teleflip_prefs"
+        internal const val VOICE_SPEED_KEY = "voice_playback_speed"
+        internal val PLAYBACK_SPEED_STEPS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
+        private const val DEFAULT_SPEED = 1.0f
+    }
+
     private val appContext: Context = context.applicationContext ?: context
+    private val prefs: SharedPreferences? =
+        try {
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        } catch (_: Exception) {
+            null
+        }
     private val tag = "VoicePlayer"
     internal var mediaPlayer: MediaPlayer? = null
     internal var mediaPlayerFactory: () -> MediaPlayer = { MediaPlayer() }
@@ -102,22 +116,41 @@ class VoicePlayer(context: Context) {
         }
     }
 
-    var currentSpeed: Float = 1.0f
+    var currentSpeed: Float = loadSavedSpeed()
         private set
 
-    fun cyclePlaybackSpeed(): Float {
-        currentSpeed =
-            when (currentSpeed) {
-                1.0f -> 1.5f
-                1.5f -> 2.0f
-                else -> 1.0f
+    private fun loadSavedSpeed(): Float {
+        val saved =
+            try {
+                prefs?.getFloat(VOICE_SPEED_KEY, DEFAULT_SPEED)
+            } catch (_: Exception) {
+                null
             }
+        return if (saved != null && saved in PLAYBACK_SPEED_STEPS) saved else DEFAULT_SPEED
+    }
+
+    private fun saveSpeed(speed: Float) {
+        if (speed !in PLAYBACK_SPEED_STEPS) return
+        try {
+            prefs?.edit()?.putFloat(VOICE_SPEED_KEY, speed)?.apply()
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to persist playback speed: ${e.message}")
+        }
+    }
+
+    fun cyclePlaybackSpeed(): Float {
+        val currentIdx = PLAYBACK_SPEED_STEPS.indexOfFirst { it == currentSpeed }
+        val nextIdx = if (currentIdx in PLAYBACK_SPEED_STEPS.indices) (currentIdx + 1) % PLAYBACK_SPEED_STEPS.size else 0
+        currentSpeed = PLAYBACK_SPEED_STEPS[nextIdx]
+        saveSpeed(currentSpeed)
         applyPlaybackSpeed()
         return currentSpeed
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        currentSpeed = speed
+        val validated = if (speed in PLAYBACK_SPEED_STEPS) speed else DEFAULT_SPEED
+        currentSpeed = validated
+        saveSpeed(validated)
         applyPlaybackSpeed()
     }
 
@@ -128,7 +161,6 @@ class VoicePlayer(context: Context) {
             player.playbackParams = params.setSpeed(currentSpeed)
         } catch (e: Exception) {
             Log.e(tag, "Failed to set playback params speed: ${e.message}")
-            currentSpeed = 1.0f
         }
     }
 

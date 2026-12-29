@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -251,5 +252,221 @@ class GroupMembersDialogTest {
 
         assertTrue(toolsOpened)
         assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun capsLoadedMembersAtMaxLoadedMembersDeduplicatesAndPreservesFullHeaderCount() {
+        val requestedOffsets = mutableListOf<Int>()
+        val dialog =
+            GroupMembersDialog(
+                context = activity,
+                loadMembersPage = { offset, _, cb ->
+                    requestedOffsets.add(offset)
+                    when (offset) {
+                        0 ->
+                            cb(
+                                GroupMembersPage(
+                                    members = (1L..200L).map { member(it, "User $it") },
+                                    totalCount = 2000,
+                                    hasMore = true,
+                                    nextOffset = 200,
+                                ),
+                                null,
+                            )
+                        200 ->
+                            // Overlap IDs 191..200 to verify incremental deduplication
+                            cb(
+                                GroupMembersPage(
+                                    members = (191L..410L).map { member(it, "User $it") },
+                                    totalCount = 2000,
+                                    hasMore = true,
+                                    nextOffset = 410,
+                                ),
+                                null,
+                            )
+                        else ->
+                            // Return more than remaining slots to verify cap at MAX_LOADED_MEMBERS (600)
+                            cb(
+                                GroupMembersPage(
+                                    members = (405L..650L).map { member(it, "User $it") },
+                                    totalCount = 2000,
+                                    hasMore = true,
+                                    nextOffset = 650,
+                                ),
+                                null,
+                            )
+                    }
+                },
+                loadAdministrators = { cb -> cb(emptyList(), null) },
+                searchMembers = { _, _, cb -> cb(emptyList(), null) },
+                onMemberSelected = {},
+                onOpenTools = {},
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val title = dialog.findViewById<TextView>(R.id.tv_group_members_title)
+        assertEquals("Members (2000) • 1/67", title.text.toString())
+
+        // Focus list and page through all 67 capped pages
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+        ShadowLooper.idleMainLooper()
+        repeat(66) {
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+
+        assertEquals(listOf(0, 200, 410), requestedOffsets)
+        assertEquals(GroupMembersDialog.MAX_LOADED_MEMBERS, dialog.cachedDisplayedMembers.size)
+        assertEquals(
+            GroupMembersDialog.MAX_LOADED_MEMBERS,
+            dialog.cachedDisplayedMembers.map { it.userId }.distinct().size,
+        )
+        assertEquals(66, dialog.currentPage)
+        assertEquals("Members (2000) • 67/67", title.text.toString())
+
+        // Pressing Right on the final capped page must wrap to page 0 instead of fetching more
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(0, dialog.currentPage)
+        assertEquals(listOf(0, 200, 410), requestedOffsets)
+    }
+
+    @Test
+    fun adminsTabCachesFilteredListAcrossBindsAndClampsOutOfRangePage() {
+        val adminList = (1L..25L).map { member(it, "Admin $it", role = "Admin") }
+        val dialog =
+            GroupMembersDialog(
+                context = activity,
+                loadMembersPage = { _, _, cb ->
+                    cb(GroupMembersPage(emptyList(), totalCount = 0, hasMore = false, nextOffset = 0), null)
+                },
+                loadAdministrators = { cb -> cb(adminList, null) },
+                searchMembers = { _, _, cb -> cb(emptyList(), null) },
+                onMemberSelected = {},
+                onOpenTools = {},
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        dialog.findViewById<TextView>(R.id.tab_group_members_admins).performClick()
+        ShadowLooper.idleMainLooper()
+
+        val filter = dialog.findViewById<LabeledInputView>(R.id.liv_group_members_filter).editText
+        filter.setText("Admin")
+        ShadowLooper.idleMainLooper()
+
+        val displayedBeforeBind = dialog.cachedDisplayedMembers
+        val visibleBeforeBind = dialog.cachedVisibleMembers
+        assertEquals(25, displayedBeforeBind.size)
+        assertEquals(9, visibleBeforeBind.size)
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_group_members)
+        @Suppress("UNCHECKED_CAST")
+        val adapter = rv.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>
+        val holder = adapter.onCreateViewHolder(rv, 0)
+        repeat(5) {
+            assertEquals(9, adapter.itemCount)
+            for (pos in 0 until adapter.itemCount) {
+                adapter.onBindViewHolder(holder, pos)
+            }
+        }
+        assertSame(displayedBeforeBind, dialog.cachedDisplayedMembers)
+        assertSame(visibleBeforeBind, dialog.cachedVisibleMembers)
+
+        // Focus list and move to page 2 -> cachedDisplayedMembers must stay the same instance
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+        ShadowLooper.idleMainLooper()
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, dialog.currentPage)
+        assertSame(displayedBeforeBind, dialog.cachedDisplayedMembers)
+        assertEquals(10L, dialog.cachedVisibleMembers.first().userId)
+
+        // Narrow query while on page 2 -> must reset/clamp safely without IndexOutOfBoundsException
+        filter.setText("Admin 25")
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, dialog.currentPage)
+        assertEquals(listOf(25L), dialog.cachedVisibleMembers.map { it.userId })
+    }
+
+    @Test
+    fun cachedVisibleSliceBindsFasterThanUncachedDropAndFilterOn2000Members() {
+        val largeAdminList = (1L..2000L).map { member(it, "Admin Member $it", role = "Admin") }
+        val dialog =
+            GroupMembersDialog(
+                context = activity,
+                loadMembersPage = { _, _, cb ->
+                    cb(GroupMembersPage(emptyList(), totalCount = 0, hasMore = false, nextOffset = 0), null)
+                },
+                loadAdministrators = { cb -> cb(largeAdminList, null) },
+                searchMembers = { _, _, cb -> cb(emptyList(), null) },
+                onMemberSelected = {},
+                onOpenTools = {},
+            )
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        dialog.findViewById<TextView>(R.id.tab_group_members_admins).performClick()
+        ShadowLooper.idleMainLooper()
+
+        val filter = dialog.findViewById<LabeledInputView>(R.id.liv_group_members_filter).editText
+        filter.setText("Admin")
+        ShadowLooper.idleMainLooper()
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_group_members)
+        @Suppress("UNCHECKED_CAST")
+        val adapter = rv.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>
+        val holder = adapter.onCreateViewHolder(rv, 0)
+        val cachedBefore = dialog.cachedVisibleMembers
+        assertEquals(9, cachedBefore.size)
+
+        // Warmup
+        repeat(10) {
+            for (pos in 0 until adapter.itemCount) {
+                adapter.onBindViewHolder(holder, pos)
+            }
+        }
+
+        val bindPasses = 150
+        val cachedStartNs = System.nanoTime()
+        repeat(bindPasses) {
+            val count = adapter.itemCount
+            for (pos in 0 until count) {
+                adapter.onBindViewHolder(holder, pos)
+            }
+        }
+        val cachedElapsedNs = System.nanoTime() - cachedStartNs
+
+        // Legacy uncached path: filterMembersLocally + drop(page * 9).take(9) on getItemCount and each bind
+        val legacyQuery = "admin"
+        val legacyPage = 100
+        var legacySink = 0L
+        val uncachedStartNs = System.nanoTime()
+        repeat(bindPasses) {
+            val count =
+                largeAdminList
+                    .filter { it.name.lowercase().contains(legacyQuery) || it.username.lowercase().contains(legacyQuery) }
+                    .drop(legacyPage * 9)
+                    .take(9)
+                    .size
+            for (pos in 0 until count) {
+                val m =
+                    largeAdminList
+                        .filter { it.name.lowercase().contains(legacyQuery) || it.username.lowercase().contains(legacyQuery) }
+                        .drop(legacyPage * 9)
+                        .take(9)[pos]
+                legacySink += m.userId
+            }
+        }
+        val uncachedElapsedNs = System.nanoTime() - uncachedStartNs
+
+        assertTrue(legacySink > 0L)
+        assertSame(cachedBefore, dialog.cachedVisibleMembers)
+        assertTrue(
+            "Expected cached adapter binds (${cachedElapsedNs / 1_000_000}ms) to be faster than " +
+                "uncached drop+filter binds (${uncachedElapsedNs / 1_000_000}ms)",
+            cachedElapsedNs < uncachedElapsedNs,
+        )
     }
 }

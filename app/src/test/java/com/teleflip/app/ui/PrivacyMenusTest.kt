@@ -40,67 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
 class PrivacyMenusTest {
-    private fun createActivity(): AppCompatActivity {
-        ApplicationProvider.getApplicationContext<Application>().setTheme(R.style.Theme_TeleFlip)
-        return Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
-            setTheme(R.style.Theme_TeleFlip)
-        }
-    }
-
-    private fun createMenus(
-        activity: AppCompatActivity,
-        contacts: List<ContactModel> = emptyList(),
-        chats: List<ChatModel> = emptyList(),
-        userCache: BoundedCache<Long, TdApi.User> = BoundedCache(TelegramManager.USER_CACHE_LIMIT),
-        toasts: MutableList<Pair<String, Boolean>> = mutableListOf(),
-        handler: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
-    ): TelegramFeatureMenus {
-        val features = TelegramFeatures(handler)
-        val manager = mock(TelegramManager::class.java)
-        `when`(manager.features).thenReturn(features)
-        `when`(manager.keypadTimeoutMs).thenReturn(500L)
-        `when`(manager.chats).thenReturn(MutableStateFlow(chats))
-        `when`(manager.userCache).thenReturn(userCache)
-        doAnswer { invocation ->
-            @Suppress("UNCHECKED_CAST")
-            val callback = invocation.getArgument<((List<ContactModel>) -> Unit)?>(0)
-            callback?.invoke(contacts)
-            null
-        }.`when`(manager).loadContacts(org.mockito.ArgumentMatchers.any())
-        return TelegramFeatureMenus(
-            activity = activity,
-            manager = manager,
-            notify = { msg, err -> toasts.add(msg to err) },
-            openChat = {},
-            openMessage = { _, _ -> },
-            shareLocation = {},
-            openBrowserUrl = {},
-        )
-    }
-
-    private fun latestOptionsDialog(): OptionsMenuDialog {
-        ShadowLooper.idleMainLooper()
-        return ShadowDialog.getLatestDialog() as OptionsMenuDialog
-    }
-
-    private fun pressKey(
-        dialog: OptionsMenuDialog,
-        keyCode: Int,
-    ) {
-        dialog.onKeyDown(keyCode, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
-        ShadowLooper.idleMainLooper()
-    }
-
-    private fun optionLabels(dialog: OptionsMenuDialog): List<String> {
-        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
-        val adapter = rv.adapter!!
-        return (0 until adapter.itemCount).map { index ->
-            val holder = adapter.createViewHolder(rv, adapter.getItemViewType(index))
-            adapter.bindViewHolder(holder, index)
-            holder.itemView.findViewById<TextView>(R.id.tv_option_label).text.toString()
-        }
-    }
-
     @Test
     fun openListsExistingAndExpandedPrivacyCategoriesAcrossPages() {
         val activity = createActivity()
@@ -621,5 +560,158 @@ class PrivacyMenusTest {
             ChatHydration.DEFAULT_MAX_CONCURRENCY,
             fetchedIds.size,
         )
+    }
+
+    @Test
+    fun defaultAutoDeletePickerShowsPresetsSubtitleAndSavesSelectedPreset() {
+        val activity = createActivity()
+        val sentTimers = mutableListOf<Int>()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var updatedCallbackSeconds: Int? = null
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                when (req) {
+                    is TdApi.GetDefaultMessageAutoDeleteTime -> done(TdApi.MessageAutoDeleteTime(604_800))
+                    is TdApi.SetDefaultMessageAutoDeleteTime -> {
+                        sentTimers += req.messageAutoDeleteTime.time
+                        done(TdApi.Ok())
+                    }
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        menus.privacyMenus.openDefaultAutoDeleteTimer(onUpdated = { updatedCallbackSeconds = it })
+        val dialog = latestOptionsDialog()
+        assertEquals(
+            "Auto-Delete Messages (7 Days)",
+            dialog.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+        )
+        assertEquals(
+            "Applies to all new private chats and groups you create.",
+            dialog.findViewById<TextView>(R.id.tv_menu_subhint).text.toString(),
+        )
+        assertEquals(
+            listOf("Off", "24 Hours", "✓ 7 Days", "30 Days", "1 Year"),
+            optionLabels(dialog),
+        )
+
+        // Select 30 Days (option 4)
+        pressKey(dialog, KeyEvent.KEYCODE_4)
+        assertEquals(listOf(2_592_000), sentTimers)
+        assertEquals(2_592_000, updatedCallbackSeconds)
+        assertEquals("Auto-delete messages set to 30 Days" to false, toasts.last())
+    }
+
+    @Test
+    fun defaultAutoDeletePickerPreservesCustomDayTitleAndFallsBackToCacheOrError() {
+        val activity = createActivity()
+        val toasts = mutableListOf<Pair<String, Boolean>>()
+        var cancelCalled = false
+        val menus =
+            createMenus(activity, toasts = toasts) { req, done ->
+                when (req) {
+                    is TdApi.GetDefaultMessageAutoDeleteTime -> done(TdApi.Error(500, "Network error"))
+                    else -> done(TdApi.Ok())
+                }
+            }
+
+        // With cached custom value (14 days), falls back to picker showing "14 Days"
+        menus.privacyMenus.openDefaultAutoDeleteTimer(cachedSeconds = 14 * 86_400)
+        val cachedDialog = latestOptionsDialog()
+        assertEquals(
+            "Auto-Delete Messages (14 Days)",
+            cachedDialog.findViewById<TextView>(R.id.tv_menu_title).text.toString(),
+        )
+        assertEquals(
+            listOf("Off", "24 Hours", "7 Days", "30 Days", "1 Year"),
+            optionLabels(cachedDialog),
+        )
+        cachedDialog.dismiss()
+        ShadowLooper.idleMainLooper()
+
+        // Without cached value, shows formatted error toast and invokes onCancel
+        menus.privacyMenus.openDefaultAutoDeleteTimer(
+            cachedSeconds = null,
+            onCancel = { cancelCalled = true },
+        )
+        ShadowLooper.idleMainLooper()
+        assertTrue(cancelCalled)
+        assertEquals("Connection problem. Check your signal and try again." to true, toasts.last())
+    }
+
+    @Test
+    fun privacySettingsLayoutWiresDefaultAutoDeleteFocusLinks() {
+        val activity = createActivity()
+        val view = activity.layoutInflater.inflate(R.layout.view_settings_cat_privacy, null)
+        val btnKeepFolderChats = view.findViewById<android.widget.Button>(R.id.btn_keep_folder_chats_archived)
+        val btnDefaultAutoDelete = view.findViewById<android.widget.Button>(R.id.btn_default_auto_delete)
+        val btnAccountTtl = view.findViewById<android.widget.Button>(R.id.btn_account_ttl)
+
+        assertNotNull(btnDefaultAutoDelete)
+        assertEquals(R.id.btn_default_auto_delete, btnKeepFolderChats.nextFocusDownId)
+        assertEquals(R.id.btn_keep_folder_chats_archived, btnDefaultAutoDelete.nextFocusUpId)
+        assertEquals(R.id.btn_account_ttl, btnDefaultAutoDelete.nextFocusDownId)
+        assertEquals(R.id.btn_default_auto_delete, btnAccountTtl.nextFocusUpId)
+    }
+}
+
+private fun createActivity(): AppCompatActivity {
+    ApplicationProvider.getApplicationContext<Application>().setTheme(R.style.Theme_TeleFlip)
+    return Robolectric.buildActivity(AppCompatActivity::class.java).setup().get().apply {
+        setTheme(R.style.Theme_TeleFlip)
+    }
+}
+
+private fun createMenus(
+    activity: AppCompatActivity,
+    contacts: List<ContactModel> = emptyList(),
+    chats: List<ChatModel> = emptyList(),
+    userCache: BoundedCache<Long, TdApi.User> = BoundedCache(TelegramManager.USER_CACHE_LIMIT),
+    toasts: MutableList<Pair<String, Boolean>> = mutableListOf(),
+    handler: (TdApi.Function<*>, (TdApi.Object) -> Unit) -> Unit,
+): TelegramFeatureMenus {
+    val features = TelegramFeatures(handler)
+    val manager = mock(TelegramManager::class.java)
+    `when`(manager.features).thenReturn(features)
+    `when`(manager.keypadTimeoutMs).thenReturn(500L)
+    `when`(manager.chats).thenReturn(MutableStateFlow(chats))
+    `when`(manager.userCache).thenReturn(userCache)
+    doAnswer { invocation ->
+        @Suppress("UNCHECKED_CAST")
+        val callback = invocation.getArgument<((List<ContactModel>) -> Unit)?>(0)
+        callback?.invoke(contacts)
+        null
+    }.`when`(manager).loadContacts(org.mockito.ArgumentMatchers.any())
+    return TelegramFeatureMenus(
+        activity = activity,
+        manager = manager,
+        notify = { msg, err -> toasts.add(msg to err) },
+        openChat = {},
+        openMessage = { _, _ -> },
+        shareLocation = {},
+        openBrowserUrl = {},
+    )
+}
+
+private fun latestOptionsDialog(): OptionsMenuDialog {
+    ShadowLooper.idleMainLooper()
+    return ShadowDialog.getLatestDialog() as OptionsMenuDialog
+}
+
+private fun pressKey(
+    dialog: OptionsMenuDialog,
+    keyCode: Int,
+) {
+    dialog.onKeyDown(keyCode, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+    ShadowLooper.idleMainLooper()
+}
+
+private fun optionLabels(dialog: OptionsMenuDialog): List<String> {
+    val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+    val adapter = rv.adapter!!
+    return (0 until adapter.itemCount).map { index ->
+        val holder = adapter.createViewHolder(rv, adapter.getItemViewType(index))
+        adapter.bindViewHolder(holder, index)
+        holder.itemView.findViewById<TextView>(R.id.tv_option_label).text.toString()
     }
 }

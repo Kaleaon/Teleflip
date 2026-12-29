@@ -18,10 +18,12 @@ import com.teleflip.app.telegram.UserHydration
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
+import com.teleflip.app.telegram.defaultMessageAutoDeleteTime
 import com.teleflip.app.telegram.privacy
 import com.teleflip.app.telegram.privacyUser
 import com.teleflip.app.telegram.setAccountTtl
 import com.teleflip.app.telegram.setArchiveChatListSettings
+import com.teleflip.app.telegram.setDefaultMessageAutoDeleteTime
 import com.teleflip.app.telegram.setPrivacyRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -45,11 +47,6 @@ class PrivacyMenus(
     data class PrivacyCategory(
         val name: String,
         val setting: TdApi.UserPrivacySetting,
-    )
-
-    private data class ExceptionCandidate(
-        val id: Long,
-        val label: String,
     )
 
     fun open() {
@@ -399,6 +396,76 @@ class PrivacyMenus(
         }
     }
 
+    fun openDefaultAutoDeleteTimer(
+        cachedSeconds: Int? = null,
+        onUpdated: (Int) -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ) {
+        api().defaultMessageAutoDeleteTime { result ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { timer -> showDefaultAutoDeletePicker(timer.time, onUpdated, onCancel) },
+                    onFailure = { error ->
+                        if (cachedSeconds != null) {
+                            showDefaultAutoDeletePicker(cachedSeconds, onUpdated, onCancel)
+                        } else {
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                    error,
+                                    "Unable to load auto-delete timer.",
+                                ),
+                                true,
+                            )
+                            onCancel?.invoke()
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun showDefaultAutoDeletePicker(
+        currentSeconds: Int,
+        onUpdated: (Int) -> Unit,
+        onCancel: (() -> Unit)?,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val presets = PrivacyRulePolicy.DEFAULT_AUTO_DELETE_PRESETS
+        val options =
+            presets.mapIndexed { index, preset ->
+                val prefix = if (preset.seconds == currentSeconds) "✓ " else ""
+                MenuOption(index + 1, UiText.resource(R.string.menu_privacy_menus_option, prefix, preset.label)) {
+                    saveDefaultAutoDeleteTimer(preset.seconds, onUpdated)
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = "Auto-Delete Messages (${PrivacyRulePolicy.formatDefaultAutoDelete(currentSeconds)})",
+            options = options,
+            onCancel = onCancel,
+        ).apply {
+            secondaryHint = "Applies to all new private chats and groups you create."
+            initialFocusIndex = presets.indexOfFirst { it.seconds == currentSeconds }.takeIf { it >= 0 } ?: 0
+        }.show()
+    }
+
+    private fun saveDefaultAutoDeleteTimer(
+        seconds: Int,
+        onUpdated: (Int) -> Unit,
+    ) {
+        api().setDefaultMessageAutoDeleteTime(seconds) { result ->
+            display(result) {
+                val label = PrivacyRulePolicy.formatDefaultAutoDelete(seconds)
+                notify(
+                    if (seconds == 0) "Auto-delete messages turned off" else "Auto-delete messages set to $label",
+                    false,
+                )
+                onUpdated(seconds)
+            }
+        }
+    }
+
     private fun savePrivacyConfig(
         category: PrivacyCategory,
         config: PrivacyRuleConfig,
@@ -580,22 +647,6 @@ class PrivacyMenus(
         renderPage(0)
     }
 
-    private fun buildCandidates(
-        knownById: Map<Long, String>,
-        resolvedMissing: Map<Long, String>,
-        existingIds: Set<Long>,
-    ): List<ExceptionCandidate> {
-        val combined = LinkedHashMap<Long, String>()
-        existingIds.forEach { id ->
-            val label = knownById[id] ?: resolvedMissing[id] ?: "#$id"
-            combined[id] = label
-        }
-        knownById.entries
-            .sortedBy { it.value.lowercase() }
-            .forEach { (id, label) -> combined.putIfAbsent(id, label) }
-        return combined.map { (id, label) -> ExceptionCandidate(id, label) }
-    }
-
     private fun <T> display(
         result: Result<T>,
         action: (T) -> Unit,
@@ -639,27 +690,48 @@ class PrivacyMenus(
                 TelegramFeatures.Audience.CONTACTS -> "Contacts"
                 TelegramFeatures.Audience.NOBODY -> "Nobody"
             }
+    }
+}
 
-        private fun formatContactName(contact: ContactModel): String {
-            val fullName = "${contact.firstName} ${contact.lastName}".trim()
-            return when {
-                fullName.isNotEmpty() -> fullName
-                contact.username.isNotBlank() -> "@${contact.username}"
-                else -> "User #${contact.userId}"
-            }
-        }
+private data class ExceptionCandidate(
+    val id: Long,
+    val label: String,
+)
 
-        private fun formatTdUserName(
-            user: TdApi.User,
-            fallbackId: Long,
-        ): String {
-            val fullName = "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}".trim()
-            val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
-            return when {
-                fullName.isNotEmpty() -> fullName
-                username.isNotBlank() -> "@$username"
-                else -> "User #$fallbackId"
-            }
-        }
+private fun buildCandidates(
+    knownById: Map<Long, String>,
+    resolvedMissing: Map<Long, String>,
+    existingIds: Set<Long>,
+): List<ExceptionCandidate> {
+    val combined = LinkedHashMap<Long, String>()
+    existingIds.forEach { id ->
+        val label = knownById[id] ?: resolvedMissing[id] ?: "#$id"
+        combined[id] = label
+    }
+    knownById.entries
+        .sortedBy { it.value.lowercase() }
+        .forEach { (id, label) -> combined.putIfAbsent(id, label) }
+    return combined.map { (id, label) -> ExceptionCandidate(id, label) }
+}
+
+private fun formatContactName(contact: ContactModel): String {
+    val fullName = "${contact.firstName} ${contact.lastName}".trim()
+    return when {
+        fullName.isNotEmpty() -> fullName
+        contact.username.isNotBlank() -> "@${contact.username}"
+        else -> "User #${contact.userId}"
+    }
+}
+
+private fun formatTdUserName(
+    user: TdApi.User,
+    fallbackId: Long,
+): String {
+    val fullName = "${user.firstName.orEmpty()} ${user.lastName.orEmpty()}".trim()
+    val username = user.usernames?.activeUsernames?.firstOrNull().orEmpty()
+    return when {
+        fullName.isNotEmpty() -> fullName
+        username.isNotBlank() -> "@$username"
+        else -> "User #$fallbackId"
     }
 }

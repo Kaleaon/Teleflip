@@ -466,6 +466,137 @@ class GroupSettingsFlowTest {
             }
         }
 
+    @Test
+    fun loadAndToggleAggressiveAntiSpamAndHideMembersDispatchRequestsAndCallbacks() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
+                val antiSpamUpdates = mutableListOf<Pair<Long, Boolean>>()
+                val hiddenMembersUpdates = mutableListOf<Pair<Long, Boolean>>()
+                val client = mock(Client::class.java)
+                val flow =
+                    GroupSettingsFlow(
+                        scope = CoroutineScope(SupervisorJob() + dispatcher),
+                        tdClient = { client },
+                        sendQuery = { req ->
+                            requests.add(req)
+                            when (req) {
+                                is TdApi.GetChat -> supergroupChat(req.chatId, 42L, isChannel = false)
+                                is TdApi.GetSupergroup -> TdApi.Supergroup().apply { id = 42L }
+                                is TdApi.GetSupergroupFullInfo ->
+                                    TdApi.SupergroupFullInfo().apply {
+                                        hasAggressiveAntiSpamEnabled = true
+                                        hasHiddenMembers = false
+                                        canToggleAggressiveAntiSpam = true
+                                        canHideMembers = true
+                                    }
+                                is TdApi.GetMe -> TdApi.User().apply { id = 1L }
+                                is TdApi.GetChatMember -> creatorMember()
+                                else -> TdApi.Ok()
+                            }
+                        },
+                        onAggressiveAntiSpamUpdated = { id, enabled -> antiSpamUpdates.add(id to enabled) },
+                        onHiddenMembersUpdated = { id, enabled -> hiddenMembersUpdates.add(id to enabled) },
+                    )
+
+                var loaded: GroupSettingsPolicy.Settings? = null
+                flow.loadGroupSettings(100L) { settings, _ -> loaded = settings }
+                var antiSpamOk = false
+                flow.toggleAggressiveAntiSpam(100L, false) { ok, _ -> antiSpamOk = ok }
+                var hideOk = false
+                flow.toggleHideMembers(100L, true) { ok, _ -> hideOk = ok }
+                advanceUntilIdle()
+
+                assertTrue(loaded?.flags?.hasAggressiveAntiSpamEnabled == true)
+                assertFalse(loaded?.flags?.hasHiddenMembers == true)
+                assertTrue(loaded?.capabilities?.canToggleAggressiveAntiSpam == true)
+                assertTrue(loaded?.capabilities?.canHideMembers == true)
+
+                assertTrue(antiSpamOk)
+                assertTrue(hideOk)
+
+                val antiSpamReq =
+                    requests.filterIsInstance<TdApi.ToggleSupergroupHasAggressiveAntiSpamEnabled>().single()
+                assertEquals(42L, antiSpamReq.supergroupId)
+                assertFalse(antiSpamReq.hasAggressiveAntiSpamEnabled)
+                assertEquals(listOf(100L to false), antiSpamUpdates)
+
+                val hideReq = requests.filterIsInstance<TdApi.ToggleSupergroupHasHiddenMembers>().single()
+                assertEquals(42L, hideReq.supergroupId)
+                assertTrue(hideReq.hasHiddenMembers)
+                assertEquals(listOf(100L to true), hiddenMembersUpdates)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun toggleAggressiveAntiSpamAndHideMembersRejectMissingCapabilitiesAndChannels() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                val requests = CopyOnWriteArrayList<TdApi.Function<*>>()
+                val antiSpamUpdates = mutableListOf<Pair<Long, Boolean>>()
+                val hiddenMembersUpdates = mutableListOf<Pair<Long, Boolean>>()
+                val client = mock(Client::class.java)
+                val flow =
+                    GroupSettingsFlow(
+                        scope = CoroutineScope(SupervisorJob() + dispatcher),
+                        tdClient = { client },
+                        sendQuery = { req ->
+                            requests.add(req)
+                            when (req) {
+                                is TdApi.GetChat ->
+                                    if (req.chatId == 200L) {
+                                        supergroupChat(200L, 77L, isChannel = true)
+                                    } else {
+                                        supergroupChat(req.chatId, 42L, isChannel = false)
+                                    }
+                                is TdApi.GetSupergroup ->
+                                    TdApi.Supergroup().apply {
+                                        id = req.supergroupId
+                                        isChannel = req.supergroupId == 77L
+                                    }
+                                is TdApi.GetSupergroupFullInfo ->
+                                    TdApi.SupergroupFullInfo().apply {
+                                        canToggleAggressiveAntiSpam = req.supergroupId == 77L
+                                        canHideMembers = req.supergroupId == 77L
+                                    }
+                                is TdApi.GetMe -> TdApi.User().apply { id = 1L }
+                                is TdApi.GetChatMember -> creatorMember()
+                                else -> TdApi.Ok()
+                            }
+                        },
+                        onAggressiveAntiSpamUpdated = { id, enabled -> antiSpamUpdates.add(id to enabled) },
+                        onHiddenMembersUpdated = { id, enabled -> hiddenMembersUpdates.add(id to enabled) },
+                    )
+
+                var groupAntiSpamErr: String? = null
+                flow.toggleAggressiveAntiSpam(100L, true) { _, err -> groupAntiSpamErr = err }
+                var groupHideErr: String? = null
+                flow.toggleHideMembers(100L, true) { _, err -> groupHideErr = err }
+                var channelAntiSpamErr: String? = null
+                flow.toggleAggressiveAntiSpam(200L, true) { _, err -> channelAntiSpamErr = err }
+                var channelHideErr: String? = null
+                flow.toggleHideMembers(200L, true) { _, err -> channelHideErr = err }
+                advanceUntilIdle()
+
+                assertTrue(groupAntiSpamErr?.contains("cannot be changed") == true)
+                assertTrue(groupHideErr?.contains("cannot be changed") == true)
+                assertTrue(channelAntiSpamErr?.contains("supergroups") == true)
+                assertTrue(channelHideErr?.contains("supergroups") == true)
+                assertTrue(requests.filterIsInstance<TdApi.ToggleSupergroupHasAggressiveAntiSpamEnabled>().isEmpty())
+                assertTrue(requests.filterIsInstance<TdApi.ToggleSupergroupHasHiddenMembers>().isEmpty())
+                assertTrue(antiSpamUpdates.isEmpty())
+                assertTrue(hiddenMembersUpdates.isEmpty())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
     private fun supergroupChat(
         chatId: Long,
         supergroupId: Long,

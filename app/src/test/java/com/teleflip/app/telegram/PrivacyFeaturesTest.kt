@@ -320,4 +320,46 @@ class PrivacyFeaturesTest {
             PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(enabled = null),
         )
     }
+
+    @Test
+    fun defaultMessageAutoDeleteValidationFormattingAndWrappers() {
+        assertTrue(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(0))
+        assertTrue(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(86_400))
+        assertTrue(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(14 * 86_400))
+        assertTrue(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(365 * 86_400))
+
+        assertFalse(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(-86_400))
+        assertFalse(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(3_600))
+        assertFalse(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(86_401))
+        assertFalse(PrivacyRulePolicy.isValidDefaultAutoDeleteSeconds(366 * 86_400))
+
+        assertEquals("Off", PrivacyRulePolicy.formatDefaultAutoDelete(0))
+        assertEquals("24 Hours", PrivacyRulePolicy.formatDefaultAutoDelete(86_400))
+        assertEquals("7 Days", PrivacyRulePolicy.formatDefaultAutoDelete(604_800))
+        assertEquals("30 Days", PrivacyRulePolicy.formatDefaultAutoDelete(2_592_000))
+        assertEquals("1 Year", PrivacyRulePolicy.formatDefaultAutoDelete(31_536_000))
+        assertEquals("14 Days", PrivacyRulePolicy.formatDefaultAutoDelete(14 * 86_400))
+        assertEquals("Off", PrivacyRulePolicy.formatDefaultAutoDelete(-1))
+
+        response = TdApi.MessageAutoDeleteTime(604_800)
+        api.defaultMessageAutoDeleteTime { result ->
+            assertTrue(result.isSuccess)
+            assertEquals(604_800, result.getOrNull()?.time)
+        }
+        assertTrue(request is TdApi.GetDefaultMessageAutoDeleteTime)
+
+        request = null
+        api.setDefaultMessageAutoDeleteTime(3_600) { assertTrue(it.isFailure) }
+        assertNull(request)
+
+        api.setDefaultMessageAutoDeleteTime(366 * 86_400) { assertTrue(it.isFailure) }
+        assertNull(request)
+
+        response = TdApi.Ok()
+        api.setDefaultMessageAutoDeleteTime(0) { assertTrue(it.isSuccess) }
+        assertEquals(0, (request as TdApi.SetDefaultMessageAutoDeleteTime).messageAutoDeleteTime.time)
+
+        api.setDefaultMessageAutoDeleteTime(604_800) { assertTrue(it.isSuccess) }
+        assertEquals(604_800, (request as TdApi.SetDefaultMessageAutoDeleteTime).messageAutoDeleteTime.time)
+    }
 }

@@ -325,6 +325,51 @@ class ChatOpsFlow(
         }
     }
 
+    fun getNetworkStatistics(
+        onlyCurrent: Boolean = false,
+        onResult: (com.teleflip.app.storage.NetworkUsageSummary?, String?) -> Unit,
+    ) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(null, "Not connected")
+            }
+            return
+        }
+        client.send(TdApi.GetNetworkStatistics(onlyCurrent)) { obj ->
+            val summaryAndError: Pair<com.teleflip.app.storage.NetworkUsageSummary?, String?> =
+                when (obj) {
+                    is TdApi.NetworkStatistics -> NetworkStatisticsMapper.toSummary(obj) to null
+                    is TdApi.Error -> null to obj.message
+                    else -> null to "Unable to load network usage"
+                }
+            scope.launch(Dispatchers.Main) {
+                onResult(summaryAndError.first, summaryAndError.second)
+            }
+        }
+    }
+
+    fun resetNetworkStatistics(onResult: (Boolean, String?) -> Unit) {
+        val client = tdClient()
+        if (client == null) {
+            scope.launch(Dispatchers.Main) {
+                onResult(false, "Not connected")
+            }
+            return
+        }
+        client.send(TdApi.ResetNetworkStatistics()) { obj ->
+            val okAndError: Pair<Boolean, String?> =
+                when (obj) {
+                    is TdApi.Ok -> true to null
+                    is TdApi.Error -> false to obj.message
+                    else -> false to "Unable to reset network statistics"
+                }
+            scope.launch(Dispatchers.Main) {
+                onResult(okAndError.first, okAndError.second)
+            }
+        }
+    }
+
     fun optimizeStorageCache(
         chatIds: LongArray = longArrayOf(),
         mediaCategories: List<StorageMediaCategory> = emptyList(),
@@ -618,6 +663,12 @@ class ChatOpsFlow(
         }
     }
 
+    fun sendForwardComment(
+        chatId: Long,
+        text: String,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = sendForwardCommentImpl(scope, tdClient, tag, chatId, text, onComplete)
+
     companion object {
         const val DEFAULT_STORAGE_CHAT_LIMIT: Int = 100
         const val MAX_CONCURRENT_BULK_READ_RPCS: Int = 4
@@ -640,5 +691,43 @@ class ChatOpsFlow(
                 this.returnDeletedFileStatistics = returnDeletedFileStatistics
             }
         }
+    }
+}
+
+private fun sendForwardCommentImpl(
+    scope: CoroutineScope,
+    tdClient: () -> Client?,
+    tag: String,
+    chatId: Long,
+    text: String,
+    onComplete: ((Boolean, String?) -> Unit)?,
+) {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) {
+        onComplete?.invoke(true, null)
+        return
+    }
+    val client = tdClient()
+    if (client == null) {
+        onComplete?.invoke(false, "Not connected")
+        return
+    }
+    try {
+        val content = TdApi.InputMessageText(TdApi.FormattedText(trimmed, emptyArray()), null, false)
+        val req =
+            TdApi.SendMessage().apply {
+                this.chatId = chatId
+                this.inputMessageContent = content
+            }
+        client.send(req) { result ->
+            val success = result is TdApi.Message
+            val error = (result as? TdApi.Error)?.message
+            scope.launch(Dispatchers.Main) {
+                onComplete?.invoke(success, error)
+            }
+        }
+    } catch (e: Exception) {
+        Log.e(tag, "Failed to send forward comment: ${e.message}")
+        onComplete?.invoke(false, e.message)
     }
 }
