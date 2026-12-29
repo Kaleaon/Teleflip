@@ -1705,6 +1705,38 @@ private val mimeExtensions =
         "model/vrml" to "wrl",
         "model/x3d+fastinfoset" to "x3db",
         "model/x3d-vrml" to "x3dv",
+        // More image companions beside the common
+        // pictures above: an ACES, DICOM RLE, HEIF
+        // JPEG 2000 or HSJ2 picture, an IEF, JPEG
+        // 2000 codestream, JPEG-LS, JPEG XT or
+        // HTJ2K picture, a JPEG XR or JPEG XS
+        // picture, a BTIF, PTI or TIFF-FX picture,
+        // or an AirZip, DECE, FastBidSheet or
+        // FlashPix picture named without an
+        // extension saved extensionless, and
+        // nothing opens it by extension.
+        "image/aces" to "exr",
+        "image/dicom-rle" to "drle",
+        "image/hej2k" to "hej2",
+        "image/hsj2" to "hsj2",
+        "image/ief" to "ief",
+        "image/j2c" to "j2c",
+        "image/jls" to "jls",
+        "image/jph" to "jph",
+        "image/jphc" to "jhc",
+        "image/jxra" to "jxra",
+        "image/jxrs" to "jxrs",
+        "image/jxs" to "jxs",
+        "image/jxsc" to "jxsc",
+        "image/jxsi" to "jxsi",
+        "image/jxss" to "jxss",
+        "image/prs.btif" to "btif",
+        "image/prs.pti" to "pti",
+        "image/tiff-fx" to "tfx",
+        "image/vnd.airzip.accelerator.azv" to "azv",
+        "image/vnd.dece.graphic" to "uvi",
+        "image/vnd.fastbidsheet" to "fbs",
+        "image/vnd.fpx" to "fpx",
     )
 
 /**
