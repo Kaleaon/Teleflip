@@ -493,6 +493,51 @@ class ActiveCallOverlayTest {
         assertEquals(View.GONE, overlay.visibility)
     }
 
+    @Test
+    fun testHidingFocusedCallOverlayOnChatListFocusesSelectedTabWhileDpadDownStillTargetsStatus() {
+        val activity = createCleanActivity()
+        val call =
+            ActiveCall(
+                callId = 604,
+                userId = 100L,
+                userName = "Grace",
+                isOutgoing = true,
+                state = CallState.READY,
+                durationSec = 12,
+            )
+        setLastHandledCallId(activity, call.callId)
+        emitActiveCall(activity, call)
+        invokeNoArg(activity, "renderChatListScreen")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val overlay = activity.findViewById<View>(R.id.layout_active_call_overlay)
+        val status = activity.findViewById<View>(R.id.tv_connection_status)
+        val tabAll = activity.findViewById<View>(R.id.tab_all)
+        val tabUnread = activity.findViewById<View>(R.id.tab_unread)
+        assertEquals(View.VISIBLE, overlay.visibility)
+
+        // Explicit DPAD_DOWN from focused call overlay still steps down to tv_connection_status.
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("DPAD_DOWN from active call overlay should still focus tv_connection_status", status.hasFocus())
+        assertSoftkeys(activity, "Options", "Status", "Exit")
+
+        // Hiding a focused call overlay restores focus to the selected tab instead of tv_connection_status.
+        assertTrue(overlay.requestFocus() || overlay.requestFocusFromTouch())
+        emitActiveCall(activity, null)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(View.GONE, overlay.visibility)
+        assertFalse("tv_connection_status must not receive focus when call overlay hides", status.hasFocus())
+        assertTrue("Selected tab should receive focus when call overlay hides", tabAll.hasFocus())
+        assertSoftkeys(activity, "Options", "Open", "Exit")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("DPAD_RIGHT should switch to Unread tab after call overlay hides", tabUnread.hasFocus())
+    }
+
     private fun createCleanActivity(): MainActivity {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         activeTestActivity = activity

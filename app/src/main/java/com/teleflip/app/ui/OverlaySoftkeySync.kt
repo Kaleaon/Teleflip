@@ -342,16 +342,9 @@ class OverlaySoftkeySync(
         }
     }
 
-    fun focusCurrentScreenTopTarget() {
+    fun focusCurrentScreenTopTarget(includeConnectionStatus: Boolean = false) {
         when (state.currentScreen()) {
-            Screen.CHAT_LIST -> {
-                if (!focusConnectionStatusIfVisible()) {
-                    focusHost.focusSelectedTabView()
-                    if (!focusHost.isTabViewFocused() && (views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                        focusHost.focusChatAt(0)
-                    }
-                }
-            }
+            Screen.CHAT_LIST -> focusChatListTopTarget(includeConnectionStatus)
             Screen.CALLS -> siblings.callsScreen?.invoke()?.focusTopTarget()
             Screen.CONVERSATION -> focusConversationTopTarget()
             Screen.PROFILE -> {
@@ -365,6 +358,21 @@ class OverlaySoftkeySync(
                 topTarget?.requestFocus()
             }
             else -> {}
+        }
+    }
+
+    private fun focusChatListTopTarget(includeConnectionStatus: Boolean) {
+        if (includeConnectionStatus && focusConnectionStatusIfVisible()) {
+            return
+        }
+        focusHost.focusSelectedTabView()
+        if (!focusHost.isTabViewFocused()) {
+            if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                focusHost.focusChatAt(0)
+            }
+            if (!includeConnectionStatus && views.rvChats()?.hasFocus() != true) {
+                focusConnectionStatusIfVisible()
+            }
         }
     }
 
