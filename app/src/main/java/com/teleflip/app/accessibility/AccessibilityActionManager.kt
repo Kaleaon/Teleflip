@@ -7,6 +7,7 @@ import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.teleflip.app.R
+import com.teleflip.app.browser.MessageEntities
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -139,7 +140,7 @@ class DefaultMessageActionProvider : AccessibilityActionProvider<MessageModel> {
         }
 
         // Open a link in the message (if it contains one)
-        if (item.formatting.orEmpty().any { it.kind == "url" }) {
+        if (MessageEntities.hasUrl(item)) {
             actions.addMessageAction(R.id.action_message_open_link, "Open Link", listener)
         }
 
