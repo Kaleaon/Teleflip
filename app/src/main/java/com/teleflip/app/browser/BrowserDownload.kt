@@ -1571,6 +1571,40 @@ private val mimeExtensions =
         "application/vnd.cinderella" to "cdy",
         "application/vnd.wolfram.mathematica" to "nb",
         "application/vnd.wolfram.player" to "nbp",
+        // The package, data and developer companions:
+        // an Arrow data file or stream, a packet
+        // capture, a Firefox or Symbian package, a
+        // Java Web Start, class, serialized or Python
+        // bytecode file, an object file, an Android
+        // OTA or OpenOffice extension package, a
+        // widget, a C shell, Tcl, LilyPond,
+        // CoffeeScript, Gentoo or Scilab file named
+        // without an extension saved extensionless,
+        // and nothing opens it by extension.
+        "application/vnd.apache.arrow.file" to "arrow",
+        "application/vnd.apache.arrow.stream" to "arrows",
+        "application/vnd.tcpdump.pcap" to "pcap",
+        "application/x-xpinstall" to "xpi",
+        "application/vnd.symbian.install" to "sis",
+        "application/x-java-jnlp-file" to "jnlp",
+        "application/java-vm" to "class",
+        "application/java-serialized-object" to "ser",
+        "application/x-python-code" to "pyc",
+        "application/x-object" to "o",
+        "application/vnd.android.ota" to "ota",
+        "application/vnd.openofficeorg.extension" to "oxt",
+        "application/widget" to "wgt",
+        "application/x-csh" to "csh",
+        "text/x-csh" to "csh",
+        "application/x-tcl" to "tcl",
+        "text/x-tcl" to "tcl",
+        "text/x-lilypond" to "ly",
+        "application/vnd.coffeescript" to "coffee",
+        "application/vnd.gentoo.ebuild" to "ebuild",
+        "application/vnd.gentoo.eclass" to "eclass",
+        "application/vnd.gentoo.xpak" to "xpak",
+        "application/x-scilab" to "sci",
+        "application/x-scilab-xcos" to "xcos",
     )
 
 /**

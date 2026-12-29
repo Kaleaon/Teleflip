@@ -5953,4 +5953,74 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesPackageDataAndDeveloperCompanions() {
+        // The package, data and developer companions
+        // were missing: an Arrow data file or stream, a
+        // packet capture, a Firefox or Symbian package,
+        // a Java Web Start, class, serialized or Python
+        // bytecode file, an object file, an Android OTA
+        // or OpenOffice extension package, a widget, a
+        // C shell, Tcl, LilyPond, CoffeeScript, Gentoo
+        // or Scilab file served without an extension
+        // in its name — or from the site root, where
+        // the type names it — saved extensionless, and
+        // nothing opens it by extension. A name already
+        // carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.apache.arrow.file" to "arrow",
+                "application/vnd.apache.arrow.stream" to "arrows",
+                "application/vnd.tcpdump.pcap" to "pcap",
+                "application/x-xpinstall" to "xpi",
+                "application/vnd.symbian.install" to "sis",
+                "application/x-java-jnlp-file" to "jnlp",
+                "application/java-vm" to "class",
+                "application/java-serialized-object" to "ser",
+                "application/x-python-code" to "pyc",
+                "application/x-object" to "o",
+                "application/vnd.android.ota" to "ota",
+                "application/vnd.openofficeorg.extension" to "oxt",
+                "application/widget" to "wgt",
+                "application/x-csh" to "csh",
+                "text/x-csh" to "csh",
+                "application/x-tcl" to "tcl",
+                "text/x-tcl" to "tcl",
+                "text/x-lilypond" to "ly",
+                "application/vnd.coffeescript" to "coffee",
+                "application/vnd.gentoo.ebuild" to "ebuild",
+                "application/vnd.gentoo.eclass" to "eclass",
+                "application/vnd.gentoo.xpak" to "xpak",
+                "application/x-scilab" to "sci",
+                "application/x-scilab-xcos" to "xcos",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.arrow",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.apache.arrow.file",
+            ),
+        )
+        assertEquals(
+            "capture.pcap",
+            BrowserDownload.filenameFor(
+                "https://example.com/capture",
+                null,
+                "application/vnd.tcpdump.pcap",
+            ),
+        )
+        assertEquals(
+            "capture.pcap",
+            BrowserDownload.filenameFor(
+                "https://example.com/capture.pcap",
+                null,
+                "application/vnd.tcpdump.pcap",
+            ),
+        )
+    }
 }
