@@ -8428,4 +8428,63 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesXcapElToParasolidCompanions() {
+        // The last listed types were missing: an XCAP el,
+        // error or ns, XFDF, XLIFF, XML DTD or external
+        // parsed entity, XOP, XV, YANG or YIN file, a
+        // Molconn-Z file, or a Parasolid transmit binary
+        // or text file served without an extension in its
+        // name — or from the site root, where the type
+        // names it — saved extensionless (the XML types
+        // as plain xml by their suffix), and nothing opens
+        // it by extension. A name already carrying its
+        // extension gains no second, the underscored
+        // Parasolid extensions included.
+        val known =
+            mapOf(
+                "application/xcap-el+xml" to "xel",
+                "application/xcap-error+xml" to "xer",
+                "application/xcap-ns+xml" to "xns",
+                "application/xfdf" to "xfdf",
+                "application/xliff+xml" to "xlf",
+                "application/xml-dtd" to "dtd",
+                "application/xml-external-parsed-entity" to "ent",
+                "application/xop+xml" to "xop",
+                "application/xv+xml" to "mxml",
+                "application/yang" to "yang",
+                "application/yin+xml" to "yin",
+                "chemical/x-molconn-z" to "b",
+                "model/vnd.parasolid.transmit.binary" to "x_b",
+                "model/vnd.parasolid.transmit.text" to "x_t",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.x_b",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "model/vnd.parasolid.transmit.binary",
+            ),
+        )
+        assertEquals(
+            "data.x_b",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.x_b",
+                null,
+                "model/vnd.parasolid.transmit.binary",
+            ),
+        )
+        assertEquals(
+            "data.x_t",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.x_t",
+                null,
+                "model/vnd.parasolid.transmit.text",
+            ),
+        )
+    }
 }
