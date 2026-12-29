@@ -99,6 +99,8 @@ object BrowserDownload {
             "davmount",
             "emotionml",
             "json-patch",
+            "lostxml",
+            "lostsyncxml",
         )
 
     /**
@@ -2018,6 +2020,38 @@ private val mimeExtensions =
         "application/json-patch+json" to "json-patch",
         "application/lgr+xml" to "lgr",
         "application/link-format" to "wlnk",
+        // The next application types: a LoST, LoST
+        // sync, LPF, LXF, M3G, MADS, MARC, MARCXML,
+        // Mathematica, METS, MF4, MMT AEI, MMT USD,
+        // MODS, MP21, MXF, OCSP request or response,
+        // ODA, ODX, Ogg or P21 file named without an
+        // extension saved extensionless (or as plain
+        // xml/zip by suffix), and nothing opens it by
+        // extension. The long LoST extensions join
+        // the long real extensions so a name already
+        // carrying one gains no second.
+        "application/lost+xml" to "lostxml",
+        "application/lostsync+xml" to "lostsyncxml",
+        "application/lpf+zip" to "lpf",
+        "application/lxf" to "lxf",
+        "application/m3g" to "m3g",
+        "application/mads+xml" to "mads",
+        "application/marc" to "mrc",
+        "application/marcxml+xml" to "mrcx",
+        "application/mathematica" to "ma",
+        "application/mets+xml" to "mets",
+        "application/mf4" to "mf4",
+        "application/mmt-aei+xml" to "maei",
+        "application/mmt-usd+xml" to "musd",
+        "application/mods+xml" to "mods",
+        "application/mp21" to "m21",
+        "application/mxf" to "mxf",
+        "application/ocsp-request" to "orq",
+        "application/ocsp-response" to "ors",
+        "application/oda" to "oda",
+        "application/odx" to "odx",
+        "application/ogg" to "ogx",
+        "application/p21" to "p21",
     )
 
 /**
