@@ -497,7 +497,7 @@
     <string name="layout_dialog_schedule_datetime_time_hint">0830</string>
     <string name="layout_dialog_schedule_datetime_ok">OK</string>
     <string name="layout_dialog_schedule_datetime_cancel">Cancel</string>
-    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • RSK: Back</string>
+    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • LSK: Clear • RSK: Cancel</string>
 
     <!-- view_in_call.xml -->
     <string name="layout_view_in_call_caller_avatar">Caller Avatar</string>

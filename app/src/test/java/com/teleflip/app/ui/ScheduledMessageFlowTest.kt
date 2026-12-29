@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.os.Looper
+import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -253,6 +254,168 @@ class ScheduledMessageFlowTest {
         val expected =
             (ScheduleSendPolicy.parseDateTime("20261222", "0830", fixedNowMillis, utc) as ScheduleSendPolicy.DateTimeParseResult.Valid).epochSec
         assertEquals(expected, (selectedState as TdApi.MessageSchedulingStateSendAtDate).sendDate)
+    }
+
+    @Test
+    fun editableFormSoftkeysClearPrefilledInputAndAcceptKeypadDigits() {
+        val utc = TimeZone.getTimeZone("UTC")
+        // 2026-12-10 17:30:00 UTC
+        val fixedNowMillis = 1_796_923_800_000L
+        var selectedState: TdApi.MessageSchedulingState? = null
+        val dialog =
+            ScheduleDateTimeDialog(
+                context = activity,
+                nowMillisProvider = { fixedNowMillis },
+                timeZoneProvider = { utc },
+                onError = {},
+                onScheduleSelected = { selectedState = it },
+            )
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val livDate = dialog.findViewById<LabeledInputView>(R.id.liv_schedule_date)
+        val livTime = dialog.findViewById<LabeledInputView>(R.id.liv_schedule_time)
+        val tvPreview = dialog.findViewById<TextView>(R.id.tv_schedule_preview)
+        val tvHint = dialog.findViewById<TextView>(R.id.tv_schedule_hint)
+        val tvLeft = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = dialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = dialog.findViewById<TextView>(R.id.tv_softkey_right)
+
+        assertTrue(tvHint.text.toString().contains("LSK: Clear"))
+        assertTrue(tvHint.text.toString().contains("RSK: Cancel"))
+        assertFalse(tvHint.text.toString().contains("RSK: Back"))
+
+        // Initial focus is on dateInput: Clear / Save / Cancel.
+        assertTrue(livDate.editText.hasFocus())
+        assertEquals("Clear", tvLeft.text.toString())
+        assertEquals("Save", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+
+        // LSK clears pre-filled dateInput, keeps focus, updates preview, and allows typing new digits.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", livDate.text)
+        assertTrue(livDate.editText.hasFocus())
+        assertTrue("Clearing date should update preview immediately", tvPreview.text.toString().contains("YYYY-MM-DD"))
+
+        listOf(
+            KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_0,
+            KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_6,
+            KeyEvent.KEYCODE_1,
+            KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_2,
+            KeyEvent.KEYCODE_5,
+        ).forEach { code ->
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("20261225", livDate.text)
+
+        // Move focus to timeInput: Clear / Save / Cancel, clear and type new digits via keypad.
+        livTime.editText.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(livTime.editText.hasFocus())
+        assertEquals("Clear", tvLeft.text.toString())
+        assertEquals("Save", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", livTime.text)
+        assertTrue(livTime.editText.hasFocus())
+        assertEquals("20261225", livDate.text)
+
+        listOf(
+            KeyEvent.KEYCODE_0,
+            KeyEvent.KEYCODE_9,
+            KeyEvent.KEYCODE_4,
+            KeyEvent.KEYCODE_5,
+        ).forEach { code ->
+            dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("0945", livTime.text)
+
+        // Center softkey submits from timeInput.
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog.isShowing)
+        assertTrue(selectedState is TdApi.MessageSchedulingStateSendAtDate)
+        val expected =
+            (ScheduleSendPolicy.parseDateTime("20261225", "0945", fixedNowMillis, utc) as ScheduleSendPolicy.DateTimeParseResult.Valid).epochSec
+        assertEquals(expected, (selectedState as TdApi.MessageSchedulingStateSendAtDate).sendDate)
+    }
+
+    @Test
+    fun editableFormCenterSubmitsFromDateInputAndButtonFocusUsesSelectCancel() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val fixedNowMillis = 1_796_923_800_000L
+        var dateSubmittedState: TdApi.MessageSchedulingState? = null
+        val submitDialog =
+            ScheduleDateTimeDialog(
+                context = activity,
+                nowMillisProvider = { fixedNowMillis },
+                timeZoneProvider = { utc },
+                onError = {},
+                onScheduleSelected = { dateSubmittedState = it },
+            )
+        submitDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Center softkey submits directly from dateInput.
+        assertTrue(submitDialog.findViewById<LabeledInputView>(R.id.liv_schedule_date).editText.hasFocus())
+        submitDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(submitDialog.isShowing)
+        assertTrue(dateSubmittedState is TdApi.MessageSchedulingStateSendAtDate)
+
+        // Verify button focus labels, LSK no-op on buttons, and RSK cancel.
+        var cancelled = false
+        val buttonDialog =
+            ScheduleDateTimeDialog(
+                context = activity,
+                nowMillisProvider = { fixedNowMillis },
+                timeZoneProvider = { utc },
+                onError = {},
+                onCancel = { cancelled = true },
+                onScheduleSelected = {},
+            )
+        buttonDialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val livDate = buttonDialog.findViewById<LabeledInputView>(R.id.liv_schedule_date)
+        val initialDate = livDate.text
+        val btnOk = buttonDialog.findViewById<Button>(R.id.btn_schedule_ok)
+        val btnCancel = buttonDialog.findViewById<Button>(R.id.btn_schedule_cancel)
+        val tvLeft = buttonDialog.findViewById<TextView>(R.id.tv_softkey_left)
+        val tvCenter = buttonDialog.findViewById<TextView>(R.id.tv_softkey_center)
+        val tvRight = buttonDialog.findViewById<TextView>(R.id.tv_softkey_right)
+
+        btnOk.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", tvLeft.text.toString())
+        assertEquals("Select", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+
+        // LSK while button is focused is a safe no-op.
+        buttonDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(buttonDialog.isShowing)
+        assertEquals(initialDate, livDate.text)
+
+        btnCancel.requestFocus()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", tvLeft.text.toString())
+        assertEquals("Select", tvCenter.text.toString())
+        assertEquals("Cancel", tvRight.text.toString())
+
+        // RSK cancels the dialog and invokes onCancel.
+        buttonDialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(buttonDialog.isShowing)
+        assertTrue(cancelled)
     }
 
     @Test
