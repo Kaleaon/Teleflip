@@ -4000,11 +4000,22 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
                 allowCaptionAbove = true,
+                allowUncompressed = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
-                val targetChat = activeChat?.takeIf { it.id == id }
-                if (targetChat != null) {
-                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                val dispatchPhoto: (Long) -> Unit = { paidStarCount ->
+                    if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            id,
+                            path,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
+                        )
+                    } else {
                         telegramManager.sendPhoto(
                             id,
                             path,
@@ -4017,17 +4028,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
+                }
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1, onConfirm = dispatchPhoto)
                 } else {
-                    telegramManager.sendPhoto(
-                        id,
-                        path,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = replyId,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
+                    dispatchPhoto(0L)
                 }
             }
         }
@@ -4041,11 +4047,22 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 normalLabel = "📹 Send Video",
                 allowSpoiler = true,
                 allowCaptionAbove = true,
+                allowUncompressed = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
-                val targetChat = activeChat?.takeIf { it.id == id }
-                if (targetChat != null) {
-                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                val dispatchVideo: (Long) -> Unit = { paidStarCount ->
+                    if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            id,
+                            path,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
+                        )
+                    } else {
                         telegramManager.sendVideo(
                             id,
                             path,
@@ -4059,18 +4076,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
+                }
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1, onConfirm = dispatchVideo)
                 } else {
-                    telegramManager.sendVideo(
-                        id,
-                        path,
-                        0,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = replyId,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
+                    dispatchVideo(0L)
                 }
             }
         }
