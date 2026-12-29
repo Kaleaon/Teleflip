@@ -78,23 +78,29 @@ sealed class BrowserFormAction {
  * directly on the JVM without Robolectric.
  */
 object BrowserFormParser {
+    /** Maximum accepted character length for raw `inspect(i)` metadata payloads. */
+    internal const val MAX_METADATA_LENGTH = 65_536
+
     /**
      * Parses the raw string returned by `WebView.evaluateJavascript("window.__teleflip.inspect(i)")`.
-     * Accepts either a double-encoded JSON string (normal `evaluateJavascript` output)
-     * or a raw JSON object string. Returns `null` on blank, `"null"`, or malformed input.
+     * Accepts either a single-encoded JSON object string (normal `evaluateJavascript` output)
+     * or a double-encoded JSON string. Returns `null` on blank, `"null"`, oversized, or malformed input.
      */
     fun parseMetadata(rawJsResult: String?): BrowserFormElement? {
-        if (rawJsResult.isNullOrBlank()) return null
+        if (rawJsResult.isNullOrBlank() || rawJsResult.length > MAX_METADATA_LENGTH) return null
         val trimmed = rawJsResult.trim()
         if (trimmed == "null" || trimmed == "undefined") return null
 
         val unwrapped =
             when (val top = JsonParser.parseOrNull(trimmed)) {
-                is JsonValue.JsonString -> JsonParser.parseOrNull(top.value.trim())
+                is JsonValue.JsonString -> {
+                    if (top.value.length > MAX_METADATA_LENGTH) return null
+                    JsonParser.parseOrNull(top.value.trim())
+                }
                 else -> top
             }
-        val map = (unwrapped as? JsonValue.JsonObject)?.toPlainValue() ?: return null
-        return buildFormElement(map)
+        val jsonObject = unwrapped as? JsonValue.JsonObject ?: return null
+        return buildFormElement(jsonObject.entries)
     }
 
     /** Classifies parsed [element] metadata into a native click or dialog action. */
@@ -230,9 +236,18 @@ private fun normalizeRangeValue(
     }
 }
 
-private fun buildFormElement(map: Map<*, *>): BrowserFormElement {
-    val rawKind = (map["kind"] as? String).orEmpty().trim().lowercase()
-    val inputType = (map["inputType"] as? String).orEmpty().trim().lowercase()
+private fun Map<String, JsonValue>.stringField(key: String): String = (this[key] as? JsonValue.JsonString)?.value.orEmpty()
+
+private fun Map<String, JsonValue>.intField(key: String): Int? {
+    val raw = (this[key] as? JsonValue.JsonNumber)?.raw ?: return null
+    return raw.toIntOrNull() ?: raw.toDoubleOrNull()?.toInt()
+}
+
+private fun Map<String, JsonValue>.booleanField(key: String): Boolean = (this[key] as? JsonValue.JsonBoolean)?.value == true
+
+private fun buildFormElement(entries: Map<String, JsonValue>): BrowserFormElement {
+    val rawKind = entries.stringField("kind").trim().lowercase()
+    val inputType = entries.stringField("inputType").trim().lowercase()
     val kind =
         when (rawKind) {
             "text" -> if (inputType in ACTION_INPUT_TYPES) BrowserElementKind.ACTION else BrowserElementKind.TEXT
@@ -241,15 +256,15 @@ private fun buildFormElement(map: Map<*, *>): BrowserFormElement {
             "contenteditable" -> BrowserElementKind.CONTENTEDITABLE
             else -> BrowserElementKind.ACTION
         }
-    val label = (map["label"] as? String).orEmpty().trim()
-    val value = (map["value"] as? String).orEmpty()
-    val selectedIndex = (map["selectedIndex"] as? Number)?.toInt() ?: -1
-    val options = parseSelectOptions(map["options"] as? List<*>)
-    val multiple = map["multiple"] == true
-    val min = (map["min"] as? String).orEmpty().trim()
-    val max = (map["max"] as? String).orEmpty().trim()
-    val step = (map["step"] as? String).orEmpty().trim()
-    val targetToken = (map["targetToken"] as? String).orEmpty().trim()
+    val label = entries.stringField("label").trim()
+    val value = entries.stringField("value")
+    val selectedIndex = entries.intField("selectedIndex") ?: -1
+    val options = parseSelectOptions((entries["options"] as? JsonValue.JsonArray)?.items)
+    val multiple = entries.booleanField("multiple")
+    val min = entries.stringField("min").trim()
+    val max = entries.stringField("max").trim()
+    val step = entries.stringField("step").trim()
+    val targetToken = entries.stringField("targetToken").trim()
     return BrowserFormElement(
         kind = kind,
         inputType = inputType,
@@ -366,15 +381,15 @@ private fun appendEscapedChar(
     }
 }
 
-private fun parseSelectOptions(rawOptions: List<*>?): List<BrowserSelectOption> {
+private fun parseSelectOptions(rawOptions: List<JsonValue>?): List<BrowserSelectOption> {
     if (rawOptions == null) return emptyList()
-    val result = mutableListOf<BrowserSelectOption>()
+    val result = ArrayList<BrowserSelectOption>(rawOptions.size)
     for (entry in rawOptions) {
-        val optMap = entry as? Map<*, *> ?: continue
-        if (optMap["disabled"] == true) continue
-        val index = (optMap["index"] as? Number)?.toInt() ?: continue
-        val label = (optMap["label"] as? String).orEmpty().trim()
-        val selected = optMap["selected"] == true
+        val optEntries = (entry as? JsonValue.JsonObject)?.entries ?: continue
+        if (optEntries.booleanField("disabled")) continue
+        val index = optEntries.intField("index") ?: continue
+        val label = optEntries.stringField("label").trim()
+        val selected = optEntries.booleanField("selected")
         result.add(BrowserSelectOption(index = index, label = label, selected = selected))
     }
     return result

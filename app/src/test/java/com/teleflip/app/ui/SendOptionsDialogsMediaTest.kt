@@ -358,4 +358,107 @@ class SendOptionsDialogsMediaTest {
         assertTrue(cancelled.get())
         assertFalse(dialog.isShowing)
     }
+
+    @Test
+    fun deliveryMenuSendWithoutCompressionClearsAndDisablesIncompatibleToggles() {
+        var selected: MediaDeliverySelection? = null
+        dialogs.showMediaDeliveryMenu(
+            chat = chat(ChatType.DIRECT),
+            title = "Send Photo",
+            normalLabel = "📷 Send Photo",
+            allowSpoiler = true,
+            allowViewOnce = true,
+            allowCaptionAbove = true,
+            allowUncompressed = true,
+            captionPreview = "Grocery receipt",
+        ) { selected = it }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val initialLabels = visibleMenuLabels(dialog)
+        assertEquals(
+            listOf(
+                "📷 Send Photo",
+                "Send Without Compression",
+                "Hide with Spoiler",
+                "Caption Above Media",
+                "Send Silently",
+                "View Once",
+                "Schedule Send...",
+            ),
+            initialLabels,
+        )
+        assertTrue("Menu must fit on page 1 (<= 9 rows)", initialLabels.size <= 9)
+
+        // Turn ON Spoiler (2), Caption Above Media (3), Send Silently (4), View Once (5)
+        clickMenuOption(dialog, 2)
+        clickMenuOption(dialog, 3)
+        clickMenuOption(dialog, 4)
+        clickMenuOption(dialog, 5)
+
+        // Toggle Send Without Compression ON (index 1)
+        clickMenuOption(dialog, 1)
+        assertEquals("Send Without Compression", visibleMenuLabels(dialog)[0])
+        assertEquals(
+            "Original quality file; spoiler and view once disabled.",
+            dialog.findViewById<TextView>(R.id.tv_menu_subhint)?.text?.toString(),
+        )
+
+        // Clicking disabled incompatible toggles should have no effect
+        clickMenuOption(dialog, 2)
+        clickMenuOption(dialog, 3)
+        clickMenuOption(dialog, 5)
+
+        // Confirm with LSK Send
+        dialog.findViewById<TextView>(R.id.tv_softkey_left)?.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNotNull(selected)
+        assertTrue(selected!!.sendWithoutCompression)
+        assertTrue(selected!!.disableNotification)
+        assertFalse(selected!!.hasSpoiler)
+        assertFalse(selected!!.showCaptionAboveMedia)
+        assertFalse(selected!!.isViewOnce)
+    }
+
+    @Test
+    fun deliveryMenuHidesSendWithoutCompressionForNonMediaMenus() {
+        dialogs.showMediaDeliveryMenu(
+            chat = chat(ChatType.DIRECT),
+            title = "Send Poll",
+            normalLabel = "📊 Send Poll",
+            allowSpoiler = false,
+        ) {}
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        assertFalse(visibleMenuLabels(dialog).contains("Send Without Compression"))
+    }
+
+    @Test
+    fun formatMediaDeliveryToastDescribesUncompressedSends() {
+        assertEquals(
+            "Sending photo without compression: receipt.png",
+            formatMediaDeliveryToast("photo", "receipt.png", MediaDeliverySelection(sendWithoutCompression = true)),
+        )
+        assertEquals(
+            "Sending video silently without compression: clip.mp4",
+            formatMediaDeliveryToast(
+                "video",
+                "clip.mp4",
+                MediaDeliverySelection(disableNotification = true, sendWithoutCompression = true),
+            ),
+        )
+        assertEquals(
+            "Scheduling photo without compression…",
+            formatMediaDeliveryToast(
+                "photo",
+                null,
+                MediaDeliverySelection(
+                    schedulingState = TdApi.MessageSchedulingStateSendAtDate(123456, 0),
+                    sendWithoutCompression = true,
+                ),
+            ),
+        )
+    }
 }

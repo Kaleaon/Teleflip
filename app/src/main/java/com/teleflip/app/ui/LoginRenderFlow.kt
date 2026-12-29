@@ -424,6 +424,7 @@ class LoginRenderFlow(
                         return@doSubmit
                     }
                     btnSubmit.isEnabled = false
+                    actionsB.updateLoginFocusChain()
                     btnSubmit.setText(R.string.ui_loginrenderflow_sending)
                     tvStatus.setLoginStatus(
                         activity,
@@ -455,6 +456,7 @@ class LoginRenderFlow(
                         is AuthState.WaitPasswordRecoveryCode -> stateA.telegramManager().recoverPassword(text)
                         else -> {
                             btnSubmit.isEnabled = true
+                            actionsB.updateLoginFocusChain()
                             progressLogin?.visibility = View.GONE
                         }
                     }

@@ -563,8 +563,12 @@ class MessageModelFlow(
     private fun applyAttributionFields(
         model: MessageModel,
         msg: TdApi.Message,
-    ): MessageModel =
-        model.copy(
+    ): MessageModel {
+        val forwardNav = extractForwardNavIds(msg.forwardInfo)
+        return model.copy(
+            forwardSourceChatId = forwardNav.sourceChatId,
+            forwardSourceMessageId = forwardNav.sourceMessageId,
+            forwardOriginUserId = forwardNav.originUserId,
             authorSignature = msg.authorSignature.orEmpty(),
             senderTag = msg.senderTag.orEmpty(),
             paidMessageStarCount = msg.paidMessageStarCount,
@@ -605,6 +609,7 @@ class MessageModelFlow(
                     resolveCachedSenderName(sender)
                 },
         )
+    }
 
     private fun resolveCachedSenderName(sender: TdApi.MessageSender?): String =
         when (sender) {
@@ -975,3 +980,38 @@ private fun extractDurationSeconds(
         is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
         else -> 0
     }
+
+private data class ForwardNavIds(
+    val sourceChatId: Long = 0L,
+    val sourceMessageId: Long = 0L,
+    val originUserId: Long = 0L,
+)
+
+private fun extractForwardNavIds(forwardInfo: TdApi.MessageForwardInfo?): ForwardNavIds {
+    if (forwardInfo == null) return ForwardNavIds()
+    val originUserId = (forwardInfo.origin as? TdApi.MessageOriginUser)?.senderUserId ?: 0L
+    val (sourceChatId, sourceMessageId) = extractForwardChatAndMessageIds(forwardInfo.source, forwardInfo.origin)
+    return ForwardNavIds(
+        sourceChatId = sourceChatId,
+        sourceMessageId = sourceMessageId,
+        originUserId = originUserId,
+    )
+}
+
+private fun extractForwardChatAndMessageIds(
+    source: TdApi.ForwardSource?,
+    origin: TdApi.MessageOrigin?,
+): Pair<Long, Long> {
+    val exactSource = source?.takeIf { it.chatId != 0L && it.messageId != 0L }
+    if (exactSource != null) return exactSource.chatId to exactSource.messageId
+    val channel = origin as? TdApi.MessageOriginChannel
+    if (channel != null && channel.chatId != 0L && channel.messageId != 0L) {
+        return channel.chatId to channel.messageId
+    }
+    val chatId =
+        source?.chatId?.takeIf { it != 0L }
+            ?: channel?.chatId?.takeIf { it != 0L }
+            ?: (origin as? TdApi.MessageOriginChat)?.senderChatId?.takeIf { it != 0L }
+            ?: 0L
+    return chatId to 0L
+}

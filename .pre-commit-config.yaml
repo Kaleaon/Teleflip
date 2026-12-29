@@ -1,7 +1,8 @@
-# CI / dev-machine route: these hooks run the Gradle checks.
-# They do NOT run on the maintainer VM — the Gradle daemon never accepts
-# connections there, so local verification uses the off-Gradle CLIs and
-# the manual SDK pipeline instead; see AGENTS.md sections 1, 2 and 4.
+# CI / dev-machine route: ktlint, detekt, and android-lint run Gradle checks.
+# Those Gradle hooks do NOT run on the maintainer VM — the Gradle daemon never
+# accepts connections there, whereas gitleaks, pre-commit-hooks, and the Python
+# and shell guardrail hooks (verify-release-config, i18n-guardrails) run locally
+# without Gradle; see AGENTS.md sections 1-4.
 # Keep the Gradle entries: CI runs them.
 repos:
   - repo: https://github.com/gitleaks/gitleaks
@@ -17,6 +18,18 @@ repos:
       - id: check-merge-conflict
   - repo: local
     hooks:
+      - id: verify-release-config
+        name: Verify release config
+        entry: ./scripts/verify-release-config.sh
+        language: system
+        pass_filenames: false
+        files: ^(app/build\.gradle|scripts/verify-release-config\.sh)$
+      - id: i18n-guardrails
+        name: i18n guardrails
+        entry: python3 scripts/check_i18n_guardrails.py
+        language: system
+        pass_filenames: false
+        files: ^(app/src/main/res/layout/.*\.xml|app/src/main/java/com/teleflip/app/ui/.*\.kt|scripts/check_i18n_guardrails\.py)$
       - id: ktlint
         name: Ktlint
         entry: ./gradlew ktlintCheck

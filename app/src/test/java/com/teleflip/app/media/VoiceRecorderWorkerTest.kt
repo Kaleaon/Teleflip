@@ -24,9 +24,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -201,6 +203,101 @@ class VoiceRecorderWorkerTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun amplitudePolling_runsOffMainThread_excludesPausedPeriods_andEncodesWaveform() {
+        val tempDir = Files.createTempDirectory("voice_worker_waveform").toFile()
+        try {
+            val mainThread = Looper.getMainLooper().thread
+            val amplitudeThreads = CopyOnWriteArrayList<Thread>()
+            val amplitudeCalls = AtomicInteger(0)
+            val pausedFlag = AtomicBoolean(false)
+            val calledWhilePaused = AtomicBoolean(false)
+            val sampleSequence = intArrayOf(4_000, 12_000, 24_000, 8_000, 16_000, 32_000)
+
+            val mockMediaRecorder =
+                mock(MediaRecorder::class.java).apply {
+                    doAnswer { invocation ->
+                        File(invocation.getArgument<String>(0)).writeBytes(ByteArray(256) { 2 })
+                        null
+                    }.`when`(this).setOutputFile(anyString())
+                    doAnswer {
+                        amplitudeThreads.add(Thread.currentThread())
+                        if (pausedFlag.get()) {
+                            calledWhilePaused.set(true)
+                        }
+                        val idx = amplitudeCalls.getAndIncrement()
+                        sampleSequence[idx.coerceAtMost(sampleSequence.lastIndex)]
+                    }.`when`(this).maxAmplitude
+                    doAnswer {
+                        pausedFlag.set(true)
+                        null
+                    }.`when`(this).pause()
+                    doAnswer {
+                        pausedFlag.set(false)
+                        null
+                    }.`when`(this).resume()
+                }
+
+            val recorder =
+                VoiceRecorder(mock(Context::class.java)).apply {
+                    mediaRecorderFactory = { mockMediaRecorder }
+                    outputDirProvider = { tempDir }
+                }
+
+            val (startedOk, _) = awaitBooleanCallback { cb -> recorder.startRecording(onTick = {}, onStarted = cb) }
+            assertTrue(startedOk)
+
+            // Advance main looper to trigger periodic polling while active
+            shadowOf(Looper.getMainLooper()).idleFor(350, TimeUnit.MILLISECONDS)
+
+            val (pausedOk, _) = awaitBooleanCallback { cb -> recorder.pauseRecording(cb) }
+            assertTrue(pausedOk)
+            val countAtPause = amplitudeCalls.get()
+            assertTrue("Expected amplitude samples before pause", countAtPause >= 2)
+
+            // Advance main looper while paused: polling must stay paused
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+            assertEquals("No amplitude samples should be taken while paused", countAtPause, amplitudeCalls.get())
+            assertFalse("getMaxAmplitude must not be called while paused", calledWhilePaused.get())
+
+            val (resumedOk, _) = awaitBooleanCallback { cb -> recorder.resumeRecording(cb) }
+            assertTrue(resumedOk)
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
+
+            val stopLatch = CountDownLatch(1)
+            val recordingRef = AtomicReference<VoiceRecording?>()
+            recorder.stopRecording { rec ->
+                recordingRef.set(rec)
+                stopLatch.countDown()
+            }
+            awaitLatchAndIdleMain(stopLatch)
+
+            val recording = recordingRef.get()
+            assertNotNull(recording)
+            assertTrue("Expected non-empty encoded waveform", recording!!.waveform.isNotEmpty())
+            assertTrue("Expected amplitude samples after resume", amplitudeCalls.get() > countAtPause)
+            assertTrue(
+                "All getMaxAmplitude calls must execute off main thread",
+                amplitudeThreads.isNotEmpty() && amplitudeThreads.none { it == mainThread },
+            )
+            assertFalse("getMaxAmplitude must never run while paused", calledWhilePaused.get())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun voiceRecording_equalsAndHashCodeUseWaveformContent() {
+        val file = File("/tmp/sample.m4a")
+        val first = VoiceRecording(file, 3, byteArrayOf(0x1F, 0x2A))
+        val same = VoiceRecording(file, 3, byteArrayOf(0x1F, 0x2A))
+        val different = VoiceRecording(file, 3, byteArrayOf(0x1F, 0x2B))
+
+        assertEquals(first, same)
+        assertEquals(first.hashCode(), same.hashCode())
+        assertNotEquals(first, different)
     }
 
     private fun awaitLatchAndIdleMain(latch: CountDownLatch) {

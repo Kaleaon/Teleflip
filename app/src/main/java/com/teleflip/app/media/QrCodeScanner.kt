@@ -58,6 +58,10 @@ class QrCodeScanner(
 
     @Volatile internal var imageReader: ImageReader? = null
 
+    @Volatile internal var cameraThread: HandlerThread? = null
+
+    private var cameraHandler: Handler? = null
+
     internal var cameraIdListProvider: () -> Array<String> = {
         cameraManager()?.cameraIdList ?: emptyArray()
     }
@@ -103,7 +107,7 @@ class QrCodeScanner(
         builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
         session.capture(builder.build(), null, handler)
     }
-    internal var cameraHandlerProvider: () -> Handler = { sharedCameraHandler }
+    internal var cameraHandlerProvider: () -> Handler = { ensureCameraHandlerOnWorker() }
     internal var workerExecutor: ExecutorService = sharedWorkerExecutor
     internal var decodeExecutor: ExecutorService = sharedDecodeExecutor
     internal var timeProvider: () -> Long = System::currentTimeMillis
@@ -217,13 +221,15 @@ class QrCodeScanner(
         if (sessionId.get() != mySession) return false
         val cameraId = preferredRearCameraId() ?: return false
         val characteristics = runCatching { cameraCharacteristicsProvider(cameraId) }.getOrNull()
-        val device = openRearCamera(cameraId, mySession) ?: return false
-        if (sessionId.get() != mySession) {
-            runCatching { device.close() }
+        val handler = cameraHandlerProvider()
+        val device = openRearCamera(cameraId, mySession, handler)
+        if (device == null || sessionId.get() != mySession) {
+            runCatching { device?.close() }
+            releaseCameraOnWorker()
             return false
         }
         cameraDevice = device
-        return configureAndStartPreviewOnWorker(mySession, device, characteristics, holder)
+        return configureAndStartPreviewOnWorker(mySession, device, characteristics, holder, handler)
     }
 
     private fun configureAndStartPreviewOnWorker(
@@ -231,6 +237,7 @@ class QrCodeScanner(
         device: CameraDevice,
         characteristics: CameraCharacteristics?,
         holder: SurfaceHolder,
+        handler: Handler,
     ): Boolean =
         try {
             val previewSurface = holder.surface
@@ -239,7 +246,6 @@ class QrCodeScanner(
                 false
             } else {
                 configurePreviewSizeAndAf(characteristics)
-                val handler = cameraHandlerProvider()
                 val reader = imageReaderFactory(previewWidth, previewHeight, ImageFormat.YUV_420_888, IMAGE_READER_MAX_IMAGES)
                 imageReader = reader
                 activePreviewSurface = previewSurface
@@ -313,6 +319,32 @@ class QrCodeScanner(
         activeAfMode = null
         supportsAutoFocus = false
         luminanceBuffer = null
+        val thread = cameraThread
+        cameraThread = null
+        cameraHandler = null
+        if (thread != null) {
+            runCatching { thread.quitSafely() }
+        }
+    }
+
+    private fun ensureCameraHandlerOnWorker(): Handler {
+        val existingHandler = cameraHandler
+        val existingThread = cameraThread
+        if (existingHandler != null && existingThread != null && existingThread.isAlive) {
+            return existingHandler
+        }
+        if (existingThread != null) {
+            runCatching { existingThread.quitSafely() }
+        }
+        val thread =
+            HandlerThread("QrCodeScannerCamera").apply {
+                isDaemon = true
+                start()
+            }
+        val handler = Handler(thread.looper)
+        cameraThread = thread
+        cameraHandler = handler
+        return handler
     }
 
     private fun onImageAvailable(
@@ -430,6 +462,7 @@ class QrCodeScanner(
     private fun openRearCamera(
         cameraId: String,
         mySession: Int,
+        handler: Handler,
     ): CameraDevice? {
         val openedRef = AtomicReference<CameraDevice?>(null)
         val latch = CountDownLatch(1)
@@ -465,7 +498,7 @@ class QrCodeScanner(
                 }
             }
         return try {
-            cameraOpener(cameraId, callback, cameraHandlerProvider())
+            cameraOpener(cameraId, callback, handler)
             if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
                 Log.e(TAG, "Timed out waiting for camera $cameraId to open")
                 runCatching { openedRef.getAndSet(null)?.close() }
@@ -561,15 +594,6 @@ class QrCodeScanner(
 
         private val sharedDecodeExecutor: ExecutorService =
             IdleTimeoutExecutors.newSingleThreadExecutor("QrCodeScannerDecodeWorker")
-
-        private val sharedCameraHandler: Handler by lazy {
-            val thread =
-                HandlerThread("QrCodeScannerCamera").apply {
-                    isDaemon = true
-                    start()
-                }
-            Handler(thread.looper)
-        }
 
         val requiredPermissions: Array<String> = arrayOf(Manifest.permission.CAMERA)
 

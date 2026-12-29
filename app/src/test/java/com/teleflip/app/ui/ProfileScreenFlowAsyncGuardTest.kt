@@ -21,6 +21,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.anyBoolean
+import org.mockito.Mockito.anyInt
 import org.mockito.Mockito.anyLong
 import org.mockito.Mockito.anyString
 import org.mockito.Mockito.doAnswer
@@ -53,6 +54,10 @@ class ProfileScreenFlowAsyncGuardTest {
     private var saveContactCallback: ((Boolean, String?) -> Unit)? = null
     private var removeContactCallback: ((Boolean, String?) -> Unit)? = null
     private var muteCallback: ((Boolean) -> Unit)? = null
+    private var groupsInCommonUserId: Long? = null
+    private var groupsInCommonCallback: ((List<ChatModel>, String?) -> Unit)? = null
+    private val openedConversations = mutableListOf<ChatModel>()
+    private val notifications = mutableListOf<Pair<String, Boolean>>()
 
     @Before
     fun setUp() {
@@ -101,6 +106,13 @@ class ProfileScreenFlowAsyncGuardTest {
             muteCallback = invocation.arguments[3] as ((Boolean) -> Unit)?
             null
         }.`when`(muteDialogs).showChatMuteDialog(anyLong(), anyBoolean(), anyString(), anyKotlin())
+
+        doAnswer { invocation ->
+            groupsInCommonUserId = invocation.arguments[0] as Long
+            @Suppress("UNCHECKED_CAST")
+            groupsInCommonCallback = invocation.arguments[3] as (List<ChatModel>, String?) -> Unit
+            null
+        }.`when`(telegramManager).loadGroupsInCommon(anyLong(), anyLong(), anyInt(), anyKotlin())
     }
 
     @After
@@ -136,13 +148,13 @@ class ProfileScreenFlowAsyncGuardTest {
             actions =
                 ProfileScreenActions(
                     commitActiveInputEngines = {},
-                    openConversation = {},
+                    openConversation = { openedConversations.add(it) },
                     showChatListScreen = {},
                     rebuildProfileFocusChain = { focusChainRebuildCount++ },
                     updateActiveCallOverlay = { overlayUpdateCount++ },
                     formatAutoDeleteTimer = { "Off" },
                     showSelfDestructTimerMenu = {},
-                    notify = { _, _ -> },
+                    notify = { msg, isError -> notifications.add(msg to isError) },
                 ),
             dialogs =
                 ProfileScreenDialogs(
@@ -168,20 +180,25 @@ class ProfileScreenFlowAsyncGuardTest {
             isMuted = false,
         )
 
-    private fun sampleProfile(isContact: Boolean = false): ChatProfile =
+    private fun sampleProfile(
+        isContact: Boolean = false,
+        groupInCommonCount: Int = 0,
+        chatType: ChatType = ChatType.DIRECT,
+    ): ChatProfile =
         ChatProfile(
             chatId = 42L,
             title = "Alice Updated",
-            chatType = ChatType.DIRECT,
+            chatType = chatType,
             statusText = "online",
             username = "@alice",
             phoneNumber = "+15550101",
             bio = "Hello world",
             isMuted = false,
-            userId = 42L,
+            userId = if (chatType == ChatType.DIRECT) 42L else 0L,
             firstName = "Alice",
             lastName = "Updated",
             isContact = isContact,
+            groupInCommonCount = groupInCommonCount,
         )
 
     private fun resetSoftkeysToDialogSentinel() {
@@ -477,6 +494,110 @@ class ProfileScreenFlowAsyncGuardTest {
         muteCallback!!.invoke(false)
         assertEquals("🔔 Notifications: Muted", btnToggleMute.text.toString())
         assertEquals("DialogLeft", tvLeft.text.toString())
+    }
+
+    @Test
+    fun groupsInCommon_directWithSharedGroups_showsButtonUpdatesSoftkeysAndOpensSelectedGroup() {
+        createFlow().renderProfileScreen(sampleChat())
+        shadowOf(Looper.getMainLooper()).idle()
+        val root = currentBinding!!.rootView
+        val btnGroups = root.findViewById<Button>(R.id.btn_profile_groups_in_common)
+
+        assertEquals(View.GONE, btnGroups.visibility)
+
+        loadProfileCallback!!.invoke(sampleProfile(groupInCommonCount = 3))
+
+        assertEquals(View.VISIBLE, btnGroups.visibility)
+        assertEquals("Groups in Common (3)", btnGroups.text.toString())
+        assertTrue(currentBinding!!.profileFocusControls.contains(btnGroups))
+
+        btnGroups.requestFocus()
+        assertEquals("Open", tvLeft.text.toString())
+        assertEquals("Open", tvCenter.text.toString())
+        assertEquals("Back", tvRight.text.toString())
+
+        btnGroups.performClick()
+        assertEquals(42L, groupsInCommonUserId)
+        assertNotNull("loadGroupsInCommon callback should be captured", groupsInCommonCallback)
+
+        val sharedGroup =
+            ChatModel(
+                id = -10055L,
+                title = "Weekend Hikers",
+                lastMessage = "",
+                time = "",
+                unreadCount = 0,
+                avatarLetters = "WH",
+                chatType = ChatType.GROUP,
+            )
+        groupsInCommonCallback!!.invoke(listOf(sharedGroup), null)
+
+        val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+        assertNotNull("OptionsMenuDialog should open with shared groups", dialog)
+        val firstOption = dialog!!.getFocusedOption()
+        assertNotNull(firstOption)
+        assertEquals("Weekend Hikers", firstOption!!.title)
+        firstOption.action()
+
+        assertEquals(listOf(sharedGroup), openedConversations)
+    }
+
+    @Test
+    fun groupsInCommon_hiddenWhenCountZeroOrGroupProfile() {
+        createFlow().renderProfileScreen(sampleChat())
+        shadowOf(Looper.getMainLooper()).idle()
+        val directBtn = currentBinding!!.rootView.findViewById<Button>(R.id.btn_profile_groups_in_common)
+        loadProfileCallback!!.invoke(sampleProfile(groupInCommonCount = 0))
+        assertEquals(View.GONE, directBtn.visibility)
+
+        val groupChat = sampleChat().copy(id = -10099L, title = "Flip Group", chatType = ChatType.GROUP)
+        createFlow().renderProfileScreen(groupChat)
+        shadowOf(Looper.getMainLooper()).idle()
+        val groupBtn = currentBinding!!.rootView.findViewById<Button>(R.id.btn_profile_groups_in_common)
+        loadProfileCallback!!.invoke(sampleProfile(groupInCommonCount = 4, chatType = ChatType.GROUP))
+        assertEquals(View.GONE, groupBtn.visibility)
+    }
+
+    @Test
+    fun groupsInCommon_errorEmptyAndUnboundGuards() {
+        createFlow().renderProfileScreen(sampleChat())
+        shadowOf(Looper.getMainLooper()).idle()
+        val btnGroups = currentBinding!!.rootView.findViewById<Button>(R.id.btn_profile_groups_in_common)
+        loadProfileCallback!!.invoke(sampleProfile(groupInCommonCount = 2))
+
+        // Error notifies and does not show dialog
+        btnGroups.performClick()
+        groupsInCommonCallback!!.invoke(emptyList(), "Network unavailable")
+        assertEquals(1, notifications.size)
+        assertTrue(notifications[0].second)
+        assertEquals(null, ShadowDialog.getLatestDialog())
+
+        // Empty notifies non-error and does not show dialog
+        btnGroups.performClick()
+        groupsInCommonCallback!!.invoke(emptyList(), null)
+        assertEquals(2, notifications.size)
+        assertFalse(notifications[1].second)
+        assertEquals(null, ShadowDialog.getLatestDialog())
+
+        // Unbound callback does not notify or show dialog
+        btnGroups.performClick()
+        currentBinding!!.unbind()
+        groupsInCommonCallback!!.invoke(
+            listOf(
+                ChatModel(
+                    id = -10077L,
+                    title = "Late Group",
+                    lastMessage = "",
+                    time = "",
+                    unreadCount = 0,
+                    avatarLetters = "LG",
+                    chatType = ChatType.GROUP,
+                ),
+            ),
+            null,
+        )
+        assertEquals(2, notifications.size)
+        assertEquals(null, ShadowDialog.getLatestDialog())
     }
 
     @Suppress("UNCHECKED_CAST")
