@@ -289,7 +289,8 @@ class UndoFlow(
         val isProtectedScreen =
             screen == Screen.PASSCODE_LOCK ||
                 screen == Screen.LOGIN ||
-                screen == Screen.IN_CALL
+                screen == Screen.IN_CALL ||
+                screen == Screen.GROUP_VOICE_CHAT
         val shouldShow =
             state != null &&
                 host.activeDialogCount() <= 0 &&

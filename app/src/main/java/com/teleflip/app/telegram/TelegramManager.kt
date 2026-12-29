@@ -241,6 +241,12 @@ class TelegramManager(
     val activeLiveShares: StateFlow<List<com.teleflip.app.model.ActiveLiveShare>> =
         _activeLiveShares.asStateFlow()
 
+    private val _activeGroupCall = MutableStateFlow<com.teleflip.app.model.ActiveGroupCall?>(null)
+    val activeGroupCall: StateFlow<com.teleflip.app.model.ActiveGroupCall?> = _activeGroupCall.asStateFlow()
+
+    private val _groupCallSummaries = MutableStateFlow<Map<Int, com.teleflip.app.model.GroupCallSummary>>(emptyMap())
+    val groupCallSummaries: StateFlow<Map<Int, com.teleflip.app.model.GroupCallSummary>> = _groupCallSummaries.asStateFlow()
+
     // B5 chat wallpaper: each chat's current background, from
     // TdApi.Chat.background and UpdateChatBackground. A chat with no
     // entry (or a null background) paints the palette colour.
@@ -393,9 +399,19 @@ class TelegramManager(
     // these stubs keep the original signatures. _activeCall and
     // the missed-call state above stay here (tests reflect on
     // _activeCall) and reach the flow as shared-state seams.
-    val hasOngoingCall: Boolean get() = callFlow.hasOngoingCall
+    val hasOngoingCall: Boolean get() = callFlow.hasOngoingCall || hasOngoingGroupCall
 
-    fun onCallAudioServiceStopped() = callFlow.onCallAudioServiceStopped()
+    val hasOngoingGroupCall: Boolean
+        get() = groupCallFlowDelegate.isInitialized() && groupCallFlow.hasOngoingGroupCall
+
+    val groupCalls: GroupCallFlow get() = groupCallFlow
+
+    fun onCallAudioServiceStopped() {
+        callFlow.onCallAudioServiceStopped()
+        if (groupCallFlowDelegate.isInitialized()) {
+            groupCallFlow.onCallAudioServiceStopped()
+        }
+    }
 
     val features = TelegramFeatures(::sendFeatureRequest, ::parseFormattedText)
 
@@ -3251,6 +3267,9 @@ class TelegramManager(
             if (callFlowDelegate.isInitialized()) {
                 callFlow.onTrimMemory(level)
             }
+            if (groupCallFlowDelegate.isInitialized()) {
+                groupCallFlow.onTrimMemory(level)
+            }
             forumTopicsCache.clear()
             if (directMessagesTopicsFlowDelegate.isInitialized()) {
                 directMessagesTopicsFlow.clear()
@@ -3844,7 +3863,12 @@ class TelegramManager(
 
     // Route the discard back through this stub (the pre-slice-113
     // self-call) so callers/tests observing discardCall see it.
-    fun endCurrentCall() = callFlow.endCurrentCall { callId, durationSec -> discardCall(callId, durationSec) }
+    fun endCurrentCall() {
+        if (groupCallFlowDelegate.isInitialized() && groupCallFlow.hasOngoingGroupCall) {
+            groupCallFlow.leaveGroupCall()
+        }
+        callFlow.endCurrentCall { callId, durationSec -> discardCall(callId, durationSec) }
+    }
 
     fun stopDialTone() = callFlow.stopDialTone()
 
@@ -4139,7 +4163,12 @@ class TelegramManager(
             setIsClosingClient = { closing -> isClosingClient = closing },
             setReconnectPending = { pending -> reconnectPending = pending },
             currentUser = _currentUser,
-            clearCallFlowSession = { callFlow.clearCallSession() },
+            clearCallFlowSession = {
+                callFlow.clearCallSession()
+                if (groupCallFlowDelegate.isInitialized()) {
+                    groupCallFlow.clearSession()
+                }
+            },
             clearPaidMediaQuotes = { paymentsFlow.clearPaidMediaQuotes() },
             clearAllChatActions = { clearAllChatActions() },
             clearAccountScopedState = { clearAccountScopedState() },
@@ -4184,6 +4213,10 @@ class TelegramManager(
             applyDirectMessagesTopic = { topic -> directMessagesTopicsFlow.applyDirectMessagesTopicUpdate(topic) },
             handleCallSignalingData = { callId, data -> callFlow.handleCallSignalingData(callId, data) },
             handleCallUpdate = { call -> handleCallUpdate(call) },
+            handleGroupCallUpdate = { groupCall -> groupCallFlow.handleGroupCallUpdate(groupCall) },
+            handleGroupCallParticipantUpdate = { groupCallId, participant ->
+                groupCallFlow.handleGroupCallParticipantUpdate(groupCallId, participant)
+            },
             applyChatActiveStories = { active -> applyChatActiveStories(active) },
             updateUserCache = { user -> updateUserCache(user) },
             applyUserStatus = { userId, status -> applyUserStatus(userId, status) },
@@ -5272,10 +5305,38 @@ class TelegramManager(
                 callTaskDispatcher = callTaskDispatcher,
                 tonePlayerFactory = tonePlayerFactory,
                 protocolProvider = protocolProvider,
+                hasOngoingGroupCall = { hasOngoingGroupCall },
             )
         }
 
     private val callFlow get() = callFlowDelegate.value
+
+    private val groupCallFlowDelegate =
+        lazy {
+            GroupCallFlow(
+                context = context,
+                scope = scope,
+                tag = tag,
+                activeGroupCall = _activeGroupCall,
+                groupCallSummaries = _groupCallSummaries,
+                userCache = userCache,
+                chatMap = chatMap,
+                tdClient = { tdClient },
+                currentUserId = { _currentUser.value?.userId ?: 0L },
+                hasOngoingOneToOneCall = {
+                    callFlowDelegate.isInitialized() &&
+                        _activeCall.value?.state?.let {
+                            it != com.teleflip.app.model.CallState.ERROR && it != com.teleflip.app.model.CallState.DISCARDED
+                        } == true
+                },
+                reportOperationError = { message -> reportOperationError(message) },
+                transportFactory = { ctx -> com.teleflip.app.calls.NtgGroupCallTransport(ctx) },
+                audioFactory = audioFactory,
+                callTaskDispatcher = callTaskDispatcher,
+            )
+        }
+
+    private val groupCallFlow get() = groupCallFlowDelegate.value
 
     internal val hasActiveCallTransportForTesting: Boolean
         get() = callFlowDelegate.isInitialized() && callFlow.hasActiveTransportForTesting

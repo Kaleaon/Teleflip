@@ -119,6 +119,8 @@ class UpdateDispatchFlow(
     private val applySecretChatState: (TdApi.SecretChat) -> Unit = {},
     private val onMessagePinPreviewSync: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
     private val handleDefaultReactionTypeUpdated: (TdApi.ReactionType?) -> Unit = {},
+    private val handleGroupCallUpdate: (TdApi.GroupCall) -> Unit = {},
+    private val handleGroupCallParticipantUpdate: (Int, TdApi.GroupCallParticipant) -> Unit = { _, _ -> },
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -158,6 +160,13 @@ class UpdateDispatchFlow(
             }
             TdApi.UpdateSecretChat.CONSTRUCTOR -> {
                 (obj as TdApi.UpdateSecretChat).secretChat?.let { applySecretChatState(it) }
+            }
+            TdApi.UpdateGroupCall.CONSTRUCTOR -> {
+                (obj as TdApi.UpdateGroupCall).groupCall?.let { handleGroupCallUpdate(it) }
+            }
+            TdApi.UpdateGroupCallParticipant.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateGroupCallParticipant
+                update.participant?.let { handleGroupCallParticipantUpdate(update.groupCallId, it) }
             }
             TdApi.SecretChat.CONSTRUCTOR -> {
                 applySecretChatState(obj as TdApi.SecretChat)
@@ -1229,11 +1238,19 @@ private fun applyVideoChat(
     update: TdApi.UpdateChatVideoChat,
 ) {
     val state = videoChatStateOf(update.videoChat)
+    val groupCallId = videoChatGroupCallIdOf(update.videoChat)
     val hasDefaultParticipant = videoChatHasDefaultParticipantOf(update.videoChat)
     mutateChat(update.chatId) {
-        if (it.videoChatState != state || it.videoChatHasDefaultParticipant != hasDefaultParticipant) {
+        if (it.videoChatState != state ||
+            it.videoChatGroupCallId != groupCallId ||
+            it.videoChatHasDefaultParticipant != hasDefaultParticipant
+        ) {
             it.withSecondaryMetadata { meta ->
-                meta.copy(videoChatState = state, videoChatHasDefaultParticipant = hasDefaultParticipant)
+                meta.copy(
+                    videoChatState = state,
+                    videoChatGroupCallId = groupCallId,
+                    videoChatHasDefaultParticipant = hasDefaultParticipant,
+                )
             }
         } else {
             it

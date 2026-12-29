@@ -139,6 +139,7 @@ class TelegramStateActionsC(
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
+@Suppress("LongParameterList")
 class TelegramStateSiblings(
     val sessionBackupDialogs: () -> SessionBackupDialogs,
     val selfUpdateReportFlow: () -> SelfUpdateReportFlow,
@@ -148,6 +149,8 @@ class TelegramStateSiblings(
     val undoFlow: () -> UndoFlow,
     val pendingUndoController: () -> PendingActionUndoController,
     val inCallScreen: () -> InCallScreen,
+    val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
+    val updateVoiceChatBanner: ((ChatModel) -> Unit)? = null,
 )
 
 /**
@@ -186,6 +189,7 @@ class TelegramStateFlow(
     private var lastAppliedPaidMessageChatId: Long? = null
     private var lastAppliedPaidMessageStarCount: Long? = null
     private var notificationPermissionRequested: Boolean = false
+    private var lastHandledGroupCallId: Int? = null
 
     fun observeTelegramState() {
         siblings.undoFlow().startCollecting()
@@ -199,6 +203,7 @@ class TelegramStateFlow(
                 launchSavedMessagesCollectors()
                 launchDownloadProgressCollector()
                 launchActiveCallCollector()
+                launchGroupVoiceChatCollectors()
                 launchPaidMessageCollectors()
             }
         }
@@ -1001,6 +1006,50 @@ class TelegramStateFlow(
             if (stateA.currentScreen() == Screen.IN_CALL) {
                 if (stateB.activeChat() != null) {
                     actionsA.openConversation(stateB.activeChat()!!)
+                } else {
+                    actionsA.showChatListScreen()
+                }
+            } else {
+                actionsC.restoreCurrentScreenSoftkeys()
+            }
+        }
+    }
+
+    private fun CoroutineScope.launchGroupVoiceChatCollectors() {
+        launch {
+            stateA.telegramManager().activeGroupCall.collectLatest { call ->
+                handleActiveGroupCall(call)
+            }
+        }
+        launch {
+            stateA.telegramManager().groupCallSummaries.collectLatest {
+                val chat = stateB.activeChat()
+                if (stateA.currentScreen() == Screen.CONVERSATION && chat != null) {
+                    siblings.updateVoiceChatBanner?.invoke(chat)
+                }
+            }
+        }
+    }
+
+    private fun handleActiveGroupCall(call: com.teleflip.app.model.ActiveGroupCall?) {
+        val screen = siblings.groupVoiceChatScreen?.invoke() ?: return
+        if (call != null && call.isOngoing) {
+            if (stateA.currentScreen() == Screen.GROUP_VOICE_CHAT) {
+                screen.updateGroupVoiceChatUI(call)
+            } else if (lastHandledGroupCallId != call.groupCallId) {
+                lastHandledGroupCallId = call.groupCallId
+                screen.showGroupVoiceChatScreen(call)
+            } else {
+                actionsC.updateActiveCallOverlay()
+            }
+        } else {
+            lastHandledGroupCallId = null
+            screen.cleanup()
+            actionsC.updateActiveCallOverlay()
+            if (stateA.currentScreen() == Screen.GROUP_VOICE_CHAT) {
+                val chat = stateB.activeChat()
+                if (chat != null) {
+                    actionsA.openConversation(chat)
                 } else {
                     actionsA.showChatListScreen()
                 }

@@ -47,9 +47,11 @@ class KeyDispatchState(
     val softkeyManager: () -> SoftkeyManager,
 )
 
+@Suppress("LongParameterList")
 class KeyDispatchFlows(
     val telegramManager: () -> TelegramManager,
     val inCallScreen: () -> InCallScreen,
+    val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
     val focusNavigationFlow: () -> FocusNavigationFlow,
     val conversationDpadFlow: () -> ConversationDpadFlow,
     val conversationKeypadSoftkeyFlow: () -> ConversationKeypadSoftkeyFlow,
@@ -403,14 +405,23 @@ class KeyDispatchFlow(
      * key, so no tap/hold classification starts.
      */
     private fun handleLiveCallKey(): Boolean {
-        val call = flows.telegramManager().activeCall.value ?: return false
-        if (call.state == CallState.DISCARDED || call.state == CallState.ERROR) return false
-        if (!call.isOutgoing && call.state == CallState.PENDING) {
-            flows.inCallScreen().acceptAudioCall(call.callId)
-        } else if (state.currentScreen() != Screen.IN_CALL) {
-            flows.inCallScreen().returnToCall()
+        val call = flows.telegramManager().activeCall.value
+        if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
+            if (!call.isOutgoing && call.state == CallState.PENDING) {
+                flows.inCallScreen().acceptAudioCall(call.callId)
+            } else if (state.currentScreen() != Screen.IN_CALL) {
+                flows.inCallScreen().returnToCall()
+            }
+            return true
         }
-        return true
+        val groupCall = flows.telegramManager().activeGroupCall.value
+        if (groupCall != null && groupCall.isOngoing) {
+            if (state.currentScreen() != Screen.GROUP_VOICE_CHAT) {
+                flows.groupVoiceChatScreen?.invoke()?.returnToGroupCall()
+            }
+            return true
+        }
+        return false
     }
 
     /**
