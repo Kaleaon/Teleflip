@@ -8006,4 +8006,65 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesPreminetToSealedPptCompanions() {
+        // The next application types were missing: a
+        // Preminet, PreviewSystems Box, Proteus magazine,
+        // PSFS, Publishare delta tree, PVI PTID1, Qualcomm
+        // BREW app resource, Quobject Quox document,
+        // Rainstor data, RealVNC BED, Resilient Logic,
+        // RIG CryptoNote, RIM COD, Route 66 Link66,
+        // SailingTracker track, SAR, or Sealed 3DF, CSF,
+        // DOC, EML, MHT or PPT file served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless,
+        // and nothing opens it by extension. A name already
+        // carrying its extension gains no second, including
+        // the long Preminet and CryptoNote extensions.
+        val known =
+            mapOf(
+                "application/vnd.preminet" to "preminet",
+                "application/vnd.previewsystems.box" to "box",
+                "application/vnd.proteus.magazine" to "mgz",
+                "application/vnd.psfs" to "psfs",
+                "application/vnd.publishare-delta-tree" to "qps",
+                "application/vnd.pvi.ptid1" to "ptid",
+                "application/vnd.qualcomm.brew-app-res" to "bar",
+                "application/vnd.quobject-quoxdocument" to "quox",
+                "application/vnd.rainstor.data" to "tree",
+                "application/vnd.realvnc.bed" to "bed",
+                "application/vnd.resilient.logic" to "rlm",
+                "application/vnd.rig.cryptonote" to "cryptonote",
+                "application/vnd.rim.cod" to "cod",
+                "application/vnd.route66.link66+xml" to "link66",
+                "application/vnd.sailingtracker.track" to "st",
+                "application/vnd.sar" to "sar",
+                "application/vnd.sealed.3df" to "s3df",
+                "application/vnd.sealed.csf" to "scsf",
+                "application/vnd.sealed.doc" to "sdoc",
+                "application/vnd.sealed.eml" to "seml",
+                "application/vnd.sealed.mht" to "smht",
+                "application/vnd.sealed.ppt" to "sppt",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.preminet",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.preminet",
+            ),
+        )
+        assertEquals(
+            "data.cryptonote",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.cryptonote",
+                null,
+                "application/vnd.rig.cryptonote",
+            ),
+        )
+    }
 }

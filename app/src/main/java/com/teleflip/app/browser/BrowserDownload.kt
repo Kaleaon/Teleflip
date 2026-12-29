@@ -130,6 +130,8 @@ object BrowserDownload {
             "rcprofile",
             "lasjson",
             "portpkg",
+            "preminet",
+            "cryptonote",
         )
 
     /**
@@ -2609,6 +2611,40 @@ private val mimeExtensions =
         "application/vnd.pmi.widget" to "wg",
         "application/vnd.pocketlearn" to "plf",
         "application/vnd.powerbuilder6" to "pbd",
+        // The next application companions: a Preminet,
+        // PreviewSystems Box, Proteus magazine, PSFS,
+        // Publishare delta tree, PVI PTID1, Qualcomm BREW
+        // app resource, Quobject Quox document, Rainstor
+        // data, RealVNC BED, Resilient Logic, RIG
+        // CryptoNote, RIM COD, Route 66 Link66,
+        // SailingTracker track, SAR, or Sealed 3DF, CSF,
+        // DOC, EML, MHT or PPT file named without an
+        // extension saved extensionless, and nothing opens
+        // it by extension. The long Preminet and CryptoNote
+        // extensions join the long real extensions so a name
+        // already carrying one gains no second.
+        "application/vnd.preminet" to "preminet",
+        "application/vnd.previewsystems.box" to "box",
+        "application/vnd.proteus.magazine" to "mgz",
+        "application/vnd.psfs" to "psfs",
+        "application/vnd.publishare-delta-tree" to "qps",
+        "application/vnd.pvi.ptid1" to "ptid",
+        "application/vnd.qualcomm.brew-app-res" to "bar",
+        "application/vnd.quobject-quoxdocument" to "quox",
+        "application/vnd.rainstor.data" to "tree",
+        "application/vnd.realvnc.bed" to "bed",
+        "application/vnd.resilient.logic" to "rlm",
+        "application/vnd.rig.cryptonote" to "cryptonote",
+        "application/vnd.rim.cod" to "cod",
+        "application/vnd.route66.link66+xml" to "link66",
+        "application/vnd.sailingtracker.track" to "st",
+        "application/vnd.sar" to "sar",
+        "application/vnd.sealed.3df" to "s3df",
+        "application/vnd.sealed.csf" to "scsf",
+        "application/vnd.sealed.doc" to "sdoc",
+        "application/vnd.sealed.eml" to "seml",
+        "application/vnd.sealed.mht" to "smht",
+        "application/vnd.sealed.ppt" to "sppt",
     )
 
 /**
