@@ -6754,4 +6754,79 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesMoreApplicationCompanions() {
+        // The next application types were missing: a
+        // CDMI capability, container, domain, object
+        // or queue file, a CEA, CellML, CLR, clue,
+        // CMS, CPL, CSR-attributes, CU-SeeMe or CWL
+        // file, a DASH delta, DAV mount, DCD, DICOM,
+        // DII, DIT or DSKPP file served without an
+        // extension in its name — or from the site
+        // root, where the type names it — saved
+        // extensionless, and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "application/cdmi-capability" to "cdmia",
+                "application/cdmi-container" to "cdmic",
+                "application/cdmi-domain" to "cdmid",
+                "application/cdmi-object" to "cdmio",
+                "application/cdmi-queue" to "cdmiq",
+                "application/cea" to "cea",
+                "application/cellml+xml" to "cellml",
+                "application/clr" to "1clr",
+                "application/clue_info+xml" to "clue",
+                "application/cms" to "cmsc",
+                "application/cpl+xml" to "cpl",
+                "application/csrattrs" to "csrattrs",
+                "application/cu-seeme" to "cu",
+                "application/cwl" to "cwl",
+                "application/cwl+json" to "cwl.json",
+                "application/dashdelta" to "mpdd",
+                "application/davmount+xml" to "davmount",
+                "application/dcd" to "dcd",
+                "application/dicom" to "dcm",
+                "application/dii" to "dii",
+                "application/dit" to "dit",
+                "application/dskpp+xml" to "xmls",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.cdmia",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/cdmi-capability",
+            ),
+        )
+        assertEquals(
+            "keys.csrattrs",
+            BrowserDownload.filenameFor(
+                "https://example.com/keys",
+                null,
+                "application/csrattrs",
+            ),
+        )
+        assertEquals(
+            "keys.csrattrs",
+            BrowserDownload.filenameFor(
+                "https://example.com/keys.csrattrs",
+                null,
+                "application/csrattrs",
+            ),
+        )
+        assertEquals(
+            "mount.davmount",
+            BrowserDownload.filenameFor(
+                "https://example.com/mount.davmount",
+                null,
+                "application/davmount+xml",
+            ),
+        )
+    }
 }
