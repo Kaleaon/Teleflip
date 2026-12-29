@@ -123,6 +123,8 @@ object BrowserDownload {
             "docjson",
             "carjson",
             "ecigprofile",
+            "ecigtheme",
+            "genozip",
         )
 
     /**
@@ -2365,6 +2367,41 @@ private val mimeExtensions =
         "application/vnd.etsi.timestamp-token" to "tst",
         "application/vnd.eu.kasparian.car+json" to "carjson",
         "application/vnd.evolv.ecig.profile" to "ecigprofile",
+        // The next application companions: an Evolv ECig
+        // settings or theme, Exstream empower or package,
+        // EZPix album or package, FastCopy disk image,
+        // FDSN miniSEED or SEED, Ficlab FLB, Filmit ZFC,
+        // FloGraphIt, Fluxtime clip, FontForge SFD, FSC
+        // weblaunch, Fuzzysheet, Genomatix Tuxedo,
+        // Genozip, Gentics GRD, Gentoo GPKG, Geometry
+        // Explorer, or Geonext file named without an
+        // extension saved extensionless (or as plain
+        // json/zip by suffix), and nothing opens it by
+        // extension. The long Evolv theme and Genozip
+        // extensions join the long real extensions above,
+        // so a name already carrying one gains no second.
+        "application/vnd.evolv.ecig.settings" to "ecig",
+        "application/vnd.evolv.ecig.theme" to "ecigtheme",
+        "application/vnd.exstream-empower+zip" to "mpw",
+        "application/vnd.exstream-package" to "pub",
+        "application/vnd.ezpix-album" to "ez2",
+        "application/vnd.ezpix-package" to "ez3",
+        "application/vnd.fastcopy-disk-image" to "dim",
+        "application/vnd.fdsn.mseed" to "msd",
+        "application/vnd.fdsn.seed" to "seed",
+        "application/vnd.ficlab.flb+zip" to "flb",
+        "application/vnd.filmit.zfc" to "zfc",
+        "application/vnd.flographit" to "gph",
+        "application/vnd.fluxtime.clip" to "ftc",
+        "application/vnd.font-fontforge-sfd" to "sfd",
+        "application/vnd.fsc.weblaunch" to "fsc",
+        "application/vnd.fuzzysheet" to "fzs",
+        "application/vnd.genomatix.tuxedo" to "txd",
+        "application/vnd.genozip" to "genozip",
+        "application/vnd.gentics.grd+json" to "grd",
+        "application/vnd.gentoo.gpkg" to "gpkg.tar",
+        "application/vnd.geometry-explorer" to "gex",
+        "application/vnd.geonext" to "gxt",
     )
 
 /**

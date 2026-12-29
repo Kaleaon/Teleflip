@@ -7546,4 +7546,82 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesEvolvSettingsToGeonextCompanions() {
+        // The next application types were missing: an
+        // Evolv ECig settings or theme, Exstream empower
+        // or package, EZPix album or package, FastCopy
+        // disk image, FDSN miniSEED or SEED, Ficlab FLB,
+        // Filmit ZFC, FloGraphIt, Fluxtime clip,
+        // FontForge SFD, FSC weblaunch, Fuzzysheet,
+        // Genomatix Tuxedo, Genozip, Gentics GRD, Gentoo
+        // GPKG, Geometry Explorer, or Geonext file served
+        // without an extension in its name — or from the
+        // site root, where the type names it — saved
+        // extensionless (or as plain json/zip by suffix),
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second,
+        // long ones included.
+        val known =
+            mapOf(
+                "application/vnd.evolv.ecig.settings" to "ecig",
+                "application/vnd.evolv.ecig.theme" to "ecigtheme",
+                "application/vnd.exstream-empower+zip" to "mpw",
+                "application/vnd.exstream-package" to "pub",
+                "application/vnd.ezpix-album" to "ez2",
+                "application/vnd.ezpix-package" to "ez3",
+                "application/vnd.fastcopy-disk-image" to "dim",
+                "application/vnd.fdsn.mseed" to "msd",
+                "application/vnd.fdsn.seed" to "seed",
+                "application/vnd.ficlab.flb+zip" to "flb",
+                "application/vnd.filmit.zfc" to "zfc",
+                "application/vnd.flographit" to "gph",
+                "application/vnd.fluxtime.clip" to "ftc",
+                "application/vnd.font-fontforge-sfd" to "sfd",
+                "application/vnd.fsc.weblaunch" to "fsc",
+                "application/vnd.fuzzysheet" to "fzs",
+                "application/vnd.genomatix.tuxedo" to "txd",
+                "application/vnd.genozip" to "genozip",
+                "application/vnd.gentics.grd+json" to "grd",
+                "application/vnd.gentoo.gpkg" to "gpkg.tar",
+                "application/vnd.geometry-explorer" to "gex",
+                "application/vnd.geonext" to "gxt",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.ecig",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.evolv.ecig.settings",
+            ),
+        )
+        assertEquals(
+            "theme.ecigtheme",
+            BrowserDownload.filenameFor(
+                "https://example.com/theme.ecigtheme",
+                null,
+                "application/vnd.evolv.ecig.theme",
+            ),
+        )
+        assertEquals(
+            "genome.genozip",
+            BrowserDownload.filenameFor(
+                "https://example.com/genome.genozip",
+                null,
+                "application/vnd.genozip",
+            ),
+        )
+        assertEquals(
+            "package.gpkg.tar",
+            BrowserDownload.filenameFor(
+                "https://example.com/package.gpkg.tar",
+                null,
+                "application/vnd.gentoo.gpkg",
+            ),
+        )
+    }
 }
