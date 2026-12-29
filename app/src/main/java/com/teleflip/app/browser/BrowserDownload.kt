@@ -2544,6 +2544,40 @@ private val mimeExtensions =
         "application/vnd.ms-asf" to "asf",
         "application/vnd.msa-disk-image" to "msa",
         "application/vnd.mseq" to "mseq",
+        // The next application companions: a MultiAd
+        // Creator or Creator CIF, Musician, muvee style,
+        // MyNFC taglet, Nebumind line, Nervana,
+        // Neurolanguage NLU, NIMN, NITF, NobleNet
+        // directory, sealer or web, Nokia N-Gage data or
+        // radio preset or presets, Novadigm EDM, EDX or
+        // EXT, OLPC Sugar, OMA DD2, or OnePager file
+        // named without an extension saved extensionless
+        // (the OMA DD2 as plain xml by its suffix), and
+        // nothing opens it by extension. The Novadigm
+        // types are keyed lowercase for the lowercasing
+        // lookup.
+        "application/vnd.multiad.creator" to "crtr",
+        "application/vnd.multiad.creator.cif" to "cif",
+        "application/vnd.musician" to "mus",
+        "application/vnd.muvee.style" to "msty",
+        "application/vnd.mynfc" to "taglet",
+        "application/vnd.nebumind.line" to "nebul",
+        "application/vnd.nervana" to "entity",
+        "application/vnd.neurolanguage.nlu" to "nlu",
+        "application/vnd.nimn" to "nimn",
+        "application/vnd.nitf" to "nitf",
+        "application/vnd.noblenet-directory" to "nnd",
+        "application/vnd.noblenet-sealer" to "nns",
+        "application/vnd.noblenet-web" to "nnw",
+        "application/vnd.nokia.n-gage.data" to "ngdat",
+        "application/vnd.nokia.radio-preset" to "rpst",
+        "application/vnd.nokia.radio-presets" to "rpss",
+        "application/vnd.novadigm.edm" to "edm",
+        "application/vnd.novadigm.edx" to "edx",
+        "application/vnd.novadigm.ext" to "ext",
+        "application/vnd.olpc-sugar" to "xo",
+        "application/vnd.oma.dd2+xml" to "dd2",
+        "application/vnd.onepager" to "tam",
     )
 
 /**
