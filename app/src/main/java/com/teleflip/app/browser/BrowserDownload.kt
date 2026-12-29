@@ -1255,6 +1255,26 @@ private val mimeExtensions =
         "application/vnd.recordare.musicxml" to "mxl",
         "audio/x-scpls" to "pls",
         "application/pls+xml" to "pls",
+        // The print and design companions beside the
+        // Photoshop and GIMP pictures above: a PostScript
+        // page, a Scribus layout, an Xfig or KIllustrator
+        // drawing, a CorelDRAW picture, pattern, template
+        // or Photo-Paint file, or a legacy raster named
+        // without an extension saved extensionless, and
+        // nothing opens it by extension.
+        "application/postscript" to "ps",
+        "application/vnd.scribus" to "sla",
+        "application/x-xfig" to "fig",
+        "application/x-killustrator" to "kil",
+        "image/x-coreldraw" to "cdr",
+        "image/x-coreldrawpattern" to "pat",
+        "image/x-coreldrawtemplate" to "cdt",
+        "image/x-corelphotopaint" to "cpt",
+        "image/x-cmu-raster" to "ras",
+        "image/x-rgb" to "rgb",
+        "image/x-xwindowdump" to "xwd",
+        "image/x-jng" to "jng",
+        "image/x-jg" to "art",
     )
 
 /**

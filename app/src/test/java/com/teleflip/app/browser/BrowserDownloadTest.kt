@@ -5254,4 +5254,62 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesPrintAndDesignCompanions() {
+        // The Photoshop and GIMP pictures named their
+        // extensions, but their print and design
+        // companions did not: a PostScript page, a Scribus
+        // layout, an Xfig or KIllustrator drawing, a
+        // CorelDRAW picture, pattern, template or
+        // Photo-Paint file, or a legacy raster (CMU, RGB,
+        // X window dump, JNG, ART) served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless,
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/postscript" to "ps",
+                "application/vnd.scribus" to "sla",
+                "application/x-xfig" to "fig",
+                "application/x-killustrator" to "kil",
+                "image/x-coreldraw" to "cdr",
+                "image/x-coreldrawpattern" to "pat",
+                "image/x-coreldrawtemplate" to "cdt",
+                "image/x-corelphotopaint" to "cpt",
+                "image/x-cmu-raster" to "ras",
+                "image/x-rgb" to "rgb",
+                "image/x-xwindowdump" to "xwd",
+                "image/x-jng" to "jng",
+                "image/x-jg" to "art",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.ps",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/postscript",
+            ),
+        )
+        assertEquals(
+            "layout.sla",
+            BrowserDownload.filenameFor(
+                "https://example.com/layout",
+                null,
+                "application/vnd.scribus",
+            ),
+        )
+        assertEquals(
+            "layout.sla",
+            BrowserDownload.filenameFor(
+                "https://example.com/layout.sla",
+                null,
+                "application/vnd.scribus",
+            ),
+        )
+    }
 }
