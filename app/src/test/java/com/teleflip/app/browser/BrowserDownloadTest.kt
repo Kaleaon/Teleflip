@@ -5866,4 +5866,91 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesGameAndLearningCompanions() {
+        // The game and learning companions were missing:
+        // a Doom WAD, Nintendo ROM, Unity web build,
+        // Valve material or compiled map, StepMania
+        // package or stepchart, Clonk group, OpenBlox
+        // game, DeSmuME movie, Anki deck, GeoGebra file,
+        // Kahootz or Kidspiration file, SMART Notebook
+        // or Teacher file, Cinderella construction, or
+        // Wolfram Mathematica notebook or player file
+        // served without an extension in its name — or
+        // from the site root, where the type names it —
+        // saved extensionless, and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second, including the long
+        // unityweb, notebook and teacher extensions.
+        val known =
+            mapOf(
+                "application/x-doom" to "wad",
+                "application/vnd.nintendo.nitro.rom" to "nds",
+                "application/vnd.nintendo.snes.rom" to "sfc",
+                "application/vnd.unity" to "unityweb",
+                "application/vnd.valve.source.material" to "vmt",
+                "model/vnd.valve.source.compiled-map" to "bsp",
+                "application/vnd.stepmania.package" to "smzip",
+                "application/vnd.stepmania.stepchart" to "sm",
+                "application/vnd.clonk.c4group" to "c4g",
+                "application/vnd.openblox.game-binary" to "obg",
+                "application/vnd.openblox.game+xml" to "obgx",
+                "application/vnd.desmume.movie" to "dsm",
+                "application/vnd.anki" to "apkg",
+                "application/vnd.geogebra.file" to "ggb",
+                "application/vnd.geogebra.slides" to "ggs",
+                "application/vnd.geogebra.tool" to "ggt",
+                "application/vnd.kahootz" to "ktz",
+                "application/vnd.kidspiration" to "kia",
+                "application/vnd.smart.notebook" to "notebook",
+                "application/vnd.smart.teacher" to "teacher",
+                "application/vnd.cinderella" to "cdy",
+                "application/vnd.wolfram.mathematica" to "nb",
+                "application/vnd.wolfram.player" to "nbp",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.wad",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/x-doom",
+            ),
+        )
+        assertEquals(
+            "lesson.notebook",
+            BrowserDownload.filenameFor(
+                "https://example.com/lesson",
+                null,
+                "application/vnd.smart.notebook",
+            ),
+        )
+        assertEquals(
+            "lesson.notebook",
+            BrowserDownload.filenameFor(
+                "https://example.com/lesson.notebook",
+                null,
+                "application/vnd.smart.notebook",
+            ),
+        )
+        assertEquals(
+            "game.unityweb",
+            BrowserDownload.filenameFor(
+                "https://example.com/game.unityweb",
+                null,
+                "application/vnd.unity",
+            ),
+        )
+        assertEquals(
+            "plan.teacher",
+            BrowserDownload.filenameFor(
+                "https://example.com/plan.teacher",
+                null,
+                "application/vnd.smart.teacher",
+            ),
+        )
+    }
 }

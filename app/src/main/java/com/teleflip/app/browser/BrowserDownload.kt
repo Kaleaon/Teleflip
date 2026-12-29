@@ -86,6 +86,9 @@ object BrowserDownload {
             "keynote",
             "numbers",
             "gnumeric",
+            "unityweb",
+            "notebook",
+            "teacher",
         )
 
     /**
@@ -1534,6 +1537,40 @@ private val mimeExtensions =
         "application/vnd.quark.quarkxpress" to "qxd",
         "application/vnd.vectorworks" to "vwx",
         "application/vnd.xara" to "xar",
+        // The game and learning companions: a Doom WAD,
+        // Nintendo ROM, Unity web build, Valve material
+        // or compiled map, StepMania package or
+        // stepchart, Clonk group, OpenBlox game,
+        // DeSmuME movie, Anki deck, GeoGebra file,
+        // Kahootz or Kidspiration file, SMART Notebook
+        // or Teacher file, Cinderella construction, or
+        // Wolfram Mathematica notebook or player file
+        // named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "application/x-doom" to "wad",
+        "application/vnd.nintendo.nitro.rom" to "nds",
+        "application/vnd.nintendo.snes.rom" to "sfc",
+        "application/vnd.unity" to "unityweb",
+        "application/vnd.valve.source.material" to "vmt",
+        "model/vnd.valve.source.compiled-map" to "bsp",
+        "application/vnd.stepmania.package" to "smzip",
+        "application/vnd.stepmania.stepchart" to "sm",
+        "application/vnd.clonk.c4group" to "c4g",
+        "application/vnd.openblox.game-binary" to "obg",
+        "application/vnd.openblox.game+xml" to "obgx",
+        "application/vnd.desmume.movie" to "dsm",
+        "application/vnd.anki" to "apkg",
+        "application/vnd.geogebra.file" to "ggb",
+        "application/vnd.geogebra.slides" to "ggs",
+        "application/vnd.geogebra.tool" to "ggt",
+        "application/vnd.kahootz" to "ktz",
+        "application/vnd.kidspiration" to "kia",
+        "application/vnd.smart.notebook" to "notebook",
+        "application/vnd.smart.teacher" to "teacher",
+        "application/vnd.cinderella" to "cdy",
+        "application/vnd.wolfram.mathematica" to "nb",
+        "application/vnd.wolfram.player" to "nbp",
     )
 
 /**
