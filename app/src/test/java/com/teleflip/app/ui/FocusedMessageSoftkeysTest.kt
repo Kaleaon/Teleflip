@@ -8,6 +8,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -167,10 +168,13 @@ class FocusedMessageSoftkeysTest {
             isOutbound = false,
             mediaType = mediaType,
             mediaFilePath = mediaFilePath,
-            latitude = latitude,
-            longitude = longitude,
-            invoiceReceiptMessageId = invoiceReceiptMessageId,
             hasSpoiler = hasSpoiler,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    latitude = latitude,
+                    longitude = longitude,
+                    invoiceReceiptMessageId = invoiceReceiptMessageId,
+                ).orNullIfEmpty(),
         )
 
     @Test

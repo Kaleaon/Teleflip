@@ -527,11 +527,14 @@ class MessageAdapterTest {
                 isPinned = true,
                 isEdited = true,
                 viewCount = 12,
-                viaBotUsername = "gif",
-                containsUnreadMention = true,
-                canBeSaved = false,
-                isEphemeral = true,
-            )
+            ).withSecondaryMetadata {
+                it.copy(
+                    viaBotUsername = "gif",
+                    containsUnreadMention = true,
+                    canBeSaved = false,
+                    isEphemeral = true,
+                )
+            }
         assertEquals("📌 edited 10:00 AM 👁️ 12 · via @gif · @ mention · protected · only visible to you", formatMessageMetaLine(context, rich))
         assertEquals(
             listOfNotNull(

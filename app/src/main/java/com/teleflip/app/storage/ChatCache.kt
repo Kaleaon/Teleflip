@@ -13,6 +13,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import java.io.BufferedWriter
@@ -418,69 +419,71 @@ data class CachedMessage(
     val isOutbound: Boolean,
     val status: MessageStatus,
     val mediaType: MediaType,
-    val mediaCaption: String,
-    val mediaFileId: Int,
-    val durationSeconds: Int,
-    val latitude: Double,
-    val longitude: Double,
-    val stickerEmoji: String,
-    val isPremiumSticker: Boolean,
-    val replyToMessageId: Long,
-    val replyToPreview: String,
-    val isEdited: Boolean,
-    val isPinned: Boolean,
-    val reactions: List<MessageReactionSummary>,
-    val forwardedFrom: String,
-    val pollQuestion: String,
-    val pollOptions: List<PollOption>,
-    val pollIsAnonymous: Boolean,
-    val pollIsClosed: Boolean,
-    val pollTotalVoters: Int,
-    val pollIsQuiz: Boolean,
-    val pollCorrectOptionIndex: Int,
-    val pollExplanation: String,
-    val pollAllowsMultipleAnswers: Boolean,
-    val messageThreadId: Long,
-    val selfDestructSeconds: Int,
-    val transcript: String,
-    val starCount: Long,
-    val isPaidMediaLocked: Boolean,
-    val mediaMimeType: String,
-    val stickerFormat: String,
-    val hasBotButtons: Boolean,
+    val mediaCaption: String = "",
+    val mediaFileId: Int = 0,
+    val durationSeconds: Int = 0,
+    val stickerEmoji: String = "",
+    val isPremiumSticker: Boolean = false,
+    val replyToMessageId: Long = 0L,
+    val replyToPreview: String = "",
+    val isEdited: Boolean = false,
+    val isPinned: Boolean = false,
+    val reactions: List<MessageReactionSummary> = emptyList(),
+    val forwardedFrom: String = "",
+    val messageThreadId: Long = 0L,
+    val selfDestructSeconds: Int = 0,
+    val transcript: String = "",
+    val starCount: Long = 0L,
+    val isPaidMediaLocked: Boolean = false,
+    val mediaMimeType: String = "",
+    val stickerFormat: String = "",
+    val hasBotButtons: Boolean = false,
     val mediaFilePath: String? = null,
     val effectId: Long = 0L,
     val effectEmoji: String = "",
     val effectIsPremium: Boolean = false,
-    val venueTitle: String = "",
-    val venueAddress: String = "",
-    val venueType: String = "",
     val canGetAddedReactions: Boolean = false,
     val hasSpoiler: Boolean = false,
     val senderUserId: Long = 0L,
     val isViewOnce: Boolean = false,
     val isExpiredMedia: Boolean = false,
     val dateSeconds: Int = 0,
-    val pollMembersOnly: Boolean = false,
-    val pollVoteRestriction: String = "",
-    val pollCountryCodes: String = "",
-    val pollAllowsRevoting: Boolean = false,
-    val pollCanGetVoters: Boolean = false,
-    val pollResultsHidden: Boolean = false,
-    val pollCloseDate: Int = 0,
-    val pollCanAddOption: Boolean = false,
-    val pollDescription: String = "",
-    val pollMediaKind: String = "",
-    val locationAccuracyMeters: Double = 0.0,
-    val videoStartTimestampSeconds: Int = 0,
-    val voiceNoteListened: Boolean = false,
-    val videoNoteViewed: Boolean = false,
-    val videoSupportsStreaming: Boolean = false,
-    val videoHasStickers: Boolean = false,
-    val liveHeadingDegrees: Int = 0,
-    val liveProximityRadiusMeters: Int = 0,
-    val invoiceNeedShippingAddress: Boolean = false,
+    val secondaryMetadata: MessageSecondaryMetadata? = null,
 ) {
+    val latitude: Double get() = secondaryMetadata?.latitude ?: 0.0
+    val longitude: Double get() = secondaryMetadata?.longitude ?: 0.0
+    val locationAccuracyMeters: Double get() = secondaryMetadata?.locationAccuracyMeters ?: 0.0
+    val liveHeadingDegrees: Int get() = secondaryMetadata?.liveHeadingDegrees ?: 0
+    val liveProximityRadiusMeters: Int get() = secondaryMetadata?.liveProximityRadiusMeters ?: 0
+    val venueTitle: String get() = secondaryMetadata?.venueTitle ?: ""
+    val venueAddress: String get() = secondaryMetadata?.venueAddress ?: ""
+    val venueType: String get() = secondaryMetadata?.venueType ?: ""
+    val videoStartTimestampSeconds: Int get() = secondaryMetadata?.videoStartTimestampSeconds ?: 0
+    val voiceNoteListened: Boolean get() = secondaryMetadata?.voiceNoteListened ?: false
+    val videoNoteViewed: Boolean get() = secondaryMetadata?.videoNoteViewed ?: false
+    val videoSupportsStreaming: Boolean get() = secondaryMetadata?.videoSupportsStreaming ?: false
+    val videoHasStickers: Boolean get() = secondaryMetadata?.videoHasStickers ?: false
+    val invoiceNeedShippingAddress: Boolean get() = secondaryMetadata?.invoiceNeedShippingAddress ?: false
+    val pollQuestion: String get() = secondaryMetadata?.pollQuestion ?: ""
+    val pollOptions: List<PollOption> get() = secondaryMetadata?.pollOptions ?: emptyList()
+    val pollIsAnonymous: Boolean get() = secondaryMetadata?.pollIsAnonymous ?: true
+    val pollIsClosed: Boolean get() = secondaryMetadata?.pollIsClosed ?: false
+    val pollTotalVoters: Int get() = secondaryMetadata?.pollTotalVoters ?: 0
+    val pollIsQuiz: Boolean get() = secondaryMetadata?.pollIsQuiz ?: false
+    val pollCorrectOptionIndex: Int get() = secondaryMetadata?.pollCorrectOptionIndex ?: -1
+    val pollExplanation: String get() = secondaryMetadata?.pollExplanation ?: ""
+    val pollAllowsMultipleAnswers: Boolean get() = secondaryMetadata?.pollAllowsMultipleAnswers ?: false
+    val pollMembersOnly: Boolean get() = secondaryMetadata?.pollMembersOnly ?: false
+    val pollVoteRestriction: String get() = secondaryMetadata?.pollVoteRestriction ?: ""
+    val pollCountryCodes: String get() = secondaryMetadata?.pollCountryCodes ?: ""
+    val pollAllowsRevoting: Boolean get() = secondaryMetadata?.pollAllowsRevoting ?: false
+    val pollCanGetVoters: Boolean get() = secondaryMetadata?.pollCanGetVoters ?: false
+    val pollResultsHidden: Boolean get() = secondaryMetadata?.pollResultsHidden ?: false
+    val pollCloseDate: Int get() = secondaryMetadata?.pollCloseDate ?: 0
+    val pollCanAddOption: Boolean get() = secondaryMetadata?.pollCanAddOption ?: false
+    val pollDescription: String get() = secondaryMetadata?.pollDescription ?: ""
+    val pollMediaKind: String get() = secondaryMetadata?.pollMediaKind ?: ""
+
     fun toModel(): MessageModel =
         MessageModel(
             id = id,
@@ -494,8 +497,6 @@ data class CachedMessage(
             mediaCaption = mediaCaption,
             mediaFileId = mediaFileId,
             durationSeconds = durationSeconds,
-            latitude = latitude,
-            longitude = longitude,
             stickerEmoji = stickerEmoji,
             isPremiumSticker = isPremiumSticker,
             replyToMessageId = replyToMessageId,
@@ -505,18 +506,9 @@ data class CachedMessage(
             reactions = reactions,
             canGetAddedReactions = canGetAddedReactions,
             forwardedFrom = forwardedFrom,
-            pollQuestion = pollQuestion,
-            pollOptions = pollOptions,
-            pollIsAnonymous = pollIsAnonymous,
-            pollIsClosed = pollIsClosed,
-            pollTotalVoters = pollTotalVoters,
-            pollIsQuiz = pollIsQuiz,
-            pollCorrectOptionIndex = pollCorrectOptionIndex,
-            pollExplanation = pollExplanation,
-            pollAllowsMultipleAnswers = pollAllowsMultipleAnswers,
             messageThreadId = messageThreadId,
             selfDestructSeconds = selfDestructSeconds,
-            transcript = transcript, videoNoteViewed = videoNoteViewed, videoSupportsStreaming = videoSupportsStreaming, videoHasStickers = videoHasStickers,
+            transcript = transcript,
             starCount = starCount,
             isPaidMediaLocked = isPaidMediaLocked,
             mediaMimeType = mediaMimeType,
@@ -526,26 +518,12 @@ data class CachedMessage(
             effectId = effectId,
             effectEmoji = effectEmoji,
             effectIsPremium = effectIsPremium,
-            venueTitle = venueTitle,
-            venueAddress = venueAddress,
-            venueType = venueType,
-            hasSpoiler = hasSpoiler, liveHeadingDegrees = liveHeadingDegrees, liveProximityRadiusMeters = liveProximityRadiusMeters,
-            invoiceNeedShippingAddress = invoiceNeedShippingAddress,
+            hasSpoiler = hasSpoiler,
             senderUserId = senderUserId,
             isViewOnce = isViewOnce,
             isExpiredMedia = isExpiredMedia,
             dateSeconds = dateSeconds,
-            pollMembersOnly = pollMembersOnly,
-            pollVoteRestriction = pollVoteRestriction,
-            pollCountryCodes = pollCountryCodes,
-            pollAllowsRevoting = pollAllowsRevoting,
-            pollCanGetVoters = pollCanGetVoters,
-            pollResultsHidden = pollResultsHidden,
-            pollCloseDate = pollCloseDate,
-            pollCanAddOption = pollCanAddOption,
-            pollDescription = pollDescription,
-            pollMediaKind = pollMediaKind,
-            locationAccuracyMeters = locationAccuracyMeters, videoStartTimestampSeconds = videoStartTimestampSeconds, voiceNoteListened = voiceNoteListened,
+            secondaryMetadata = secondaryMetadata?.orNullIfEmpty(),
         )
 
     companion object {
@@ -562,8 +540,6 @@ data class CachedMessage(
                 mediaCaption = model.mediaCaption,
                 mediaFileId = model.mediaFileId,
                 durationSeconds = model.durationSeconds,
-                latitude = model.latitude,
-                longitude = model.longitude,
                 stickerEmoji = model.stickerEmoji,
                 isPremiumSticker = model.isPremiumSticker,
                 replyToMessageId = model.replyToMessageId,
@@ -572,21 +548,10 @@ data class CachedMessage(
                 isPinned = model.isPinned,
                 reactions = model.reactions,
                 forwardedFrom = model.forwardedFrom,
-                pollQuestion = model.pollQuestion,
-                pollOptions = model.pollOptions,
-                pollIsAnonymous = model.pollIsAnonymous,
-                pollIsClosed = model.pollIsClosed,
-                pollTotalVoters = model.pollTotalVoters,
-                pollIsQuiz = model.pollIsQuiz,
-                pollCorrectOptionIndex = model.pollCorrectOptionIndex,
-                pollExplanation = model.pollExplanation,
-                pollAllowsMultipleAnswers = model.pollAllowsMultipleAnswers,
                 messageThreadId = model.messageThreadId,
                 selfDestructSeconds = model.selfDestructSeconds,
-                transcript = model.transcript, voiceNoteListened = model.voiceNoteListened, videoNoteViewed = model.videoNoteViewed,
-                videoSupportsStreaming = model.videoSupportsStreaming, videoHasStickers = model.videoHasStickers, liveHeadingDegrees = model.liveHeadingDegrees,
-                starCount = model.starCount, liveProximityRadiusMeters = model.liveProximityRadiusMeters,
-                invoiceNeedShippingAddress = model.invoiceNeedShippingAddress,
+                transcript = model.transcript,
+                starCount = model.starCount,
                 isPaidMediaLocked = model.isPaidMediaLocked,
                 mediaMimeType = model.mediaMimeType,
                 stickerFormat = model.stickerFormat,
@@ -595,26 +560,13 @@ data class CachedMessage(
                 effectId = model.effectId,
                 effectEmoji = model.effectEmoji,
                 effectIsPremium = model.effectIsPremium,
-                venueTitle = model.venueTitle,
-                venueAddress = model.venueAddress,
-                venueType = model.venueType,
                 canGetAddedReactions = model.canGetAddedReactions,
                 hasSpoiler = model.hasSpoiler,
                 senderUserId = model.senderUserId,
                 isViewOnce = model.isViewOnce,
                 isExpiredMedia = model.isExpiredMedia,
                 dateSeconds = model.dateSeconds,
-                pollMembersOnly = model.pollMembersOnly,
-                pollVoteRestriction = model.pollVoteRestriction,
-                pollCountryCodes = model.pollCountryCodes,
-                pollAllowsRevoting = model.pollAllowsRevoting,
-                pollCanGetVoters = model.pollCanGetVoters,
-                pollResultsHidden = model.pollResultsHidden,
-                pollCloseDate = model.pollCloseDate,
-                pollCanAddOption = model.pollCanAddOption,
-                pollDescription = model.pollDescription,
-                pollMediaKind = model.pollMediaKind,
-                locationAccuracyMeters = model.locationAccuracyMeters, videoStartTimestampSeconds = model.videoStartTimestampSeconds,
+                secondaryMetadata = model.secondaryMetadata?.withoutLiveOnlyFields(),
             )
     }
 }
@@ -744,6 +696,15 @@ private class JsonObjectWriter(
         out.append(value.toString())
     }
 
+    fun nonZeroDoubleField(
+        name: String,
+        value: Double,
+    ) {
+        if (value != 0.0) {
+            doubleField(name, value)
+        }
+    }
+
     fun booleanField(
         name: String,
         value: Boolean,
@@ -758,6 +719,15 @@ private class JsonObjectWriter(
     ) {
         if (value) {
             booleanField(name, true)
+        }
+    }
+
+    fun falseBooleanField(
+        name: String,
+        value: Boolean,
+    ) {
+        if (!value) {
+            booleanField(name, false)
         }
     }
 
@@ -1231,115 +1201,14 @@ private class PinnedChatIdScanner(
     }
 }
 
-private fun fieldString(
-    fields: Map<String, Any?>,
-    name: String,
-    default: String,
-): String = fields[name] as? String ?: default
-
 private fun fieldLong(
     fields: Map<String, Any?>,
     name: String,
     default: Long,
 ): Long = (fields[name] as? Number)?.toLong() ?: default
 
-private fun fieldInt(
-    fields: Map<String, Any?>,
-    name: String,
-    default: Int,
-): Int = (fields[name] as? Number)?.toInt() ?: default
-
-private fun fieldDouble(
-    fields: Map<String, Any?>,
-    name: String,
-    default: Double,
-): Double = (fields[name] as? Number)?.toDouble() ?: default
-
-private fun fieldBoolean(
-    fields: Map<String, Any?>,
-    name: String,
-    default: Boolean,
-): Boolean = fields[name] as? Boolean ?: default
-
-private fun fieldStringList(
-    fields: Map<String, Any?>,
-    name: String,
-): List<String> = (fields[name] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-
-private fun fieldLongList(
-    fields: Map<String, Any?>,
-    name: String,
-): List<Long> = (fields[name] as? List<*>)?.mapNotNull { (it as? Number)?.toLong() } ?: emptyList()
-
-private fun fieldReactions(
-    fields: Map<String, Any?>,
-    name: String,
-): List<MessageReactionSummary> {
-    val raw = fields[name] as? List<*> ?: return emptyList()
-    return raw.mapNotNull { item ->
-        when (item) {
-            is Map<*, *> -> {
-                val key = (item["key"] as? String).orEmpty()
-                if (key.isBlank()) {
-                    null
-                } else {
-                    val count = ((item["totalCount"] as? Number)?.toInt() ?: 1).coerceAtLeast(1)
-                    val chosen = item["isChosen"] as? Boolean ?: false
-                    val senders =
-                        (item["recentSenderIds"] as? List<*>)
-                            ?.mapNotNull { (it as? Number)?.toLong() }
-                            ?: emptyList()
-                    MessageReactionSummary(
-                        key = key,
-                        totalCount = count,
-                        isChosen = chosen,
-                        recentSenderIds = senders,
-                    )
-                }
-            }
-            is String -> {
-                if (item.isBlank()) {
-                    null
-                } else {
-                    MessageReactionSummary(
-                        key = item,
-                        totalCount = 1,
-                        isChosen = false,
-                        recentSenderIds = emptyList(),
-                    )
-                }
-            }
-            else -> null
-        }
-    }
-}
-
-private fun fieldPollOptions(
-    fields: Map<String, Any?>,
-    name: String,
-): List<PollOption> {
-    val raw = fields[name] as? List<*> ?: return emptyList()
-    return raw.mapNotNull { item ->
-        val obj = item as? Map<*, *> ?: return@mapNotNull null
-
-        @Suppress("UNCHECKED_CAST")
-        val typed = obj as Map<String, Any?>
-        PollOption(
-            text = fieldString(typed, "text", ""),
-            voterCount = fieldInt(typed, "voterCount", 0),
-            votePercentage = fieldInt(typed, "votePercentage", 0),
-            isChosen = fieldBoolean(typed, "isChosen", false),
-            id = fieldString(typed, "id", ""),
-            authorUserId = fieldLong(typed, "authorUserId", 0L),
-            additionDate = fieldInt(typed, "additionDate", 0),
-            recentVoterCount = fieldInt(typed, "recentVoterCount", 0),
-            mediaKind = fieldString(typed, "mediaKind", ""),
-            originalIndex = fieldInt(typed, "originalIndex", -1),
-        )
-    }
-}
-
 /** Encode/decode for one-line JSON snapshots. Decode returns null on malformed input. */
+@Suppress("TooManyFunctions")
 object ChatCacheCodec {
     fun encodeChat(chat: CachedChat): String {
         val sb = StringBuilder(256)
@@ -1440,7 +1309,7 @@ object ChatCacheCodec {
     fun decodePinnedChatId(line: String): Long? = PinnedChatIdScanner(line).scanPinnedChatId()
 
     fun encodeMessage(message: CachedMessage): String {
-        val sb = StringBuilder(256)
+        val sb = StringBuilder(128)
         encodeMessageTo(message, sb)
         return sb.toString()
     }
@@ -1450,160 +1319,106 @@ object ChatCacheCodec {
         out: Appendable,
     ) {
         val w = JsonObjectWriter(out)
-        w.longField("id", message.id)
-        w.longField("chatId", message.chatId)
-        w.stringField("senderName", message.senderName)
-        w.longField("senderUserId", message.senderUserId)
-        w.stringField("text", message.text)
-        w.stringField("time", message.time)
-        w.booleanField("isOutbound", message.isOutbound)
-        w.stringField("status", message.status.name)
-        w.stringField("mediaType", message.mediaType.name)
-        w.stringField("mediaCaption", message.mediaCaption)
-        w.intField("mediaFileId", message.mediaFileId)
-        w.intField("durationSeconds", message.durationSeconds)
-        w.doubleField("latitude", message.latitude)
-        w.doubleField("longitude", message.longitude)
-        w.stringField("stickerEmoji", message.stickerEmoji)
-        w.booleanField("isPremiumSticker", message.isPremiumSticker)
-        w.longField("replyToMessageId", message.replyToMessageId)
-        w.stringField("replyToPreview", message.replyToPreview)
-        w.booleanField("isEdited", message.isEdited)
-        w.booleanField("isPinned", message.isPinned)
-        w.reactionsField("reactions", message.reactions)
-        w.booleanField("canGetAddedReactions", message.canGetAddedReactions)
-        w.stringField("forwardedFrom", message.forwardedFrom)
-        w.stringField("pollQuestion", message.pollQuestion)
-        w.pollOptionsField("pollOptions", message.pollOptions)
-        w.booleanField("pollIsAnonymous", message.pollIsAnonymous)
-        w.booleanField("pollIsClosed", message.pollIsClosed)
-        w.intField("pollTotalVoters", message.pollTotalVoters)
-        w.booleanField("pollIsQuiz", message.pollIsQuiz)
-        w.intField("pollCorrectOptionIndex", message.pollCorrectOptionIndex)
-        w.stringField("pollExplanation", message.pollExplanation)
-        w.booleanField("pollAllowsMultipleAnswers", message.pollAllowsMultipleAnswers)
-        w.booleanField("pollMembersOnly", message.pollMembersOnly)
-        w.stringField("pollVoteRestriction", message.pollVoteRestriction)
-        w.stringField("pollCountryCodes", message.pollCountryCodes)
-        w.booleanField("pollAllowsRevoting", message.pollAllowsRevoting)
-        w.booleanField("pollCanGetVoters", message.pollCanGetVoters)
-        w.booleanField("pollResultsHidden", message.pollResultsHidden)
-        w.intField("pollCloseDate", message.pollCloseDate)
-        w.booleanField("pollCanAddOption", message.pollCanAddOption)
-        w.stringField("pollDescription", message.pollDescription)
-        w.stringField("pollMediaKind", message.pollMediaKind)
-        w.doubleField("locationAccuracyMeters", message.locationAccuracyMeters)
-        w.intField("videoStartTimestampSeconds", message.videoStartTimestampSeconds)
-        w.booleanField("voiceNoteListened", message.voiceNoteListened)
-        w.booleanField("videoNoteViewed", message.videoNoteViewed)
-        w.booleanField("videoSupportsStreaming", message.videoSupportsStreaming)
-        w.booleanField("videoHasStickers", message.videoHasStickers)
-        w.intField("liveHeadingDegrees", message.liveHeadingDegrees)
-        w.intField("liveProximityRadiusMeters", message.liveProximityRadiusMeters)
-        w.booleanField("invoiceNeedShippingAddress", message.invoiceNeedShippingAddress)
-        w.longField("messageThreadId", message.messageThreadId)
-        w.intField("selfDestructSeconds", message.selfDestructSeconds)
-        w.stringField("transcript", message.transcript)
-        w.longField("starCount", message.starCount)
-        w.booleanField("isPaidMediaLocked", message.isPaidMediaLocked)
-        w.stringField("mediaMimeType", message.mediaMimeType)
-        w.stringField("stickerFormat", message.stickerFormat)
-        w.booleanField("hasBotButtons", message.hasBotButtons)
-        w.stringField("mediaFilePath", message.mediaFilePath ?: "")
-        w.longField("effectId", message.effectId)
-        w.stringField("effectEmoji", message.effectEmoji)
-        w.booleanField("effectIsPremium", message.effectIsPremium)
-        w.stringField("venueTitle", message.venueTitle)
-        w.stringField("venueAddress", message.venueAddress)
-        w.stringField("venueType", message.venueType)
-        w.booleanField("hasSpoiler", message.hasSpoiler)
-        w.booleanField("isViewOnce", message.isViewOnce)
-        w.booleanField("isExpiredMedia", message.isExpiredMedia)
-        w.intField("dateSeconds", message.dateSeconds)
+        writeCoreMessageFields(
+            w = w,
+            id = message.id,
+            chatId = message.chatId,
+            senderName = message.senderName,
+            senderUserId = message.senderUserId,
+            text = message.text,
+            time = message.time,
+            isOutbound = message.isOutbound,
+            status = message.status,
+            mediaType = message.mediaType,
+            mediaCaption = message.mediaCaption,
+            mediaFileId = message.mediaFileId,
+            durationSeconds = message.durationSeconds,
+            stickerEmoji = message.stickerEmoji,
+            isPremiumSticker = message.isPremiumSticker,
+            replyToMessageId = message.replyToMessageId,
+            replyToPreview = message.replyToPreview,
+            isEdited = message.isEdited,
+            isPinned = message.isPinned,
+            reactions = message.reactions,
+            canGetAddedReactions = message.canGetAddedReactions,
+            forwardedFrom = message.forwardedFrom,
+            messageThreadId = message.messageThreadId,
+            selfDestructSeconds = message.selfDestructSeconds,
+            transcript = message.transcript,
+            starCount = message.starCount,
+            isPaidMediaLocked = message.isPaidMediaLocked,
+            mediaMimeType = message.mediaMimeType,
+            stickerFormat = message.stickerFormat,
+            hasBotButtons = message.hasBotButtons,
+            mediaFilePath = message.mediaFilePath,
+            effectId = message.effectId,
+            effectEmoji = message.effectEmoji,
+            effectIsPremium = message.effectIsPremium,
+            hasSpoiler = message.hasSpoiler,
+            isViewOnce = message.isViewOnce,
+            isExpiredMedia = message.isExpiredMedia,
+            dateSeconds = message.dateSeconds,
+        )
+        message.secondaryMetadata?.let { writeMessageSecondaryMetadataFields(w, it) }
         w.finish()
     }
 
-    fun decodeMessage(line: String): CachedMessage? {
-        val fields = parseJsonObject(line) ?: return null
-        val status =
-            try {
-                MessageStatus.valueOf(fieldString(fields, "status", MessageStatus.SENT.name))
-            } catch (_: IllegalArgumentException) {
-                return null
-            }
-        val mediaType =
-            try {
-                MediaType.valueOf(fieldString(fields, "mediaType", MediaType.NONE.name))
-            } catch (_: IllegalArgumentException) {
-                return null
-            }
-        return CachedMessage(
-            id = fieldLong(fields, "id", 0L),
-            chatId = fieldLong(fields, "chatId", 0L),
-            senderName = fieldString(fields, "senderName", ""),
-            senderUserId = fieldLong(fields, "senderUserId", 0L),
-            text = fieldString(fields, "text", ""),
-            time = fieldString(fields, "time", ""),
-            isOutbound = fieldBoolean(fields, "isOutbound", false),
-            status = status,
-            mediaType = mediaType,
-            mediaCaption = fieldString(fields, "mediaCaption", ""),
-            mediaFileId = fieldInt(fields, "mediaFileId", 0),
-            durationSeconds = fieldInt(fields, "durationSeconds", 0),
-            latitude = fieldDouble(fields, "latitude", 0.0),
-            longitude = fieldDouble(fields, "longitude", 0.0),
-            stickerEmoji = fieldString(fields, "stickerEmoji", ""),
-            isPremiumSticker = fieldBoolean(fields, "isPremiumSticker", false),
-            replyToMessageId = fieldLong(fields, "replyToMessageId", 0L),
-            replyToPreview = fieldString(fields, "replyToPreview", ""),
-            isEdited = fieldBoolean(fields, "isEdited", false),
-            isPinned = fieldBoolean(fields, "isPinned", false),
-            reactions = fieldReactions(fields, "reactions"),
-            canGetAddedReactions = fieldBoolean(fields, "canGetAddedReactions", false),
-            forwardedFrom = fieldString(fields, "forwardedFrom", ""),
-            pollQuestion = fieldString(fields, "pollQuestion", ""),
-            pollOptions = fieldPollOptions(fields, "pollOptions"),
-            pollIsAnonymous = fieldBoolean(fields, "pollIsAnonymous", true),
-            pollIsClosed = fieldBoolean(fields, "pollIsClosed", false),
-            pollTotalVoters = fieldInt(fields, "pollTotalVoters", 0),
-            pollIsQuiz = fieldBoolean(fields, "pollIsQuiz", false),
-            pollCorrectOptionIndex = fieldInt(fields, "pollCorrectOptionIndex", -1),
-            pollExplanation = fieldString(fields, "pollExplanation", ""),
-            pollAllowsMultipleAnswers = fieldBoolean(fields, "pollAllowsMultipleAnswers", false),
-            pollMembersOnly = fieldBoolean(fields, "pollMembersOnly", false),
-            pollVoteRestriction = fieldString(fields, "pollVoteRestriction", ""),
-            pollCountryCodes = fieldString(fields, "pollCountryCodes", ""),
-            pollAllowsRevoting = fieldBoolean(fields, "pollAllowsRevoting", false),
-            pollCanGetVoters = fieldBoolean(fields, "pollCanGetVoters", false),
-            pollResultsHidden = fieldBoolean(fields, "pollResultsHidden", false),
-            pollCloseDate = fieldInt(fields, "pollCloseDate", 0),
-            pollCanAddOption = fieldBoolean(fields, "pollCanAddOption", false),
-            pollDescription = fieldString(fields, "pollDescription", ""),
-            pollMediaKind = fieldString(fields, "pollMediaKind", ""), videoStartTimestampSeconds = fieldInt(fields, "videoStartTimestampSeconds", 0),
-            locationAccuracyMeters = fieldDouble(fields, "locationAccuracyMeters", 0.0),
-            messageThreadId = fieldLong(fields, "messageThreadId", 0L),
-            selfDestructSeconds = fieldInt(fields, "selfDestructSeconds", 0),
-            transcript = fieldString(fields, "transcript", ""), voiceNoteListened = fieldBoolean(fields, "voiceNoteListened", false),
-            starCount = fieldLong(fields, "starCount", 0L), liveProximityRadiusMeters = fieldInt(fields, "liveProximityRadiusMeters", 0),
-            invoiceNeedShippingAddress = fieldBoolean(fields, "invoiceNeedShippingAddress", false),
-            isPaidMediaLocked = fieldBoolean(fields, "isPaidMediaLocked", false),
-            mediaMimeType = fieldString(fields, "mediaMimeType", ""),
-            stickerFormat = fieldString(fields, "stickerFormat", ""),
-            hasBotButtons = fieldBoolean(fields, "hasBotButtons", false),
-            mediaFilePath = fieldString(fields, "mediaFilePath", "").ifBlank { null },
-            effectId = fieldLong(fields, "effectId", 0L),
-            effectEmoji = fieldString(fields, "effectEmoji", ""),
-            effectIsPremium = fieldBoolean(fields, "effectIsPremium", false),
-            venueTitle = fieldString(fields, "venueTitle", ""),
-            venueAddress = fieldString(fields, "venueAddress", ""),
-            venueType = fieldString(fields, "venueType", ""),
-            hasSpoiler = fieldBoolean(fields, "hasSpoiler", false), liveHeadingDegrees = fieldInt(fields, "liveHeadingDegrees", 0),
-            isViewOnce = fieldBoolean(fields, "isViewOnce", false),
-            isExpiredMedia = fieldBoolean(fields, "isExpiredMedia", false),
-            dateSeconds = fieldInt(fields, "dateSeconds", 0), videoNoteViewed = fieldBoolean(fields, "videoNoteViewed", false),
-            videoSupportsStreaming = fieldBoolean(fields, "videoSupportsStreaming", false), videoHasStickers = fieldBoolean(fields, "videoHasStickers", false),
-        )
+    fun encodeMessageModel(message: MessageModel): String {
+        val sb = StringBuilder(128)
+        encodeMessageModelTo(message, sb)
+        return sb.toString()
     }
+
+    fun encodeMessageModelTo(
+        message: MessageModel,
+        out: Appendable,
+    ) {
+        val w = JsonObjectWriter(out)
+        writeCoreMessageFields(
+            w = w,
+            id = message.id,
+            chatId = message.chatId,
+            senderName = message.senderName,
+            senderUserId = message.senderUserId,
+            text = message.text,
+            time = message.time,
+            isOutbound = message.isOutbound,
+            status = message.status,
+            mediaType = message.mediaType,
+            mediaCaption = message.mediaCaption,
+            mediaFileId = message.mediaFileId,
+            durationSeconds = message.durationSeconds,
+            stickerEmoji = message.stickerEmoji,
+            isPremiumSticker = message.isPremiumSticker,
+            replyToMessageId = message.replyToMessageId,
+            replyToPreview = message.replyToPreview,
+            isEdited = message.isEdited,
+            isPinned = message.isPinned,
+            reactions = message.reactions,
+            canGetAddedReactions = message.canGetAddedReactions,
+            forwardedFrom = message.forwardedFrom,
+            messageThreadId = message.messageThreadId,
+            selfDestructSeconds = message.selfDestructSeconds,
+            transcript = message.transcript,
+            starCount = message.starCount,
+            isPaidMediaLocked = message.isPaidMediaLocked,
+            mediaMimeType = message.mediaMimeType,
+            stickerFormat = message.stickerFormat,
+            hasBotButtons = message.hasBotButtons,
+            mediaFilePath = message.mediaFilePath,
+            effectId = message.effectId,
+            effectEmoji = message.effectEmoji,
+            effectIsPremium = message.effectIsPremium,
+            hasSpoiler = message.hasSpoiler,
+            isViewOnce = message.isViewOnce,
+            isExpiredMedia = message.isExpiredMedia,
+            dateSeconds = message.dateSeconds,
+        )
+        message.secondaryMetadata?.let { writeMessageSecondaryMetadataFields(w, it) }
+        w.finish()
+    }
+
+    fun decodeMessage(line: String): CachedMessage? = ChatCacheMessageStreamDecoder.decodeMessage(line)
 }
 
 /**
@@ -1700,7 +1515,7 @@ open class ChatCacheStore(
     }
 
     /** Stream-snapshot one chat's messages without allocating an intermediate line list. */
-    fun saveMessages(
+    open fun saveMessages(
         chatId: Long,
         messages: Sequence<CachedMessage>,
     ) {
@@ -1708,6 +1523,20 @@ open class ChatCacheStore(
         writeAtomically(messagesFile(chatId)) { writer ->
             for (message in messages) {
                 ChatCacheCodec.encodeMessageTo(message, writer)
+                writer.newLine()
+            }
+        }
+    }
+
+    /** Stream-snapshot [MessageModel]s directly to `messages/<chatId>.jsonl` without [CachedMessage] wrappers. */
+    open fun saveMessageModels(
+        chatId: Long,
+        messages: Iterable<MessageModel>,
+    ) {
+        if (!canWriteSnapshot()) throw IOException("Selected SD cache unavailable; snapshot left unchanged")
+        writeAtomically(messagesFile(chatId)) { writer ->
+            for (message in messages) {
+                ChatCacheCodec.encodeMessageModelTo(message, writer)
                 writer.newLine()
             }
         }
@@ -2316,4 +2145,130 @@ private fun writeSecondaryMetadataGroup4(
     w.nonZeroLongField("messageSenderUserId", meta.messageSenderUserId)
     w.nonZeroLongField("messageSenderChatId", meta.messageSenderChatId)
     w.nonEmptyStringField("messageSenderName", meta.messageSenderName.trim())
+}
+
+@Suppress("LongParameterList")
+private fun writeCoreMessageFields(
+    w: JsonObjectWriter,
+    id: Long,
+    chatId: Long,
+    senderName: String,
+    senderUserId: Long,
+    text: String,
+    time: String,
+    isOutbound: Boolean,
+    status: MessageStatus,
+    mediaType: MediaType,
+    mediaCaption: String,
+    mediaFileId: Int,
+    durationSeconds: Int,
+    stickerEmoji: String,
+    isPremiumSticker: Boolean,
+    replyToMessageId: Long,
+    replyToPreview: String,
+    isEdited: Boolean,
+    isPinned: Boolean,
+    reactions: List<MessageReactionSummary>,
+    canGetAddedReactions: Boolean,
+    forwardedFrom: String,
+    messageThreadId: Long,
+    selfDestructSeconds: Int,
+    transcript: String,
+    starCount: Long,
+    isPaidMediaLocked: Boolean,
+    mediaMimeType: String,
+    stickerFormat: String,
+    hasBotButtons: Boolean,
+    mediaFilePath: String?,
+    effectId: Long,
+    effectEmoji: String,
+    effectIsPremium: Boolean,
+    hasSpoiler: Boolean,
+    isViewOnce: Boolean,
+    isExpiredMedia: Boolean,
+    dateSeconds: Int,
+) {
+    w.nonZeroLongField("id", id)
+    w.nonZeroLongField("chatId", chatId)
+    w.nonEmptyStringField("senderName", senderName)
+    w.nonZeroLongField("senderUserId", senderUserId)
+    w.nonEmptyStringField("text", text)
+    w.nonEmptyStringField("time", time)
+    w.trueBooleanField("isOutbound", isOutbound)
+    if (status != MessageStatus.SENT) {
+        w.stringField("status", status.name)
+    }
+    if (mediaType != MediaType.NONE) {
+        w.stringField("mediaType", mediaType.name)
+    }
+    w.nonEmptyStringField("mediaCaption", mediaCaption)
+    w.nonZeroIntField("mediaFileId", mediaFileId)
+    w.nonZeroIntField("durationSeconds", durationSeconds)
+    w.nonEmptyStringField("stickerEmoji", stickerEmoji)
+    w.trueBooleanField("isPremiumSticker", isPremiumSticker)
+    w.nonZeroLongField("replyToMessageId", replyToMessageId)
+    w.nonEmptyStringField("replyToPreview", replyToPreview)
+    w.trueBooleanField("isEdited", isEdited)
+    w.trueBooleanField("isPinned", isPinned)
+    if (reactions.isNotEmpty()) {
+        w.reactionsField("reactions", reactions)
+    }
+    w.trueBooleanField("canGetAddedReactions", canGetAddedReactions)
+    w.nonEmptyStringField("forwardedFrom", forwardedFrom)
+    w.nonZeroLongField("messageThreadId", messageThreadId)
+    w.nonZeroIntField("selfDestructSeconds", selfDestructSeconds)
+    w.nonEmptyStringField("transcript", transcript)
+    w.nonZeroLongField("starCount", starCount)
+    w.trueBooleanField("isPaidMediaLocked", isPaidMediaLocked)
+    w.nonEmptyStringField("mediaMimeType", mediaMimeType)
+    w.nonEmptyStringField("stickerFormat", stickerFormat)
+    w.trueBooleanField("hasBotButtons", hasBotButtons)
+    w.nonBlankStringField("mediaFilePath", mediaFilePath)
+    w.nonZeroLongField("effectId", effectId)
+    w.nonEmptyStringField("effectEmoji", effectEmoji)
+    w.trueBooleanField("effectIsPremium", effectIsPremium)
+    w.trueBooleanField("hasSpoiler", hasSpoiler)
+    w.trueBooleanField("isViewOnce", isViewOnce)
+    w.trueBooleanField("isExpiredMedia", isExpiredMedia)
+    w.nonZeroIntField("dateSeconds", dateSeconds)
+}
+
+private fun writeMessageSecondaryMetadataFields(
+    w: JsonObjectWriter,
+    meta: MessageSecondaryMetadata,
+) {
+    w.nonZeroDoubleField("latitude", meta.latitude)
+    w.nonZeroDoubleField("longitude", meta.longitude)
+    w.nonZeroDoubleField("locationAccuracyMeters", meta.locationAccuracyMeters)
+    w.nonZeroIntField("liveHeadingDegrees", meta.liveHeadingDegrees)
+    w.nonZeroIntField("liveProximityRadiusMeters", meta.liveProximityRadiusMeters)
+    w.nonZeroIntField("videoStartTimestampSeconds", meta.videoStartTimestampSeconds)
+    w.trueBooleanField("voiceNoteListened", meta.voiceNoteListened)
+    w.trueBooleanField("videoNoteViewed", meta.videoNoteViewed)
+    w.trueBooleanField("videoSupportsStreaming", meta.videoSupportsStreaming)
+    w.trueBooleanField("videoHasStickers", meta.videoHasStickers)
+    w.trueBooleanField("invoiceNeedShippingAddress", meta.invoiceNeedShippingAddress)
+    w.nonEmptyStringField("pollQuestion", meta.pollQuestion)
+    if (meta.pollOptions.isNotEmpty()) {
+        w.pollOptionsField("pollOptions", meta.pollOptions)
+    }
+    w.falseBooleanField("pollIsAnonymous", meta.pollIsAnonymous)
+    w.trueBooleanField("pollIsClosed", meta.pollIsClosed)
+    w.nonZeroIntField("pollTotalVoters", meta.pollTotalVoters)
+    w.trueBooleanField("pollIsQuiz", meta.pollIsQuiz)
+    if (meta.pollCorrectOptionIndex != -1) {
+        w.intField("pollCorrectOptionIndex", meta.pollCorrectOptionIndex)
+    }
+    w.nonEmptyStringField("pollExplanation", meta.pollExplanation)
+    w.trueBooleanField("pollAllowsMultipleAnswers", meta.pollAllowsMultipleAnswers)
+    w.trueBooleanField("pollMembersOnly", meta.pollMembersOnly)
+    w.nonEmptyStringField("pollVoteRestriction", meta.pollVoteRestriction)
+    w.nonEmptyStringField("pollCountryCodes", meta.pollCountryCodes)
+    w.trueBooleanField("pollAllowsRevoting", meta.pollAllowsRevoting)
+    w.trueBooleanField("pollCanGetVoters", meta.pollCanGetVoters)
+    w.trueBooleanField("pollResultsHidden", meta.pollResultsHidden)
+    w.nonZeroIntField("pollCloseDate", meta.pollCloseDate)
+    w.trueBooleanField("pollCanAddOption", meta.pollCanAddOption)
+    w.nonEmptyStringField("pollDescription", meta.pollDescription)
+    w.nonEmptyStringField("pollMediaKind", meta.pollMediaKind)
 }
