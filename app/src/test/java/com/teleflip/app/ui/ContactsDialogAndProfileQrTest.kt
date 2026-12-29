@@ -25,6 +25,7 @@ import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -304,6 +305,61 @@ class ContactsDialogAndProfileQrTest {
 
         assertTrue(editProfileOpened)
         assertFalse(emptyDialog.isShowing)
+    }
+
+    @Test
+    fun profileQrDialogClearsImageOnDismissAndBlankUsernameTransition() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val userFlow =
+            MutableStateFlow<UserProfileModel?>(
+                UserProfileModel(
+                    userId = 7L,
+                    firstName = "Jordan",
+                    lastName = "Lee",
+                    phoneNumber = "+15550100",
+                    username = "jordanlee",
+                ),
+            )
+        `when`(manager.currentUser).thenReturn(userFlow)
+
+        // Dismissing before show/onCreate must not throw UninitializedPropertyAccessException
+        val unshownDialog = ProfileQrDialog(activity, manager) {}
+        unshownDialog.dismiss()
+
+        val dialog = ProfileQrDialog(activity, manager) {}
+        dialog.show()
+        waitForQrBitmap(dialog)
+
+        assertNotNull(dialog.ivQrCode.drawable)
+
+        // Transitioning to a blank username clears the QR image immediately
+        userFlow.value =
+            UserProfileModel(
+                userId = 7L,
+                firstName = "Jordan",
+                lastName = "Lee",
+                phoneNumber = "+15550100",
+                username = "",
+            )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(dialog.ivQrCode.drawable)
+
+        // Restoring a username regenerates the QR image, and dismiss clears it
+        userFlow.value =
+            UserProfileModel(
+                userId = 7L,
+                firstName = "Jordan",
+                lastName = "Lee",
+                phoneNumber = "+15550100",
+                username = "jordanlee",
+            )
+        waitForQrBitmap(dialog)
+        assertNotNull(dialog.ivQrCode.drawable)
+
+        dialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(dialog.ivQrCode.drawable)
     }
 
     @Test

@@ -13,7 +13,7 @@ object QrCodeGenerator {
      */
     suspend fun generateQrCodeBitmapAsync(
         text: String,
-        size: Int = 512,
+        size: Int = 256,
     ): Bitmap? =
         withContext(Dispatchers.Default) {
             generateQrCodeBitmapInternal(text, size)
@@ -25,27 +25,26 @@ object QrCodeGenerator {
      */
     fun generateQrCodeBitmap(
         text: String,
-        size: Int = 512,
+        size: Int = 256,
     ): Bitmap? {
         return generateQrCodeBitmapInternal(text, size)
     }
 
     private fun generateQrCodeBitmapInternal(
         text: String,
-        size: Int = 512,
+        size: Int = 256,
     ): Bitmap? {
         if (text.isBlank()) return null
         return try {
             val bitMatrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-            val pixels = IntArray(size * size)
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+            val rowPixels = IntArray(size)
             for (y in 0 until size) {
-                val offset = y * size
                 for (x in 0 until size) {
-                    pixels[offset + x] = if (bitMatrix[x, y]) Color.BLACK else Color.WHITE
+                    rowPixels[x] = if (bitMatrix[x, y]) Color.BLACK else Color.WHITE
                 }
+                bitmap.setPixels(rowPixels, 0, size, 0, y, size, 1)
             }
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            bitmap.setPixels(pixels, 0, size, 0, 0, size, size)
             bitmap
         } catch (e: Exception) {
             com.teleflip.app.report.AdbReporter.reportError("QrCodeGenerator", "Failed to generate QR code bitmap: ${e.message}")
