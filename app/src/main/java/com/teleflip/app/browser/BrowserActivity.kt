@@ -432,6 +432,12 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                             openExternally(this@BrowserActivity, url)
                             true
                         }
+                        BrowserUrlPolicy.UrlAction.OPEN_INTENT_URI -> {
+                            BrowserIntentUriHandler.handleIntentUri(this@BrowserActivity, url) { fallbackUrl ->
+                                view.loadUrl(fallbackUrl)
+                            }
+                            true
+                        }
                         BrowserUrlPolicy.UrlAction.BLOCK -> {
                             StatusMessageDispatcher.showStatus(
                                 this@BrowserActivity,

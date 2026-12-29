@@ -129,6 +129,12 @@ class BrowserNewWindowController(
                 discardPending()
                 openExternally(activity, address)
             }
+            BrowserNewWindow.Action.OPEN_INTENT_URI -> {
+                discardPending()
+                BrowserIntentUriHandler.handleIntentUri(activity, address) { fallbackUrl ->
+                    webView.loadUrl(fallbackUrl)
+                }
+            }
             BrowserNewWindow.Action.BLOCK -> {
                 discardPending()
                 StatusMessageDispatcher.showStatus(
