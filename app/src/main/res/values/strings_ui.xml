@@ -185,6 +185,9 @@
     <string name="ui_contacts_dialog_adapter_name">%1$s%2$s</string>
     <string name="ui_in_chat_search_query">🔍 %1$s</string>
     <string name="ui_profile_posted_stories_count">📖 Posted Stories (%1$d)</string>
+    <string name="ui_profile_groups_in_common_count">Groups in Common (%1$d)</string>
+    <string name="ui_profile_groups_in_common_empty">No groups in common</string>
+    <string name="ui_profile_groups_in_common_error">Unable to load groups in common</string>
     <string name="ui_notificationtonepickerdialog_silent_preview">🔇 Silent (no sound) • Press Select to set</string>
     <string name="ui_notificationtonepickerdialog_playing_preview">🔊 Playing preview: %1$s • Press Select to set</string>
     <string name="ui_notificationtonepickerdialog_preview_unavailable">🔊 Preview unavailable for %1$s</string>

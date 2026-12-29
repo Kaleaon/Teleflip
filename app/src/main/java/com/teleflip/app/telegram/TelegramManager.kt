@@ -3862,6 +3862,13 @@ class TelegramManager(
         onResult: (ChatProfile) -> Unit,
     ) = chatProfileFlow.loadChatProfile(chatId, onResult)
 
+    fun loadGroupsInCommon(
+        userId: Long,
+        offsetChatId: Long = 0L,
+        limit: Int = 100,
+        onResult: (List<ChatModel>, String?) -> Unit,
+    ) = chatProfileFlow.loadGroupsInCommon(userId, offsetChatId, limit, onResult)
+
     fun getPersistedMutedChatIds(): MutableSet<String> = notificationMuteFlow.getPersistedMutedChatIds()
 
     internal fun flushNotificationMuteWritesForTesting() = notificationMuteFlow.flushPendingWrites()

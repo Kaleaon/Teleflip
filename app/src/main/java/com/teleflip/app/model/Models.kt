@@ -1422,6 +1422,7 @@ data class ChatProfile(
     val lastName: String = "",
     val isContact: Boolean = false,
     val profilePhotos: List<ProfilePhotoItem> = emptyList(),
+    val groupInCommonCount: Int = 0,
 )
 
 data class StickerItem(
