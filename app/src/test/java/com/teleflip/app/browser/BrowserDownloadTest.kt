@@ -4792,4 +4792,74 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesDocumentCompanions() {
+        // The common office documents and the epub/mobi
+        // books named their extensions, but their
+        // companions did not: an OpenDocument drawing,
+        // formula or template, a macro-enabled, template
+        // or slideshow Office file, a Visio drawing, an
+        // Access database, a Publisher or OneNote file,
+        // or a Kindle book served without an extension
+        // in its name — or from the site root, where the
+        // type names it — saved extensionless, and
+        // nothing would open it by extension. A name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.oasis.opendocument.graphics" to "odg",
+                "application/vnd.oasis.opendocument.formula" to "odf",
+                "application/vnd.oasis.opendocument.text-template" to "ott",
+                "application/vnd.oasis.opendocument.spreadsheet-template" to "ots",
+                "application/vnd.oasis.opendocument.presentation-template" to "otp",
+                "application/vnd.oasis.opendocument.graphics-template" to "otg",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.template" to "dotx",
+                "application/vnd.ms-word.document.macroEnabled.12" to "docm",
+                "application/vnd.ms-word.template.macroEnabled.12" to "dotm",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.template" to "xltx",
+                "application/vnd.ms-excel.sheet.macroEnabled.12" to "xlsm",
+                "application/vnd.ms-excel.template.macroEnabled.12" to "xltm",
+                "application/vnd.ms-excel.sheet.binary.macroEnabled.12" to "xlsb",
+                "application/vnd.openxmlformats-officedocument.presentationml.template" to "potx",
+                "application/vnd.openxmlformats-officedocument.presentationml.slideshow" to "ppsx",
+                "application/vnd.ms-powerpoint.presentation.macroEnabled.12" to "pptm",
+                "application/vnd.ms-powerpoint.slideshow.macroEnabled.12" to "ppsm",
+                "application/vnd.visio" to "vsd",
+                "application/vnd.ms-visio.drawing" to "vsdx",
+                "application/vnd.ms-access" to "mdb",
+                "application/x-msaccess" to "mdb",
+                "application/x-mspublisher" to "pub",
+                "application/onenote" to "one",
+                "application/vnd.amazon.ebook" to "azw",
+                "application/vnd.amazon.mobi8-ebook" to "azw3",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.azw3",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.amazon.mobi8-ebook",
+            ),
+        )
+        assertEquals(
+            "drawing.odg",
+            BrowserDownload.filenameFor(
+                "https://example.com/drawing",
+                null,
+                "application/vnd.oasis.opendocument.graphics",
+            ),
+        )
+        assertEquals(
+            "book.azw3",
+            BrowserDownload.filenameFor(
+                "https://example.com/book.azw3",
+                null,
+                "application/vnd.amazon.mobi8-ebook",
+            ),
+        )
+    }
 }

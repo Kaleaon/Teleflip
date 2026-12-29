@@ -665,6 +665,42 @@ object BrowserDownload {
             "video/mp2t" to "ts",
             "video/3gpp2" to "3g2",
             "video/x-ms-asf" to "asf",
+            // The document companions beside the common
+            // office files and the epub/mobi books above:
+            // an OpenDocument drawing, formula or
+            // template, a macro-enabled, template or
+            // slideshow Office file, a Visio drawing, an
+            // Access database, a Publisher or OneNote
+            // file, or a Kindle book named without an
+            // extension saved extensionless, and nothing
+            // opens it by extension. The macro-enabled
+            // spellings are keyed lowercase because the
+            // lookup lowercases the type it is handed.
+            "application/vnd.oasis.opendocument.graphics" to "odg",
+            "application/vnd.oasis.opendocument.formula" to "odf",
+            "application/vnd.oasis.opendocument.text-template" to "ott",
+            "application/vnd.oasis.opendocument.spreadsheet-template" to "ots",
+            "application/vnd.oasis.opendocument.presentation-template" to "otp",
+            "application/vnd.oasis.opendocument.graphics-template" to "otg",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.template" to "dotx",
+            "application/vnd.ms-word.document.macroenabled.12" to "docm",
+            "application/vnd.ms-word.template.macroenabled.12" to "dotm",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.template" to "xltx",
+            "application/vnd.ms-excel.sheet.macroenabled.12" to "xlsm",
+            "application/vnd.ms-excel.template.macroenabled.12" to "xltm",
+            "application/vnd.ms-excel.sheet.binary.macroenabled.12" to "xlsb",
+            "application/vnd.openxmlformats-officedocument.presentationml.template" to "potx",
+            "application/vnd.openxmlformats-officedocument.presentationml.slideshow" to "ppsx",
+            "application/vnd.ms-powerpoint.presentation.macroenabled.12" to "pptm",
+            "application/vnd.ms-powerpoint.slideshow.macroenabled.12" to "ppsm",
+            "application/vnd.visio" to "vsd",
+            "application/vnd.ms-visio.drawing" to "vsdx",
+            "application/vnd.ms-access" to "mdb",
+            "application/x-msaccess" to "mdb",
+            "application/x-mspublisher" to "pub",
+            "application/onenote" to "one",
+            "application/vnd.amazon.ebook" to "azw",
+            "application/vnd.amazon.mobi8-ebook" to "azw3",
         )
 
     /**
