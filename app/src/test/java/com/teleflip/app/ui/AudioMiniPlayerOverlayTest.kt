@@ -243,7 +243,9 @@ class AudioMiniPlayerOverlayTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(View.GONE, miniBar.visibility)
         assertFalse(miniBar.hasFocus())
-        assertSoftkeys(activity, "Options", "Status", "Exit")
+        assertTrue(activity.findViewById<View>(R.id.tab_all).hasFocus())
+        assertFalse(activity.findViewById<View>(R.id.tv_connection_status).hasFocus())
+        assertSoftkeys(activity, "Options", "Open", "Exit")
     }
 
     @Test
@@ -308,6 +310,63 @@ class AudioMiniPlayerOverlayTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         assertEquals(View.GONE, miniBar.visibility)
         assertEquals(View.GONE, callBar.visibility)
+    }
+
+    @Test
+    fun hidingFocusedAudioMiniPlayerOnChatListFocusesSelectedTabWhileDpadDownTargetsStatus() {
+        val activity = createActivityWithMockPlayer()
+        val audioFile = tempFolder.newFile("note3.ogg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val chatA = testChat(id = 43L, title = "Maya Lin")
+        val voiceMsg =
+            MessageModel(
+                id = 602L,
+                chatId = chatA.id,
+                senderName = "Maya Lin",
+                text = "",
+                time = "2:15 PM",
+                isOutbound = false,
+                status = MessageStatus.READ,
+                mediaType = MediaType.VOICE,
+                mediaFilePath = audioFile.absolutePath,
+                durationSeconds = 60,
+            )
+        seedChatsAndMessages(activity, listOf(chatA), mapOf(chatA.id to listOf(voiceMsg)))
+
+        activity.openConversation(chatA)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        getVoicePlaybackFlow(activity).handlePlayVoiceMessage(voiceMsg)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        invokeNoArg(activity, "renderChatListScreen")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val miniBar = activity.findViewById<View>(R.id.layout_audio_mini_player)
+        val status = activity.findViewById<View>(R.id.tv_connection_status)
+        val tabAll = activity.findViewById<View>(R.id.tab_all)
+        val tabUnread = activity.findViewById<View>(R.id.tab_unread)
+        assertEquals(View.VISIBLE, miniBar.visibility)
+
+        // Explicit DPAD_DOWN from focused audio mini-player still steps down to tv_connection_status.
+        assertTrue(miniBar.requestFocus() || miniBar.requestFocusFromTouch())
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("DPAD_DOWN from audio mini-player should still focus tv_connection_status", status.hasFocus())
+        assertSoftkeys(activity, "Options", "Status", "Exit")
+
+        // Stopping playback while audio mini-player is focused hides it and focuses the selected tab.
+        assertTrue(miniBar.requestFocus() || miniBar.requestFocusFromTouch())
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(View.GONE, miniBar.visibility)
+        assertFalse("tv_connection_status must not receive focus when mini-player hides", status.hasFocus())
+        assertTrue("Selected tab should receive focus when mini-player hides", tabAll.hasFocus())
+        assertSoftkeys(activity, "Options", "Open", "Exit")
+
+        assertTrue(activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertTrue("DPAD_RIGHT should switch to Unread tab after mini-player hides", tabUnread.hasFocus())
     }
 
     private fun createActivityWithMockPlayer(): MainActivity {

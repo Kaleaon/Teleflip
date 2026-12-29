@@ -1068,7 +1068,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             actions =
                 FocusNavigationActions(
                     isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
-                    focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
+                    focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget(includeConnectionStatus = true) },
                     syncCurrentScreenSoftkeys = { syncCurrentScreenSoftkeys() },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
                     loadFolderChats = { folderId -> telegramManager.loadFolderChats(folderId) },
@@ -5546,7 +5546,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun syncCurrentScreenSoftkeys(): Unit = overlaySoftkeySync.syncCurrentScreenSoftkeys()
 
-    private fun focusCurrentScreenTopTarget(): Unit = overlaySoftkeySync.focusCurrentScreenTopTarget()
+    private fun focusCurrentScreenTopTarget(includeConnectionStatus: Boolean = false) {
+        overlaySoftkeySync.focusCurrentScreenTopTarget(includeConnectionStatus)
+    }
 
     private fun focusConversationTopTarget(): Unit = overlaySoftkeySync.focusConversationTopTarget()
 
