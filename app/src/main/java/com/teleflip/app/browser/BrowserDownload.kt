@@ -116,6 +116,8 @@ object BrowserDownload {
             "apexlang",
             "artisan",
             "package",
+            "tlclient",
+            "cdbcmsg",
         )
 
     /**
@@ -2249,6 +2251,44 @@ private val mimeExtensions =
         "application/vnd.autopackage" to "package",
         "application/vnd.balsamiq.bmml+xml" to "bmml",
         "application/vnd.balsamiq.bmpr" to "bmpr",
+        // The next application companions: a Banana
+        // accounting, BeLightSoft LHZD or LHZL,
+        // Blueice multipass, Bluetooth EP or LE
+        // out-of-band, BMI, BusinessObjects, Cendio
+        // ThinLinc client config, ChemDraw, Chipnuts
+        // karaoke, Claymore, Cloanto RP9, ClueTrust
+        // CartoMobile config or package, Commerce
+        // Battelle, CommonSpace, Contact CMSG, CoreOS
+        // Ignition, CosmoCaller, or Crick Clicker or
+        // Clicker keyboard file named without an
+        // extension saved extensionless (or as plain
+        // xml/json/zip by suffix), and nothing opens
+        // it by extension. The long ThinLinc and
+        // Contact extensions join the long real
+        // extensions above, so a name already
+        // carrying one gains no second.
+        "application/vnd.banana-accounting" to "ac2",
+        "application/vnd.belightsoft.lhzd+zip" to "lhzd",
+        "application/vnd.belightsoft.lhzl+zip" to "lhzl",
+        "application/vnd.blueice.multipass" to "mpm",
+        "application/vnd.bluetooth.ep.oob" to "ep",
+        "application/vnd.bluetooth.le.oob" to "le",
+        "application/vnd.bmi" to "bmi",
+        "application/vnd.businessobjects" to "rep",
+        "application/vnd.cendio.thinlinc.clientconf" to "tlclient",
+        "application/vnd.chemdraw+xml" to "cdxml",
+        "application/vnd.chipnuts.karaoke-mmd" to "mmd",
+        "application/vnd.claymore" to "cla",
+        "application/vnd.cloanto.rp9" to "rp9",
+        "application/vnd.cluetrust.cartomobile-config" to "c11amc",
+        "application/vnd.cluetrust.cartomobile-config-pkg" to "c11amz",
+        "application/vnd.commerce-battelle" to "icf",
+        "application/vnd.commonspace" to "csp",
+        "application/vnd.contact.cmsg" to "cdbcmsg",
+        "application/vnd.coreos.ignition+json" to "ign",
+        "application/vnd.cosmocaller" to "cmc",
+        "application/vnd.crick.clicker" to "clkx",
+        "application/vnd.crick.clicker.keyboard" to "clkk",
     )
 
 /**

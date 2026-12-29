@@ -7327,4 +7327,76 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesBananaToCrickClickerCompanions() {
+        // The next application types were missing: a
+        // Banana accounting, BeLightSoft LHZD or LHZL,
+        // Blueice multipass, Bluetooth EP or LE
+        // out-of-band, BMI, BusinessObjects, Cendio
+        // ThinLinc client config, ChemDraw, Chipnuts
+        // karaoke, Claymore, Cloanto RP9, ClueTrust
+        // CartoMobile config or package, Commerce
+        // Battelle, CommonSpace, Contact CMSG, CoreOS
+        // Ignition, CosmoCaller, or Crick Clicker or
+        // Clicker keyboard file served without an
+        // extension in its name — or from the site
+        // root, where the type names it — saved
+        // extensionless (or as plain xml/json/zip by
+        // suffix), and nothing opens it by extension.
+        // A name already carrying its extension gains
+        // no second, long ones included.
+        val known =
+            mapOf(
+                "application/vnd.banana-accounting" to "ac2",
+                "application/vnd.belightsoft.lhzd+zip" to "lhzd",
+                "application/vnd.belightsoft.lhzl+zip" to "lhzl",
+                "application/vnd.blueice.multipass" to "mpm",
+                "application/vnd.bluetooth.ep.oob" to "ep",
+                "application/vnd.bluetooth.le.oob" to "le",
+                "application/vnd.bmi" to "bmi",
+                "application/vnd.businessobjects" to "rep",
+                "application/vnd.cendio.thinlinc.clientconf" to "tlclient",
+                "application/vnd.chemdraw+xml" to "cdxml",
+                "application/vnd.chipnuts.karaoke-mmd" to "mmd",
+                "application/vnd.claymore" to "cla",
+                "application/vnd.cloanto.rp9" to "rp9",
+                "application/vnd.cluetrust.cartomobile-config" to "c11amc",
+                "application/vnd.cluetrust.cartomobile-config-pkg" to "c11amz",
+                "application/vnd.commerce-battelle" to "icf",
+                "application/vnd.commonspace" to "csp",
+                "application/vnd.contact.cmsg" to "cdbcmsg",
+                "application/vnd.coreos.ignition+json" to "ign",
+                "application/vnd.cosmocaller" to "cmc",
+                "application/vnd.crick.clicker" to "clkx",
+                "application/vnd.crick.clicker.keyboard" to "clkk",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.ac2",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.banana-accounting",
+            ),
+        )
+        assertEquals(
+            "client.tlclient",
+            BrowserDownload.filenameFor(
+                "https://example.com/client.tlclient",
+                null,
+                "application/vnd.cendio.thinlinc.clientconf",
+            ),
+        )
+        assertEquals(
+            "message.cdbcmsg",
+            BrowserDownload.filenameFor(
+                "https://example.com/message.cdbcmsg",
+                null,
+                "application/vnd.contact.cmsg",
+            ),
+        )
+    }
 }
