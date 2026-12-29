@@ -3665,6 +3665,12 @@ class TelegramManager(
         onComplete: ((Boolean) -> Unit)? = null,
     ) = chatOpsFlow.forwardMessage(fromChatId, toChatId, messageId, sendCopy, removeCaption, onComplete)
 
+    fun sendForwardComment(
+        chatId: Long,
+        text: String,
+        onComplete: ((Boolean, String?) -> Unit)? = null,
+    ) = chatOpsFlow.sendForwardComment(chatId, text, onComplete)
+
     fun downloadFilePriority(fileId: Int) = downloadFlow.downloadFilePriority(fileId)
 
     fun setDownloadPaused(
