@@ -128,7 +128,7 @@ class SettingsRenderFlow(
         val keepMedia: com.teleflip.app.storage.KeepMediaDuration,
         val mediaCacheMaxBytes: Long,
         val chatCacheMaxBytes: Long,
-        val saveEnabled: Boolean,
+        val saveSummary: String,
     )
 
     private var pendingInitialCategory: SettingsCategory? = null
@@ -564,7 +564,10 @@ class SettingsRenderFlow(
                                 keepMedia = com.teleflip.app.storage.StorageManager.getKeepMediaDuration(activity),
                                 mediaCacheMaxBytes = com.teleflip.app.storage.StorageManager.getMediaCacheMaxBytes(activity),
                                 chatCacheMaxBytes = stateA.telegramManager().getChatCacheMaxBytes(),
-                                saveEnabled = com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity),
+                                saveSummary =
+                                    com.teleflip.app.storage.AutoSaveGalleryPolicy.formatSettingsSummary(
+                                        com.teleflip.app.storage.StorageManager.getAutoSaveGalleryConfig(activity),
+                                    ),
                             )
                         }
                     if (binding.isUnbound || activity.isDestroyed) return@launch
@@ -580,9 +583,7 @@ class SettingsRenderFlow(
                     btnKeepMedia?.text = str(R.string.ui_settingsrenderflow_keep_media, snapshot.keepMedia.label)
                     btnMediaCacheLimit?.text = str(R.string.ui_settings_media_cache_limit, MediaCacheSizeOptions.labelFor(snapshot.mediaCacheMaxBytes))
                     btnChatCacheSize?.text = str(R.string.ui_settingsrenderflow_chat_cache_size, ChatCacheSizeOptions.labelFor(snapshot.chatCacheMaxBytes))
-                    val saveState = str(if (snapshot.saveEnabled) R.string.ui_on else R.string.ui_off)
-                    btnSaveToGallery?.text = str(R.string.ui_settings_save_to_downloads, saveState)
-                    applySettingsSwitch(btnSaveToGallery, snapshot.saveEnabled, "Save to Downloads")
+                    btnSaveToGallery?.text = str(R.string.ui_settings_save_to_downloads, snapshot.saveSummary)
                 }
         }
         updateStorageLabels()
@@ -601,17 +602,7 @@ class SettingsRenderFlow(
         btnKeepMedia?.setOnClickListener { dialogsA.storageSettingsDialogs().showKeepMediaDialog { updateStorageLabels() } }
         btnMediaCacheLimit?.setOnClickListener { dialogsA.storageSettingsDialogs().showMediaCacheLimitDialog { updateStorageLabels() } }
         btnChatCacheSize?.setOnClickListener { dialogsA.storageSettingsDialogs().showChatCacheSizeDialog { updateStorageLabels() } }
-        btnSaveToGallery?.setOnClickListener {
-            val newState = !com.teleflip.app.storage.StorageManager.isSaveToDownloadsEnabled(activity)
-            com.teleflip.app.storage.StorageManager.setSaveToDownloadsEnabled(activity, newState)
-            updateStorageLabels()
-            if (newState) {
-                dialogsA.storageSettingsDialogs().requestPublicDownloadsPermission()
-                actionsA.showToast("Automatic save to downloads enabled", false)
-            } else {
-                actionsA.showToast("Automatic save to downloads disabled", false)
-            }
-        }
+        btnSaveToGallery?.setOnClickListener { dialogsA.storageSettingsDialogs().showSaveToDownloadsDialog { updateStorageLabels() } }
         btnStorageUsage?.setOnClickListener {
             dialogsA.storageSettingsDialogs().showStorageUsageDialog { updateStorageLabels() }
         }

@@ -1038,6 +1038,7 @@ class TelegramManager(
             isProxyActive = { getEnabledProxy() != null || activeProxyId != 0 },
             lastPhoneNumber = { lastPhoneNumber },
             setLastPhoneNumber = { phone -> lastPhoneNumber = phone },
+            onConnectionReady = { flushPendingAutoSaveSync() },
         )
     }
 
@@ -1100,6 +1101,7 @@ class TelegramManager(
             },
             start = { start() },
             fetchAutoDownloadPresets = { fetchAutoDownloadPresets() },
+            fetchAutoSaveSettings = { fetchAutoSaveSettings() },
         )
     }
 
@@ -1108,6 +1110,22 @@ class TelegramManager(
             scope = scope,
             tdClient = { tdClient },
             isReady = { _authState.value is AuthState.Ready },
+        )
+    }
+
+    private val autoSaveSyncFlow: AutoSaveSyncFlow by lazy {
+        AutoSaveSyncFlow(
+            scope = scope,
+            tdClient = { tdClient },
+            isReady = { _authState.value is AuthState.Ready },
+            readLocalConfig = { com.teleflip.app.storage.StorageManager.getAutoSaveGalleryConfig(context) },
+            applyRemoteConfig = { config ->
+                com.teleflip.app.storage.StorageManager.setAutoSaveGalleryConfig(context, config, markPendingSync = false)
+            },
+            hasPendingSync = { com.teleflip.app.storage.StorageManager.hasPendingAutoSaveSync(context) },
+            setPendingSync = { pending ->
+                com.teleflip.app.storage.StorageManager.setPendingAutoSaveSync(context, pending)
+            },
         )
     }
 
@@ -3645,6 +3663,31 @@ class TelegramManager(
         onResult: ((Boolean) -> Unit)? = null,
     ) = autoDownloadSyncFlow.syncSettings(network, policy, onResult)
 
+    fun isAutoSaveSynced(): Boolean = autoSaveSyncFlow.isSyncedWithTelegram()
+
+    fun fetchAutoSaveSettings(onResult: ((Boolean) -> Unit)? = null) = autoSaveSyncFlow.fetchSettings(onResult)
+
+    fun flushPendingAutoSaveSync(onResult: ((Boolean) -> Unit)? = null) = autoSaveSyncFlow.flushPendingSyncIfNeeded(onResult)
+
+    fun syncAutoSaveScope(
+        scope: com.teleflip.app.storage.AutoSaveScope,
+        rule: com.teleflip.app.storage.AutoSaveScopeRule,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoSaveSyncFlow.syncScope(scope, rule, onResult)
+
+    fun syncAutoSaveChatException(
+        chatId: Long,
+        rule: com.teleflip.app.storage.AutoSaveScopeRule?,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoSaveSyncFlow.syncChatException(chatId, rule, onResult)
+
+    fun clearAutoSaveExceptions(onResult: ((Boolean) -> Unit)? = null) = autoSaveSyncFlow.clearExceptions(onResult)
+
+    fun pushAutoSaveConfig(
+        config: com.teleflip.app.storage.AutoSaveGalleryConfig,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = autoSaveSyncFlow.pushFullConfig(config, onResult)
+
     // Storage-location switch lives in StorageSwitchFlow (CODE-01
     // slice 111); this stub keeps the original signature.
     fun switchStorageLocation(
@@ -4161,6 +4204,7 @@ class TelegramManager(
             handleScopeNotificationSettingsUpdated = { scope, settings ->
                 handleScopeNotificationSettingsUpdated(scope, settings)
             },
+            handleAutosaveSettingsUpdated = { update -> autoSaveSyncFlow.handleAutosaveUpdate(update) },
             handleIncomingMessage = { msg -> handleIncomingMessage(msg) },
             recordChatWallpaper = { chatId, background -> recordChatWallpaper(chatId, background) },
             recordChatTheme = { chatId, theme -> recordChatTheme(chatId, theme) },

@@ -20,6 +20,7 @@ class StateMappingFlow(
     private val isProxyActive: () -> Boolean,
     private val lastPhoneNumber: () -> String,
     private val setLastPhoneNumber: (String) -> Unit,
+    private val onConnectionReady: () -> Unit = {},
 ) {
     fun mapWaitCodeState(
         codeInfo: TdApi.AuthenticationCodeInfo?,
@@ -74,6 +75,9 @@ class StateMappingFlow(
                 else -> "Waiting for network"
             }
         connectionState.value = label
+        if (state.constructor == TdApi.ConnectionStateReady.CONSTRUCTOR) {
+            onConnectionReady()
+        }
         com.teleflip.app.report.AdbReporter.reportInfo(tag, "Connection state: $label")
         // Crash-report port (P-04, spec §5.3): connection
         // transitions are trail points — a crash report then shows

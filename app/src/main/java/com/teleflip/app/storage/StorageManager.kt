@@ -90,6 +90,9 @@ object StorageManager {
     @Volatile
     private var cachedAutoDownloadConfig: AutoDownloadConfig? = null
 
+    @Volatile
+    private var cachedAutoSaveGalleryConfig: AutoSaveGalleryConfig? = null
+
     private val activeNetworkTypeCache = ActiveNetworkTypeCache()
 
     private val sdRefreshInFlight = AtomicBoolean(false)
@@ -125,6 +128,7 @@ object StorageManager {
         sdCacheGeneration.incrementAndGet()
         sdCardCache = null
         cachedAutoDownloadConfig = null
+        cachedAutoSaveGalleryConfig = null
         activeNetworkTypeCache.invalidate()
         sdRefreshInFlight.set(false)
         internalFilesDirCache.clear()
@@ -784,18 +788,29 @@ object StorageManager {
         prefs.edit().putLong(PREF_MEDIA_CACHE_MAX_BYTES, normalized).apply()
     }
 
-    fun isSaveToDownloadsEnabled(context: Context): Boolean {
+    fun isSaveToDownloadsEnabled(context: Context): Boolean = getAutoSaveGalleryConfig(context).isAnyEnabled()
+
+    fun setSaveToDownloadsEnabled(context: Context, enabled: Boolean) =
+        setAutoSaveGalleryConfig(context, AutoSaveGalleryPolicy.migrateLegacyEnabled(enabled), markPendingSync = true)
+
+    fun getAutoSaveGalleryConfig(context: Context): AutoSaveGalleryConfig =
+        cachedAutoSaveGalleryConfig ?: AutoSaveGalleryPolicy.readConfig(getPrefs(context), PREF_SAVE_TO_DOWNLOADS).also {
+            cachedAutoSaveGalleryConfig = it
+        }
+
+    fun setAutoSaveGalleryConfig(context: Context, config: AutoSaveGalleryConfig, markPendingSync: Boolean = true) {
         val prefs = getPrefs(context)
-        return prefs.getBoolean(PREF_SAVE_TO_DOWNLOADS, false)
+        AutoSaveGalleryPolicy.writeConfig(prefs, config, PREF_SAVE_TO_DOWNLOADS)
+        AutoSaveGalleryPolicy.setPendingSync(prefs, markPendingSync)
+        cachedAutoSaveGalleryConfig = config
     }
 
-    fun setSaveToDownloadsEnabled(
-        context: Context,
-        enabled: Boolean,
-    ) {
-        val prefs = getPrefs(context)
-        prefs.edit().putBoolean(PREF_SAVE_TO_DOWNLOADS, enabled).apply()
-    }
+    fun updateAutoSaveGalleryConfig(context: Context, transform: (AutoSaveGalleryConfig) -> AutoSaveGalleryConfig): AutoSaveGalleryConfig =
+        transform(getAutoSaveGalleryConfig(context)).also { setAutoSaveGalleryConfig(context, it, true) }
+
+    fun hasPendingAutoSaveSync(context: Context): Boolean = AutoSaveGalleryPolicy.hasPendingSync(getPrefs(context))
+
+    fun setPendingAutoSaveSync(context: Context, pending: Boolean) = AutoSaveGalleryPolicy.setPendingSync(getPrefs(context), pending)
 }
 
 private class ActiveNetworkTypeCache {
