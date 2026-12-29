@@ -96,7 +96,8 @@ class VideoNoteRecorderTest {
         val tempDir = Files.createTempDirectory("videonote_session_err").toFile()
         try {
             val env = mockCamera2Environment(listOf(384 to 384))
-            val mockMediaRecorder = mockMediaRecorder()
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
+            val previewSurface = mock(Surface::class.java)
             var outputFile: File? = null
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
@@ -111,20 +112,24 @@ class VideoNoteRecorderTest {
                     }
                 }
 
-            val started = startAndAwait(recorder)
+            val started = startAndAwait(recorder, preview = previewSurface)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
             assertNull(recorder.cameraDevice)
             assertNull(recorder.captureSession)
             assertNull(recorder.recorder)
+            assertNull(recorder.recorderSurface)
             assertNull(recorder.currentFile)
             assertNotNull("Expected partial file to have been created", outputFile)
             assertFalse("Partial file must be deleted on session failure", outputFile!!.exists())
             verify(mockMediaRecorder, never()).stop()
-            verify(mockMediaRecorder).reset()
-            verify(mockMediaRecorder).release()
-            verify(env.device).close()
+            val order = inOrder(mockMediaRecorder, env.device, env.recorderSurface)
+            order.verify(mockMediaRecorder).reset()
+            order.verify(mockMediaRecorder).release()
+            order.verify(env.device).close()
+            order.verify(env.recorderSurface).release()
+            verify(previewSurface, never()).release()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -162,7 +167,8 @@ class VideoNoteRecorderTest {
         val tempDir = Files.createTempDirectory("videonote_prepare_err").toFile()
         try {
             val env = mockCamera2Environment(listOf(384 to 384))
-            val mockMediaRecorder = mockMediaRecorder()
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
+            val previewSurface = mock(Surface::class.java)
             var outputFile: File? = null
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
@@ -172,12 +178,13 @@ class VideoNoteRecorderTest {
             doThrow(IOException("prepare failed")).`when`(mockMediaRecorder).prepare()
 
             val recorder = createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir)
-            val started = startAndAwait(recorder)
+            val started = startAndAwait(recorder, preview = previewSurface)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
             assertNull(recorder.cameraDevice)
             assertNull(recorder.recorder)
+            assertNull(recorder.recorderSurface)
             assertNull(recorder.currentFile)
             assertNotNull("Expected setOutputFile to be called", outputFile)
             assertFalse("Partial output file must be deleted on prepare failure", outputFile!!.exists())
@@ -185,6 +192,8 @@ class VideoNoteRecorderTest {
             verify(mockMediaRecorder).reset()
             verify(mockMediaRecorder).release()
             verify(env.device).close()
+            verify(env.recorderSurface, never()).release()
+            verify(previewSurface, never()).release()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -195,7 +204,8 @@ class VideoNoteRecorderTest {
         val tempDir = Files.createTempDirectory("videonote_start_err").toFile()
         try {
             val env = mockCamera2Environment(listOf(384 to 384))
-            val mockMediaRecorder = mockMediaRecorder()
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
+            val previewSurface = mock(Surface::class.java)
             var outputFile: File? = null
             doAnswer { invocation ->
                 val path = invocation.getArgument<String>(0)
@@ -205,21 +215,25 @@ class VideoNoteRecorderTest {
             doThrow(RuntimeException("start failed")).`when`(mockMediaRecorder).start()
 
             val recorder = createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir)
-            val started = startAndAwait(recorder)
+            val started = startAndAwait(recorder, preview = previewSurface)
 
             assertFalse(started)
             assertFalse(recorder.isRecording())
             assertNull(recorder.cameraDevice)
             assertNull(recorder.captureSession)
             assertNull(recorder.recorder)
+            assertNull(recorder.recorderSurface)
             assertNull(recorder.currentFile)
             assertNotNull("Expected setOutputFile to be called", outputFile)
             assertFalse("Partial output file must be deleted on start failure", outputFile!!.exists())
-            verify(env.session).close()
             verify(mockMediaRecorder, never()).stop()
-            verify(mockMediaRecorder).reset()
-            verify(mockMediaRecorder).release()
-            verify(env.device).close()
+            val order = inOrder(env.session, mockMediaRecorder, env.device, env.recorderSurface)
+            order.verify(env.session).close()
+            order.verify(mockMediaRecorder).reset()
+            order.verify(mockMediaRecorder).release()
+            order.verify(env.device).close()
+            order.verify(env.recorderSurface).release()
+            verify(previewSurface, never()).release()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -372,8 +386,9 @@ class VideoNoteRecorderTest {
 
             val startLatch = CountDownLatch(1)
             val startedResult = AtomicBoolean(false)
+            val previewSurface = mock(Surface::class.java)
             recorder.startRecording(
-                preview = mock(Surface::class.java),
+                preview = previewSurface,
                 onTick = {},
                 onAutoStop = {},
                 onStarted = { ok ->
@@ -404,8 +419,13 @@ class VideoNoteRecorderTest {
             assertEquals(384, recording.length)
             assertEquals(mainThread, onStopThread.get())
             assertNotEquals(mainThread, stopThread.get())
-            verify(env.session).close()
-            verify(env.device).close()
+            assertNull(recorder.recorderSurface)
+            val order = inOrder(env.session, mockMediaRecorder, env.device, env.recorderSurface)
+            order.verify(env.session).close()
+            order.verify(mockMediaRecorder).release()
+            order.verify(env.device).close()
+            order.verify(env.recorderSurface).release()
+            verify(previewSurface, never()).release()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -558,6 +578,33 @@ class VideoNoteRecorderTest {
         }
     }
 
+    @Test
+    fun cancelRecording_releasesRecorderSurfaceOnceAfterMediaRecorderAndKeepsPreviewSurface() {
+        val tempDir = Files.createTempDirectory("videonote_cancel_surface").toFile()
+        try {
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val mockMediaRecorder = mockMediaRecorder(env.recorderSurface)
+            val previewSurface = mock(Surface::class.java)
+            val recorder = createRecorder(env, mockMediaRecorder = mockMediaRecorder, outputDir = tempDir)
+
+            assertTrue(startAndAwait(recorder, preview = previewSurface))
+            assertEquals(env.recorderSurface, recorder.recorderSurface)
+
+            cancelAndAwait(recorder)
+            cancelAndAwait(recorder)
+
+            assertNull(recorder.recorderSurface)
+            val order = inOrder(env.session, mockMediaRecorder, env.device, env.recorderSurface)
+            order.verify(env.session).close()
+            order.verify(mockMediaRecorder).release()
+            order.verify(env.device).close()
+            order.verify(env.recorderSurface).release()
+            verify(previewSurface, never()).release()
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     private data class Camera2Env(
         val characteristics: CameraCharacteristics,
         val device: CameraDevice,
@@ -612,11 +659,14 @@ class VideoNoteRecorderTest {
             outputDirProvider = { outputDir }
         }
 
-    private fun startAndAwait(recorder: VideoNoteRecorder): Boolean {
+    private fun startAndAwait(
+        recorder: VideoNoteRecorder,
+        preview: Surface = mock(Surface::class.java),
+    ): Boolean {
         val latch = CountDownLatch(1)
         val result = AtomicBoolean(false)
         recorder.startRecording(
-            preview = mock(Surface::class.java),
+            preview = preview,
             onTick = {},
             onAutoStop = {},
             onStarted = { ok ->

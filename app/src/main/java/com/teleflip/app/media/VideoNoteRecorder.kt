@@ -64,6 +64,8 @@ class VideoNoteRecorder(private val context: Context) {
 
     @Volatile internal var recorder: MediaRecorder? = null
 
+    @Volatile internal var recorderSurface: Surface? = null
+
     @Volatile internal var currentFile: File? = null
 
     private var length: Int = 0
@@ -360,6 +362,7 @@ class VideoNoteRecorder(private val context: Context) {
         if (sessionId.get() != mySession) return false
 
         val recorderSurface = mediaRecorder.surface
+        this.recorderSurface = recorderSurface
         val handler = cameraHandlerProvider()
         val session = createCaptureSessionSync(device, listOf(preview, recorderSurface), handler)
         if (session == null || sessionId.get() != mySession) {
@@ -476,6 +479,11 @@ class VideoNoteRecorder(private val context: Context) {
         cameraDevice = null
         if (device != null) {
             runCatching { device.close() }
+        }
+        val surface = recorderSurface
+        recorderSurface = null
+        if (surface != null) {
+            runCatching { surface.release() }
         }
         val file = currentFile
         currentFile = null
