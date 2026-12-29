@@ -307,4 +307,13 @@
     <string name="large_paste_keep_editing">Keep editing</string>
     <string name="large_paste_send_as_txt">📄 Send as .txt file</string>
     <string name="layout_item_emoji_grid_custom_emoji">Custom emoji</string>
+    <string name="layout_view_settings_cat_appearance_link_routing_default">🌐 Open Links: In-app browser</string>
+    <string name="ui_settings_link_routing_label">🌐 Open Links: %1$s</string>
+    <string name="ui_settings_link_routing_title">Open Links</string>
+    <string name="ui_settings_link_routing_option">%1$s</string>
+    <string name="ui_settings_link_routing_option_selected">✓ %1$s</string>
+    <string name="ui_settings_link_routing_updated">Open Links set to %1$s</string>
+    <string name="ui_profilescreenflow_bio_actions_title">Bio</string>
+    <string name="ui_profilescreenflow_copy_bio">📋 Copy bio</string>
+    <string name="ui_profilescreenflow_open_bio_link">🔗 %1$s</string>
 </resources>

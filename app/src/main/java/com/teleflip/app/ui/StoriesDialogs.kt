@@ -37,6 +37,13 @@ interface StoriesHost {
     ): MediaViewerDialog
 
     fun showChatPickerDialog(config: ChatPickerConfig) = Unit
+
+    fun openUrl(url: String) = Unit
+
+    fun openLocation(
+        latitude: Double,
+        longitude: Double,
+    ) = Unit
 }
 
 /**
@@ -454,6 +461,7 @@ class StoriesDialogs(
     ) {
         val options = mutableListOf<MenuOption>()
         buttonModeOption?.let(options::add)
+        addStoryInteractiveOption(options, activity, detail, host)
         if (detail.canBeReplied) {
             options.add(
                 MenuOption(options.size + 1, UiText.resource(R.string.menu_stories_dialogs_reply_to_story)) {

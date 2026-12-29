@@ -2,6 +2,7 @@ package com.teleflip.app.ui
 
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
+import com.teleflip.app.browser.KeypadInputType
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.GroupSettingsLabels
@@ -169,46 +170,29 @@ class GroupSettingsDialogs(
         dialogProvider: () -> OptionsMenuDialog?,
     ) {
         val caps = settings.capabilities
+        val flags = settings.flags
         if (caps.canToggleHistory) {
-            val nextVisible = !settings.flags.isAllHistoryAvailable
-            options.add(
-                MenuOption(
-                    options.size + 1,
-                    GroupSettingsLabels.historyVisibilityRowLabel(settings.flags.isAllHistoryAvailable),
-                ) {
-                    telegramManager.toggleGroupHistoryVisibility(chat.id, nextVisible) { ok, err ->
-                        handleToggleResult(
-                            chat = chat,
-                            ok = ok,
-                            successMessage = GroupSettingsLabels.historyVisibilityRowLabel(nextVisible),
-                            rawError = err,
-                            fallbackError = "Could not update chat history visibility",
-                            onBack = onBack,
-                            targetDialog = dialogProvider(),
-                        )
-                    }
-                },
+            addBooleanToggleOption(
+                options = options,
+                chat = chat,
+                currentValue = flags.isAllHistoryAvailable,
+                labelOf = GroupSettingsLabels::historyVisibilityRowLabel,
+                fallbackError = "Could not update chat history visibility",
+                onBack = onBack,
+                dialogProvider = dialogProvider,
+                dispatch = telegramManager::toggleGroupHistoryVisibility,
             )
         }
         if (caps.canToggleSignMessages) {
-            val nextSign = !settings.flags.signMessages
-            options.add(
-                MenuOption(
-                    options.size + 1,
-                    GroupSettingsLabels.signMessagesRowLabel(settings.flags.signMessages),
-                ) {
-                    telegramManager.toggleChannelSignMessages(chat.id, nextSign) { ok, err ->
-                        handleToggleResult(
-                            chat = chat,
-                            ok = ok,
-                            successMessage = GroupSettingsLabels.signMessagesRowLabel(nextSign),
-                            rawError = err,
-                            fallbackError = "Could not update post signatures",
-                            onBack = onBack,
-                            targetDialog = dialogProvider(),
-                        )
-                    }
-                },
+            addBooleanToggleOption(
+                options = options,
+                chat = chat,
+                currentValue = flags.signMessages,
+                labelOf = GroupSettingsLabels::signMessagesRowLabel,
+                fallbackError = "Could not update post signatures",
+                onBack = onBack,
+                dialogProvider = dialogProvider,
+                dispatch = telegramManager::toggleChannelSignMessages,
             )
         }
         if (caps.canManageDiscussionGroup) {
@@ -240,26 +224,70 @@ class GroupSettingsDialogs(
             )
         }
         if (caps.canToggleTopics) {
-            val nextForum = !settings.flags.isForum
-            options.add(
-                MenuOption(
-                    options.size + 1,
-                    GroupSettingsLabels.topicsModeRowLabel(settings.flags.isForum),
-                ) {
-                    telegramManager.toggleGroupTopicsMode(chat.id, nextForum) { ok, err ->
-                        handleToggleResult(
-                            chat = chat,
-                            ok = ok,
-                            successMessage = GroupSettingsLabels.topicsModeRowLabel(nextForum),
-                            rawError = err,
-                            fallbackError = "Could not update Topics mode",
-                            onBack = onBack,
-                            targetDialog = dialogProvider(),
-                        )
-                    }
-                },
+            addBooleanToggleOption(
+                options = options,
+                chat = chat,
+                currentValue = flags.isForum,
+                labelOf = GroupSettingsLabels::topicsModeRowLabel,
+                fallbackError = "Could not update Topics mode",
+                onBack = onBack,
+                dialogProvider = dialogProvider,
+                dispatch = telegramManager::toggleGroupTopicsMode,
             )
         }
+        if (caps.canToggleAggressiveAntiSpam) {
+            addBooleanToggleOption(
+                options = options,
+                chat = chat,
+                currentValue = flags.hasAggressiveAntiSpamEnabled,
+                labelOf = GroupSettingsLabels::aggressiveAntiSpamRowLabel,
+                fallbackError = "Could not update aggressive anti-spam",
+                onBack = onBack,
+                dialogProvider = dialogProvider,
+                dispatch = telegramManager::toggleGroupAggressiveAntiSpam,
+            )
+        }
+        if (caps.canHideMembers) {
+            addBooleanToggleOption(
+                options = options,
+                chat = chat,
+                currentValue = flags.hasHiddenMembers,
+                labelOf = GroupSettingsLabels::hideMembersRowLabel,
+                fallbackError = "Could not update hide members",
+                onBack = onBack,
+                dialogProvider = dialogProvider,
+                dispatch = telegramManager::toggleGroupHideMembers,
+            )
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private fun addBooleanToggleOption(
+        options: MutableList<MenuOption>,
+        chat: ChatModel,
+        currentValue: Boolean,
+        labelOf: (Boolean) -> String,
+        fallbackError: String,
+        onBack: (() -> Unit)?,
+        dialogProvider: () -> OptionsMenuDialog?,
+        dispatch: (Long, Boolean, (Boolean, String?) -> Unit) -> Unit,
+    ) {
+        val nextValue = !currentValue
+        options.add(
+            MenuOption(options.size + 1, labelOf(currentValue)) {
+                dispatch(chat.id, nextValue) { ok, err ->
+                    handleToggleResult(
+                        chat = chat,
+                        ok = ok,
+                        successMessage = labelOf(nextValue),
+                        rawError = err,
+                        fallbackError = fallbackError,
+                        onBack = onBack,
+                        targetDialog = dialogProvider(),
+                    )
+                }
+            },
+        )
     }
 
     private fun showUsernameDialog(
@@ -409,6 +437,8 @@ class GroupSettingsDialogs(
             context = activity,
             title = "Direct Messages Stars (0–${PaidMessageSettingsPolicy.MAX_STAR_COUNT})",
             initial = initial,
+            numeric = true,
+            numericProfile = KeypadInputType.INTEGER,
             hint = "0 for free, up to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}",
             submitLabel = "Save",
             onCancel = { showDirectMessagesMenu(chat, settings, onBack) },

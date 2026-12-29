@@ -8,12 +8,12 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.VoiceRecordingCachePruner
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 /**
  * Records raw PCM for on-device dictation (B10 slice 3).
@@ -339,10 +339,6 @@ class PcmRecorder(private val context: Context) {
         private const val TICK_MS = 500L
 
         private val sharedWorkerExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "PcmRecorderWorker").apply {
-                    isDaemon = true
-                }
-            }
+            IdleTimeoutExecutors.newSingleThreadExecutor("PcmRecorderWorker")
     }
 }

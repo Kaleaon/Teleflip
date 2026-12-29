@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/tfBackground">
+
+    <!-- Header Bar -->
+    <LinearLayout
+        style="@style/Widget.TeleFlip.HeaderBar.Bar44"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?attr/tfSurface"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <com.teleflip.app.ui.SectionHeaderView
+            android:id="@+id/tv_forward_compose_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="@string/layout_dialog_forward_compose_title"
+            android:textColor="?attr/tfFocusGold"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <!-- Scrollable Composer Body -->
+    <ScrollView
+        android:id="@+id/scroll_forward_compose_body"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <!-- Compact Payload & Recipients Summary Strip -->
+            <TextView
+                android:id="@+id/tv_forward_compose_summary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_schedule_preview_banner"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp" />
+
+            <!-- Inline Multiline Comment Input -->
+            <com.teleflip.app.ui.LabeledInputView
+                android:id="@+id/liv_forward_compose_comment"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="4dp"
+                app:inputLabel="@string/layout_dialog_forward_compose_comment"
+                app:inputHint="@string/layout_dialog_forward_compose_write_comment"
+                app:inputSingleLine="false"
+                app:inputMaxLines="4" />
+
+            <!-- Keypad Shortcuts Hint -->
+            <TextView
+                android:id="@+id/tv_forward_compose_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:text="@string/layout_dialog_forward_compose_keypad_hint"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp" />
+
+            <!-- Conditional Forward Options -->
+            <LinearLayout
+                android:id="@+id/layout_forward_compose_options"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="?attr/tfSoftkeyDivider"
+                    android:layout_marginBottom="6dp" />
+
+                <!-- Hide Sender Name Toggle Row -->
+                <LinearLayout
+                    android:id="@+id/row_forward_hide_sender"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:clickable="true"
+                    android:background="@drawable/bg_item_selector"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp"
+                    android:layout_marginBottom="6dp">
+
+                    <TextView
+                        android:id="@+id/tv_forward_hide_sender_label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/layout_dialog_forward_compose_hide_sender"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_forward_hide_sender_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="20dp"
+                        android:minHeight="20dp"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_picker_checkbox_unchecked"
+                        android:text=""
+                        android:textColor="?attr/tfBackground"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:importantForAccessibility="no" />
+
+                </LinearLayout>
+
+                <!-- Remove Caption Toggle Row -->
+                <LinearLayout
+                    android:id="@+id/row_forward_remove_caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:focusable="true"
+                    android:focusableInTouchMode="true"
+                    android:clickable="true"
+                    android:background="@drawable/bg_item_selector"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:id="@+id/tv_forward_remove_caption_label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/layout_dialog_forward_compose_remove_caption"
+                        android:textColor="?attr/tfTextPrimary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tv_forward_remove_caption_check"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:minWidth="20dp"
+                        android:minHeight="20dp"
+                        android:layout_marginStart="8dp"
+                        android:gravity="center"
+                        android:background="@drawable/bg_picker_checkbox_unchecked"
+                        android:text=""
+                        android:textColor="?attr/tfBackground"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:importantForAccessibility="no" />
+
+                </LinearLayout>
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </ScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/tfSoftkeyDivider" />
+
+    <!-- Fixed Bottom Softkey Bar -->
+    <include layout="@layout/layout_softkeys" />
+
+</LinearLayout>

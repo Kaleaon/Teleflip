@@ -9,6 +9,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.core.app.ApplicationProvider
@@ -272,6 +273,14 @@ class ContactsDialogAndProfileQrTest {
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_profile_qr_ready).visibility)
         assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_profile_qr_empty).visibility)
         assertEquals("https://t.me/jordanlee", dialog.findViewById<TextView>(R.id.tv_profile_qr_link).text.toString())
+        assertEquals(
+            activity.resources.getDimensionPixelSize(R.dimen.profile_qr_image_size),
+            dialog.ivQrCode.layoutParams.width,
+        )
+        assertEquals(
+            Math.round(196f * activity.resources.displayMetrics.density),
+            dialog.ivQrCode.layoutParams.width,
+        )
         assertNotNull((dialog.ivQrCode.drawable as? BitmapDrawable)?.bitmap)
         dispatchKey(dialog, KeyEvent.KEYCODE_BACK)
         assertFalse(dialog.isShowing)
@@ -354,6 +363,146 @@ class ContactsDialogAndProfileQrTest {
     }
 
     @Test
+    @Config(qualifiers = "w240dp-h320dp-ldpi")
+    fun profileQrDialogFitsNarrowViewportAndScrollsWithDpad() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val userFlow =
+            MutableStateFlow<UserProfileModel?>(
+                UserProfileModel(
+                    userId = 7L,
+                    firstName = "Jordan",
+                    lastName = "Lee",
+                    phoneNumber = "+15550100",
+                    username = "jordanlee",
+                ),
+            )
+        `when`(manager.currentUser).thenReturn(userFlow)
+
+        val dialog = ProfileQrDialog(activity, manager) {}
+        dialog.show()
+        waitForQrBitmap(dialog)
+
+        val density = activity.resources.displayMetrics.density
+        val widthPx = Math.round(240f * density)
+        val heightPx = Math.round(320f * density)
+        val root = dialog.window!!.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, widthPx, heightPx)
+
+        val expectedQrSizePx = Math.round(160f * density)
+        val frame = dialog.findViewById<View>(R.id.layout_profile_qr_frame)
+        val scrollChild = dialog.scrollView.getChildAt(0)
+        assertEquals(expectedQrSizePx, dialog.ivQrCode.width)
+        assertEquals(expectedQrSizePx, dialog.ivQrCode.height)
+        assertTrue(
+            "Expected QR frame (${frame.width}px) to fit within 240dp viewport (${widthPx}px)",
+            frame.width <= widthPx,
+        )
+        assertTrue("Expected QR frame left >= 0, was ${frame.left}", frame.left >= 0)
+        assertTrue(
+            "Expected QR frame right (${frame.right}px) <= scrollView width (${dialog.scrollView.width}px)",
+            frame.right <= dialog.scrollView.width,
+        )
+        assertTrue(
+            "Expected scroll content width (${scrollChild.width}px) <= viewport (${widthPx}px)",
+            scrollChild.width <= widthPx,
+        )
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, dialog.scrollView.descendantFocusability)
+        assertTrue("Expected scroll_profile_qr to have focus in ready state", dialog.scrollView.isFocused)
+
+        assertTrue(
+            "Expected content height (${scrollChild.height}px) to exceed scroll viewport (${dialog.scrollView.height}px)",
+            scrollChild.height > dialog.scrollView.height,
+        )
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        val scrolledDownY = dialog.scrollView.scrollY
+        assertTrue("Expected D-pad Down to scroll content down, scrollY=$scrolledDownY", scrolledDownY > 0)
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(
+            "Expected D-pad Up to scroll content back up from $scrolledDownY, got ${dialog.scrollView.scrollY}",
+            dialog.scrollView.scrollY < scrolledDownY,
+        )
+        dialog.dismiss()
+    }
+
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-ldpi")
+    fun profileQrDialogEmptyStateFocusesEditButtonAndHandlesTransitions() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val emptyProfile =
+            UserProfileModel(
+                userId = 7L,
+                firstName = "Jordan",
+                lastName = "Lee",
+                phoneNumber = "+15550100",
+                username = "",
+            )
+        val readyProfile =
+            UserProfileModel(
+                userId = 7L,
+                firstName = "Jordan",
+                lastName = "Lee",
+                phoneNumber = "+15550100",
+                username = "jordanlee",
+            )
+        val userFlow = MutableStateFlow<UserProfileModel?>(emptyProfile)
+        `when`(manager.currentUser).thenReturn(userFlow)
+
+        var editProfileOpened = false
+        val dialog = ProfileQrDialog(activity, manager) { editProfileOpened = true }
+        dialog.show()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_profile_qr_empty).visibility)
+        assertEquals(ViewGroup.FOCUS_BEFORE_DESCENDANTS, dialog.scrollView.descendantFocusability)
+        assertTrue("Expected Edit Profile button to have focus in empty state", dialog.btnEditProfile.isFocused)
+
+        // Transition to ready state while dialog is open
+        userFlow.value = readyProfile
+        waitForQrBitmap(dialog)
+
+        val density = activity.resources.displayMetrics.density
+        val widthPx = Math.round(240f * density)
+        val heightPx = Math.round(320f * density)
+        val root = dialog.window!!.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, widthPx, heightPx)
+
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, dialog.scrollView.descendantFocusability)
+        assertTrue("Expected scroll_profile_qr to gain focus on ready transition", dialog.scrollView.isFocused)
+        assertEquals(0, dialog.scrollView.scrollY)
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        val scrolledReadyY = dialog.scrollView.scrollY
+        assertTrue("Expected D-pad Down to scroll in ready state", scrolledReadyY > 0)
+
+        // Transition back to empty state while dialog is open
+        userFlow.value = emptyProfile
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue(
+            "Expected ready-state scroll ($scrolledReadyY) to reset on empty transition, got ${dialog.scrollView.scrollY}",
+            dialog.scrollView.scrollY < scrolledReadyY,
+        )
+        assertEquals(ViewGroup.FOCUS_BEFORE_DESCENDANTS, dialog.scrollView.descendantFocusability)
+        assertTrue("Expected Edit Profile button to regain focus on empty transition", dialog.btnEditProfile.isFocused)
+
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(editProfileOpened)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun capturesVisualVerificationScreenshotsWhenRequested() {
         val activity = createActivity()
@@ -409,6 +558,43 @@ class ContactsDialogAndProfileQrTest {
         qrDialog.dismiss()
     }
 
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-ldpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun capturesNarrowProfileQrVerificationScreenshotWhenRequested() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        `when`(manager.currentUser).thenReturn(
+            MutableStateFlow(
+                UserProfileModel(
+                    userId = 7L,
+                    firstName = "Alex",
+                    lastName = "Rivera",
+                    phoneNumber = "+15550142",
+                    username = "alexrivera",
+                ),
+            ),
+        )
+        val qrDialog = ProfileQrDialog(activity, manager) {}
+        qrDialog.show()
+        waitForQrBitmap(qrDialog)
+        val density = activity.resources.displayMetrics.density
+        val widthPx = Math.round(240f * density)
+        val heightPx = Math.round(320f * density)
+        val qrRoot = qrDialog.window!!.decorView
+        qrRoot.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+        )
+        qrRoot.layout(0, 0, widthPx, heightPx)
+        assertTrue(qrDialog.ivQrCode.height > 0)
+        assertTrue(qrDialog.findViewById<View>(R.id.layout_profile_qr_frame).width <= widthPx)
+        if (System.getenv("TELEFLIP_CAPTURE_SCREENSHOTS") == "true") {
+            renderViewToPng(qrRoot, File("/tmp/profile_qr_narrow_240x320.png"), widthPx, heightPx)
+        }
+        qrDialog.dismiss()
+    }
+
     private fun waitForQrBitmap(dialog: ProfileQrDialog) {
         val deadline = System.currentTimeMillis() + 3000L
         while (System.currentTimeMillis() < deadline) {
@@ -421,9 +607,9 @@ class ContactsDialogAndProfileQrTest {
     private fun renderViewToPng(
         view: View,
         output: File,
+        width: Int = 480,
+        height: Int = 800,
     ) {
-        val width = 480
-        val height = 800
         view.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),

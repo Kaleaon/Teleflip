@@ -18,10 +18,12 @@ import com.teleflip.app.telegram.UserHydration
 import com.teleflip.app.telegram.accountTtl
 import com.teleflip.app.telegram.archiveChatListSettings
 import com.teleflip.app.telegram.canArchiveAndMuteNonContacts
+import com.teleflip.app.telegram.defaultMessageAutoDeleteTime
 import com.teleflip.app.telegram.privacy
 import com.teleflip.app.telegram.privacyUser
 import com.teleflip.app.telegram.setAccountTtl
 import com.teleflip.app.telegram.setArchiveChatListSettings
+import com.teleflip.app.telegram.setDefaultMessageAutoDeleteTime
 import com.teleflip.app.telegram.setPrivacyRules
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -294,6 +296,76 @@ class PrivacyMenus(
             display(result) {
                 notify("Account auto-delete set to ${PrivacyRulePolicy.formatTtl(days)}", false)
                 onUpdated(days)
+            }
+        }
+    }
+
+    fun openDefaultAutoDeleteTimer(
+        cachedSeconds: Int? = null,
+        onUpdated: (Int) -> Unit = {},
+        onCancel: (() -> Unit)? = null,
+    ) {
+        api().defaultMessageAutoDeleteTime { result ->
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { timer -> showDefaultAutoDeletePicker(timer.time, onUpdated, onCancel) },
+                    onFailure = { error ->
+                        if (cachedSeconds != null) {
+                            showDefaultAutoDeletePicker(cachedSeconds, onUpdated, onCancel)
+                        } else {
+                            notify(
+                                com.teleflip.app.model.UserErrorFormatter.formatCallbackError(
+                                    error,
+                                    "Unable to load auto-delete timer.",
+                                ),
+                                true,
+                            )
+                            onCancel?.invoke()
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private fun showDefaultAutoDeletePicker(
+        currentSeconds: Int,
+        onUpdated: (Int) -> Unit,
+        onCancel: (() -> Unit)?,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val presets = PrivacyRulePolicy.DEFAULT_AUTO_DELETE_PRESETS
+        val options =
+            presets.mapIndexed { index, preset ->
+                val prefix = if (preset.seconds == currentSeconds) "✓ " else ""
+                MenuOption(index + 1, UiText.resource(R.string.menu_privacy_menus_option, prefix, preset.label)) {
+                    saveDefaultAutoDeleteTimer(preset.seconds, onUpdated)
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = "Auto-Delete Messages (${PrivacyRulePolicy.formatDefaultAutoDelete(currentSeconds)})",
+            options = options,
+            onCancel = onCancel,
+        ).apply {
+            secondaryHint = "Applies to all new private chats and groups you create."
+            initialFocusIndex = presets.indexOfFirst { it.seconds == currentSeconds }.takeIf { it >= 0 } ?: 0
+        }.show()
+    }
+
+    private fun saveDefaultAutoDeleteTimer(
+        seconds: Int,
+        onUpdated: (Int) -> Unit,
+    ) {
+        api().setDefaultMessageAutoDeleteTime(seconds) { result ->
+            display(result) {
+                val label = PrivacyRulePolicy.formatDefaultAutoDelete(seconds)
+                notify(
+                    if (seconds == 0) "Auto-delete messages turned off" else "Auto-delete messages set to $label",
+                    false,
+                )
+                onUpdated(seconds)
             }
         }
     }

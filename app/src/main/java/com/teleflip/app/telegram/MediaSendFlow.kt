@@ -82,6 +82,7 @@ class MediaSendFlow(
         }
     }
 
+    @Suppress("LongParameterList")
     fun sendDocument(
         chatId: Long,
         filePath: String,
@@ -90,11 +91,13 @@ class MediaSendFlow(
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
         paidMessageStarCount: Long = 0L,
+        disableContentTypeDetection: Boolean = false,
     ) {
         try {
             val inputDoc =
                 TdApi.InputDocument().apply {
                     this.document = TdApi.InputFileLocal(filePath)
+                    this.disableContentTypeDetection = disableContentTypeDetection
                 }
             val docContent =
                 TdApi.InputMessageDocument().apply {

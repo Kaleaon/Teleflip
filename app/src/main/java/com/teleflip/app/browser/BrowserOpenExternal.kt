@@ -24,4 +24,25 @@ object BrowserOpenExternal {
                 .substringBefore('#').substringBefore(':')
         return if (host.isBlank()) "Open page in" else "Open $host in"
     }
+
+    /**
+     * Filters candidate handler package names to only non-browser native apps
+     * (used on Android 8.1 through 10 where `FLAG_ACTIVITY_REQUIRE_NON_BROWSER`
+     * is unavailable).
+     */
+    fun filterNonBrowserPackages(
+        urlHandlerPackages: List<String>,
+        genericBrowserPackages: Set<String>,
+        selfPackage: String,
+    ): List<String> =
+        urlHandlerPackages
+            .filter { pkg ->
+                pkg.isNotBlank() &&
+                    pkg != selfPackage &&
+                    pkg != ANDROID_RESOLVER_PACKAGE &&
+                    pkg !in genericBrowserPackages
+            }
+            .distinct()
+
+    private const val ANDROID_RESOLVER_PACKAGE = "android"
 }

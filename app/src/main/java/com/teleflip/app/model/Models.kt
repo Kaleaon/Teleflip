@@ -1067,6 +1067,9 @@ data class MessageModel(
     val canGetAddedReactions: Boolean = false,
     val paidReactors: List<PaidReactorSummary> = emptyList(),
     val forwardedFrom: String = "",
+    val forwardSourceChatId: Long = 0L,
+    val forwardSourceMessageId: Long = 0L,
+    val forwardOriginUserId: Long = 0L,
     val pollQuestion: String = "",
     val pollOptions: List<PollOption> = emptyList(),
     val pollIsAnonymous: Boolean = true,
@@ -1419,6 +1422,7 @@ data class ChatProfile(
     val lastName: String = "",
     val isContact: Boolean = false,
     val profilePhotos: List<ProfilePhotoItem> = emptyList(),
+    val groupInCommonCount: Int = 0,
 )
 
 data class StickerItem(

@@ -8,6 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.browser.ExternalLinkLauncher
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
 import com.teleflip.app.model.ChatModel
@@ -15,6 +16,7 @@ import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.UiText
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -178,15 +180,25 @@ class TelegramFeatureMenus(
     }
 
     private fun browse(url: String) {
-        when (LinkRouter.route(url, BrowserActivity.isWebViewAvailable())) {
+        val mode = BrowserStorage.getLinkRoutingMode(activity)
+        when (LinkRouter.route(url, BrowserActivity.isWebViewAvailable(), mode)) {
             LinkDestination.InAppBrowser -> openBrowserUrl(BrowserUrl.normalize(url) ?: url)
-            LinkDestination.ExternalBrowser -> openExternally(url)
+            LinkDestination.NativeAppOrInAppBrowser -> {
+                val normalized = BrowserUrl.normalize(url) ?: url
+                if (!ExternalLinkLauncher.tryLaunchNativeApp(activity, normalized)) {
+                    openBrowserUrl(normalized)
+                }
+            }
+            LinkDestination.ExternalBrowser -> openExternally(BrowserUrl.normalize(url) ?: url)
             LinkDestination.TelegramInternal -> openTelegramInternal(url)
             LinkDestination.Unsupported -> notify("Unsupported link type", true)
         }
     }
 
     private fun openExternally(url: String) {
+        if (ExternalLinkLauncher.openInExternalApp(activity, url, BrowserStorage.getLinkRoutingMode(activity))) {
+            return
+        }
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: android.content.ActivityNotFoundException) {

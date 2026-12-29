@@ -114,34 +114,38 @@ object ChatPickerPolicy {
         targetChats: List<ChatModel>,
         succeeded: Int,
         failed: Int,
-    ): Pair<String, Boolean> =
-        when {
-            targetChats.size == 1 && failed == 0 -> {
-                val targetTitle = targetChats.first().title
-                val label =
-                    if (messageCount == 1) {
-                        "Forwarded to $targetTitle"
-                    } else {
-                        "Forwarded $messageCount messages to $targetTitle"
-                    }
-                label to false
+        commentFailed: Int = 0,
+    ): Pair<String, Boolean> {
+        val (baseLabel, baseIsError) =
+            when {
+                targetChats.size == 1 && failed == 0 -> {
+                    val targetTitle = targetChats.first().title
+                    val label =
+                        if (messageCount == 1) {
+                            "Forwarded to $targetTitle"
+                        } else {
+                            "Forwarded $messageCount messages to $targetTitle"
+                        }
+                    label to false
+                }
+                targetChats.size == 1 -> {
+                    val label = if (messageCount == 1) "Failed to forward message" else "Failed to forward messages"
+                    label to true
+                }
+                failed == 0 -> {
+                    val label =
+                        if (messageCount == 1) {
+                            "Forwarded to $succeeded chats"
+                        } else {
+                            "Forwarded $messageCount messages to $succeeded chats"
+                        }
+                    label to false
+                }
+                succeeded == 0 -> "Failed to forward to $failed chats" to true
+                else -> "Forwarded to $succeeded chats, $failed failed" to true
             }
-            targetChats.size == 1 -> {
-                val label = if (messageCount == 1) "Failed to forward message" else "Failed to forward messages"
-                label to true
-            }
-            failed == 0 -> {
-                val label =
-                    if (messageCount == 1) {
-                        "Forwarded to $succeeded chats"
-                    } else {
-                        "Forwarded $messageCount messages to $succeeded chats"
-                    }
-                label to false
-            }
-            succeeded == 0 -> "Failed to forward to $failed chats" to true
-            else -> "Forwarded to $succeeded chats, $failed failed" to true
-        }
+        return appendForwardCommentFailureNote(baseLabel, baseIsError, targetChats.size, failed, commentFailed)
+    }
 
     fun formatShareSummary(
         succeededChats: List<ChatModel>,
@@ -156,4 +160,22 @@ object ChatPickerPolicy {
         }
 
     private const val SAVED_MESSAGES_SEARCH_KEY = "saved messages"
+}
+
+internal fun appendForwardCommentFailureNote(
+    baseLabel: String,
+    baseIsError: Boolean,
+    targetCount: Int,
+    forwardFailed: Int,
+    commentFailed: Int,
+): Pair<String, Boolean> {
+    if (commentFailed <= 0) return baseLabel to baseIsError
+    val suffix =
+        when {
+            targetCount == 1 && forwardFailed == 0 -> " (comment failed)"
+            targetCount == 1 -> " (comment also failed)"
+            commentFailed == 1 -> "; 1 comment failed"
+            else -> "; $commentFailed comments failed"
+        }
+    return "$baseLabel$suffix" to true
 }
