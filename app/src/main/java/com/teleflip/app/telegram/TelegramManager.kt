@@ -375,6 +375,16 @@ class TelegramManager(
     @Volatile
     private var openChatId: Long = 0L
 
+    @Volatile
+    private var activeFolderId: Int? = null
+
+    fun setActiveFolderId(folderId: Int?) {
+        activeFolderId = folderId?.takeIf { it > 0 }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun getActiveFolderIdForTesting(): Int? = activeFolderId
+
     @androidx.annotation.VisibleForTesting
     internal fun getOpenChatIdForTesting(): Long = openChatId
 
@@ -1012,6 +1022,10 @@ class TelegramManager(
                 notificationMuteFlow.onAccountSlotSwitched(
                     com.teleflip.app.storage.AccountSlots.activeSlot(context),
                 )
+            },
+            resetFolderSyncState = {
+                activeFolderId = null
+                chatFoldersFlow.resetForAccountSwitch()
             },
         )
     }
@@ -5278,6 +5292,7 @@ class TelegramManager(
             dispatchChatBatches = { chatIds, skipKnown ->
                 dispatchChatBatches(chatIds, skipKnown = skipKnown)
             },
+            activeFolderId = { activeFolderId },
         )
     }
 

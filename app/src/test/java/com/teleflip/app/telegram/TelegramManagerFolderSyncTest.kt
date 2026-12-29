@@ -10,10 +10,15 @@ import com.teleflip.app.model.ChatFolderPosition
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +31,9 @@ import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class TelegramManagerFolderSyncTest {
     private lateinit var mockContext: Context
@@ -156,9 +164,207 @@ class TelegramManagerFolderSyncTest {
         assertEquals("Work", synced.title)
         assertTrue(synced.rules.includeGroups)
         assertTrue(synced.rules.excludeMuted)
+        assertNull("Unselected folder chats must be deferred on UpdateChatFolders", m.folderChatIds.value[10])
+        assertFalse(sentQueries.any { it is TdApi.LoadChats && (it.chatList as? TdApi.ChatListFolder)?.chatFolderId == 10 })
+        assertFalse(sentQueries.any { it is TdApi.GetChats && (it.chatList as? TdApi.ChatListFolder)?.chatFolderId == 10 })
+
+        // Selecting the folder loads its dedicated ChatListFolder on demand.
+        m.loadFolderChats(10)
+        Thread.sleep(300)
+
         assertEquals(listOf(501L, 502L), m.folderChatIds.value[10])
         assertTrue(sentQueries.any { it is TdApi.LoadChats && (it.chatList as? TdApi.ChatListFolder)?.chatFolderId == 10 })
         assertTrue(sentQueries.any { it is TdApi.GetChats && (it.chatList as? TdApi.ChatListFolder)?.chatFolderId == 10 })
+    }
+
+    @Test
+    fun updateChatFoldersAndLoadChatFoldersDeferUnselectedFoldersWithTenFolders() {
+        val m = manager()
+        val infos =
+            (1..10).map { id ->
+                folderStore[id] = tdFolder("Folder $id", included = longArrayOf(id.toLong() * 100L), includeGroups = true)
+                folderChatsStore[id] = longArrayOf(id.toLong() * 100L)
+                TdApi.ChatFolderInfo(
+                    id,
+                    TdApi.ChatFolderName(TdApi.FormattedText("Folder $id", emptyArray()), false),
+                    null,
+                    -1,
+                    false,
+                    false,
+                )
+            }.toTypedArray()
+
+        m.onResult(TdApi.UpdateChatFolders(infos, 0, false))
+        Thread.sleep(400)
+
+        assertEquals(10, m.chatFolders.value.size)
+        assertTrue("All 10 folders should hydrate metadata rules", m.chatFolders.value.all { it.rules.includeGroups })
+        assertTrue("No LoadChats RPCs should fire for unselected folders", sentQueries.none { it is TdApi.LoadChats })
+        assertTrue("No GetChats RPCs should fire for unselected folders", sentQueries.none { it is TdApi.GetChats })
+        assertTrue("folderChatIds must remain empty until a folder is opened", m.folderChatIds.value.isEmpty())
+
+        sentQueries.clear()
+        m.loadChatFolders()
+        Thread.sleep(400)
+
+        assertTrue("loadChatFolders must not fire LoadChats for unselected folders", sentQueries.none { it is TdApi.LoadChats })
+        assertTrue("loadChatFolders must not fire GetChats for unselected folders", sentQueries.none { it is TdApi.GetChats })
+    }
+
+    @Test
+    fun updateChatFoldersAndLoadChatFoldersRefreshOnlyActiveFolder() {
+        val m = manager()
+        val infos =
+            (1..10).map { id ->
+                folderStore[id] = tdFolder("Folder $id", includeGroups = true)
+                folderChatsStore[id] = longArrayOf(id.toLong() * 10L)
+                TdApi.ChatFolderInfo(
+                    id,
+                    TdApi.ChatFolderName(TdApi.FormattedText("Folder $id", emptyArray()), false),
+                    null,
+                    -1,
+                    false,
+                    false,
+                )
+            }.toTypedArray()
+
+        m.setActiveFolderId(4)
+        m.onResult(TdApi.UpdateChatFolders(infos, 0, false))
+        Thread.sleep(400)
+
+        val loadFolderIds =
+            sentQueries
+                .filterIsInstance<TdApi.LoadChats>()
+                .mapNotNull { (it.chatList as? TdApi.ChatListFolder)?.chatFolderId }
+        val getChatsFolderIds =
+            sentQueries
+                .filterIsInstance<TdApi.GetChats>()
+                .mapNotNull { (it.chatList as? TdApi.ChatListFolder)?.chatFolderId }
+
+        assertEquals(listOf(4), loadFolderIds)
+        assertEquals(listOf(4), getChatsFolderIds)
+        assertEquals(listOf(40L), m.folderChatIds.value[4])
+        assertEquals(setOf(4), m.folderChatIds.value.keys)
+
+        sentQueries.clear()
+        m.loadChatFolders()
+        Thread.sleep(400)
+
+        val reloadFolderIds =
+            sentQueries
+                .filterIsInstance<TdApi.LoadChats>()
+                .mapNotNull { (it.chatList as? TdApi.ChatListFolder)?.chatFolderId }
+        val regetFolderIds =
+            sentQueries
+                .filterIsInstance<TdApi.GetChats>()
+                .mapNotNull { (it.chatList as? TdApi.ChatListFolder)?.chatFolderId }
+
+        assertEquals(listOf(4), reloadFolderIds)
+        assertEquals(listOf(4), regetFolderIds)
+    }
+
+    @Test
+    fun concurrentGetChatFolderResponsesCoalesceIntoSingleAtomicEmissionWithBoundedConcurrency() {
+        val asyncClient = mock(Client::class.java)
+        val activeGetFolder = AtomicInteger(0)
+        val maxConcurrentGetFolder = AtomicInteger(0)
+        val allFetchedLatch = CountDownLatch(10)
+
+        doAnswer { invocation ->
+            val query = invocation.getArgument<TdApi.Function<*>>(0)
+            val handler = invocation.getArgument<Client.ResultHandler?>(1)
+            if (query is TdApi.GetChatFolder) {
+                val active = activeGetFolder.incrementAndGet()
+                maxConcurrentGetFolder.accumulateAndGet(active) { prev, curr -> maxOf(prev, curr) }
+                Thread {
+                    try {
+                        Thread.sleep((15..35).random().toLong())
+                        val id = query.chatFolderId
+                        val td = tdFolder("Folder $id", included = longArrayOf(id.toLong() * 1000L), includeGroups = true)
+                        activeGetFolder.decrementAndGet()
+                        handler?.onResult(td)
+                    } finally {
+                        allFetchedLatch.countDown()
+                    }
+                }.start()
+            } else {
+                handler?.onResult(TdApi.Ok())
+            }
+            null
+        }.`when`(asyncClient).send(any(), any())
+
+        val m = TelegramManager(mockContext).also { it.setTdClientForTesting(asyncClient) }
+        val infos =
+            (1..10).map { id ->
+                TdApi.ChatFolderInfo(
+                    id,
+                    TdApi.ChatFolderName(TdApi.FormattedText("Folder $id", emptyArray()), false),
+                    null,
+                    -1,
+                    false,
+                    false,
+                )
+            }.toTypedArray()
+
+        val collectorScope = CoroutineScope(Dispatchers.Default)
+        val hydratedEmissions = CopyOnWriteArrayList<List<ChatFolderModel>>()
+        val collectorJob =
+            collectorScope.launch {
+                m.chatFolders.collect { list ->
+                    if (list.isNotEmpty() && list.any { it.rules.includeGroups }) {
+                        hydratedEmissions.add(list)
+                    }
+                }
+            }
+
+        try {
+            m.onResult(TdApi.UpdateChatFolders(infos, 0, false))
+            assertTrue("All 10 GetChatFolder responses should complete", allFetchedLatch.await(5, TimeUnit.SECONDS))
+            Thread.sleep(250)
+
+            assertTrue(
+                "Max concurrent GetChatFolder calls (${maxConcurrentGetFolder.get()}) must be bounded",
+                maxConcurrentGetFolder.get() <= ChatFoldersFlow.DEFAULT_METADATA_FETCH_CONCURRENCY,
+            )
+            assertEquals("Coalesced metadata sync must emit at most once", 1, hydratedEmissions.size)
+            val finalFolders = m.chatFolders.value
+            assertEquals(10, finalFolders.size)
+            for (id in 1..10) {
+                val folder = finalFolders.first { it.id == id }
+                assertTrue("Folder $id must retain includeGroups rule", folder.rules.includeGroups)
+                assertEquals(setOf(id.toLong() * 1000L), folder.includedChatIds)
+            }
+        } finally {
+            collectorJob.cancel()
+            collectorScope.cancel()
+        }
+    }
+
+    @Test
+    fun concurrentHandleChatFolderReceivedDoesNotLoseUpdates() {
+        val m = manager()
+        m.setChatFoldersForTesting((1..10).map { id -> ChatFolderModel(id = id, title = "Folder $id") })
+
+        val startLatch = CountDownLatch(1)
+        val doneLatch = CountDownLatch(10)
+        for (id in 1..10) {
+            Thread {
+                try {
+                    startLatch.await()
+                    m.onResult(tdFolder("Folder $id", included = longArrayOf(id.toLong() * 50L), excludeMuted = true))
+                } finally {
+                    doneLatch.countDown()
+                }
+            }.start()
+        }
+        startLatch.countDown()
+        assertTrue(doneLatch.await(5, TimeUnit.SECONDS))
+
+        for (id in 1..10) {
+            val folder = m.chatFolders.value.first { it.id == id }
+            assertTrue("Folder $id must not lose excludeMuted update", folder.rules.excludeMuted)
+            assertEquals(setOf(id.toLong() * 50L), folder.includedChatIds)
+        }
     }
 
     @Test
