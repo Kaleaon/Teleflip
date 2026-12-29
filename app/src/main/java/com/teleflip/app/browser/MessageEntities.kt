@@ -3,6 +3,8 @@ package com.teleflip.app.browser
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
+import java.net.URI
+import java.net.URISyntaxException
 import java.util.Locale
 
 enum class MessageEntityKind(
@@ -26,8 +28,8 @@ data class MessageEntity(
 
 /**
  * Extracts all actionable entities from [MessageModel.formatting] in message order,
- * slicing display text from [MessageModel.text] or [MessageModel.mediaCaption] and
- * deduplicating repeated items.
+ * followed by any [MessageModel.linkPreview] URL, slicing display text from
+ * [MessageModel.text] or [MessageModel.mediaCaption] and deduplicating repeated items.
  */
 object MessageEntities {
     fun extract(message: MessageModel): List<MessageEntity> {
@@ -46,10 +48,28 @@ object MessageEntities {
                 result.add(extracted)
             }
         }
+        val previewUrl = message.linkPreview?.url?.trim().orEmpty()
+        if (previewUrl.isNotEmpty()) {
+            val previewEntity =
+                MessageEntity(
+                    kind = MessageEntityKind.URL,
+                    displayText = previewUrl,
+                    value = previewUrl,
+                )
+            if (seen.add(previewEntity.kind to dedupeKeyFor(previewEntity))) {
+                result.add(previewEntity)
+            }
+        }
         return result
     }
 
+    fun hasUrl(message: MessageModel): Boolean =
+        message.formatting.any { it.kind == "url" && it.url.isNotBlank() } ||
+            message.linkPreview?.url?.isNotBlank() == true
+
     private const val MAX_CODE_DISPLAY_CHARS = 72
+    private val HTTP_SCHEMES = setOf("http", "https")
+    private val SCHEME_PREFIX = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
     private val KIND_BY_NAME =
         mapOf(
             "url" to MessageEntityKind.URL,
@@ -116,8 +136,54 @@ object MessageEntities {
 
     private fun dedupeKeyFor(entity: MessageEntity): String =
         when {
-            entity.kind == MessageEntityKind.URL || entity.kind == MessageEntityKind.CODE -> entity.value
+            entity.kind == MessageEntityKind.URL -> normalizeUrlForDedupe(entity.value)
+            entity.kind == MessageEntityKind.CODE -> entity.value
             entity.kind == MessageEntityKind.MENTION && entity.userId != 0L -> "uid:${entity.userId}"
             else -> entity.value.lowercase(Locale.US)
         }
+
+    private fun normalizeUrlForDedupe(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        val candidate =
+            if (SCHEME_PREFIX.containsMatchIn(trimmed)) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+        val uri =
+            try {
+                URI(candidate)
+            } catch (_: URISyntaxException) {
+                null
+            }
+        val host = uri?.host
+        return if (uri == null || host == null) {
+            trimmed
+        } else {
+            val scheme = uri.scheme?.lowercase(Locale.US)
+            val schemePrefix =
+                if (scheme == null || scheme in HTTP_SCHEMES) {
+                    ""
+                } else {
+                    "$scheme://"
+                }
+            val userInfo = uri.rawUserInfo?.let { "$it@" }.orEmpty()
+            val port =
+                if (uri.port != -1) {
+                    ":${uri.port}"
+                } else {
+                    ""
+                }
+            val rawPath = uri.rawPath.orEmpty()
+            val path =
+                if (rawPath == "/") {
+                    ""
+                } else {
+                    rawPath
+                }
+            val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+            val fragment = uri.rawFragment?.let { "#$it" }.orEmpty()
+            "$schemePrefix$userInfo${host.lowercase(Locale.US)}$port$path$query$fragment"
+        }
+    }
 }

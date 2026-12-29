@@ -158,6 +158,8 @@ import com.teleflip.app.ui.ForwardSaveDialogs
 import com.teleflip.app.ui.ForwardSaveHost
 import com.teleflip.app.ui.GroupAdminDialogs
 import com.teleflip.app.ui.GroupAdminHost
+import com.teleflip.app.ui.GroupVoiceChatHost
+import com.teleflip.app.ui.GroupVoiceChatScreen
 import com.teleflip.app.ui.InCallHosts
 import com.teleflip.app.ui.InCallNavHost
 import com.teleflip.app.ui.InCallScreen
@@ -323,6 +325,7 @@ enum class Screen {
     SETTINGS,
     PROFILE,
     IN_CALL,
+    GROUP_VOICE_CHAT,
     PASSCODE_LOCK,
 }
 
@@ -433,6 +436,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     layoutSavedFilterBanner = { layoutSavedFilterBanner },
                     layoutTranslationBanner = { layoutTranslationBanner },
                     layoutPinnedBanner = { layoutPinnedBanner },
+                    layoutVoiceChatBanner = { layoutVoiceChatBanner },
                     layoutJumpControls = { screenBindingHost.current<ConversationBinding>()?.layoutJumpControls },
                     layoutUnreadJumpBar = { layoutUnreadJumpBar },
                     btnJumpBack = { btnJumpBack },
@@ -668,6 +672,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 OverlaySoftkeySiblings(
                     softkeyManager = { softkeyManager },
                     inCallScreen = { inCallScreen },
+                    groupVoiceChatScreen = { groupVoiceChatScreen },
                     callsScreen = { callsScreen },
                     chatListSelectionFlow = { chatListSelectionFlow },
                     audioMiniPlayerActions = {
@@ -937,6 +942,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     stepInChatSearchNext = { inChatSearchSessionController.stepNext() },
                     clearInChatSearch = { inChatSearchSessionController.clearSession(restoreFocus = true, announce = true) },
                     quickReactFocusedMessage = { quickReactFocusedMessage() },
+                    jumpToForwardedSource = { msg -> jumpToForwardedSource(msg) },
                 ),
         )
     }
@@ -1067,7 +1073,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             actions =
                 FocusNavigationActions(
                     isActiveCallOverlayFocused = { isActiveCallOverlayFocused() },
-                    focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget() },
+                    focusCurrentScreenTopTarget = { focusCurrentScreenTopTarget(includeConnectionStatus = true) },
                     syncCurrentScreenSoftkeys = { syncCurrentScreenSoftkeys() },
                     focusActiveCallOverlayIfVisible = { focusActiveCallOverlayIfVisible() },
                     loadFolderChats = { folderId -> telegramManager.loadFolderChats(folderId) },
@@ -1121,6 +1127,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 KeyDispatchFlows(
                     telegramManager = { telegramManager },
                     inCallScreen = { inCallScreen },
+                    groupVoiceChatScreen = { groupVoiceChatScreen },
                     focusNavigationFlow = { focusNavigationFlow },
                     conversationDpadFlow = { conversationDpadFlow },
                     conversationKeypadSoftkeyFlow = { conversationKeypadSoftkeyFlow },
@@ -1325,6 +1332,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     sendLocation = { chat -> locationFlow.sendLocationFlow(chat) },
                     showLoginScreen = { authState -> showLoginScreen(authState) },
                     onQrCameraPermissionResult = { granted -> contactsProfileDialogs.onQrCameraPermissionResult(granted) },
+                    onGroupVoiceChatPermissionResult = { granted -> groupVoiceChatScreen.handlePermissionResult(granted) },
                 ),
         )
     }
@@ -1461,6 +1469,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     formatAutoDeleteTimer = { sec -> formatAutoDeleteTimer(sec) },
                     showSelfDestructTimerMenu = { chat -> showSelfDestructTimerMenu(chat) },
                     notify = { msg, isError -> showToast(msg, isError) },
+                    openLink = { url -> featureMenus.openTelegramLink(url) },
                 ),
             dialogs =
                 ProfileScreenDialogs(
@@ -1525,6 +1534,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     starsTopUpRecovery = { starsTopUpRecovery },
                     forumTopicDialogs = { forumTopicDialogs },
                     inCallScreen = { inCallScreen },
+                    groupVoiceChatScreen = { groupVoiceChatScreen },
                     shareDeepLinkDialogs = { shareDeepLinkDialogs },
                     savedMessagesDialogs = { savedMessagesDialogs },
                     inChatSearchController = { inChatSearchSessionController },
@@ -1659,6 +1669,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         }
                     },
                     showEmojiPicker = { chat -> showEmojiPickerMenu(chat) },
+                    jumpToForwardedSource = { msg -> jumpToForwardedSource(msg) },
                 ),
             siblingsA =
                 ConversationRenderSiblingsA(
@@ -1687,6 +1698,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     savedMessagesDialogs = { savedMessagesDialogs },
                     bannerCoordinator = { conversationBannerCoordinator },
                     inChatSearchController = { inChatSearchSessionController },
+                    updateVoiceChatBanner = { chat -> updateVoiceChatBanner(chat) },
                 ),
         )
     }
@@ -1813,6 +1825,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     undoFlow = { undoFlow },
                     pendingUndoController = { pendingUndoController },
                     inCallScreen = { inCallScreen },
+                    groupVoiceChatScreen = { groupVoiceChatScreen },
+                    updateVoiceChatBanner = { chat -> updateVoiceChatBanner(chat) },
                 ),
         )
     }
@@ -1916,6 +1930,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
+                    }
+
+                    override fun lockAppNow() {
+                        this@MainActivity.lockAppNow()
                     }
                 },
             tabs =
@@ -2553,6 +2571,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun showChatPickerDialog(config: ChatPickerConfig) {
                         shareDeepLinkDialogs.showChatPickerDialog(config)
                     }
+
+                    override fun openUrl(url: String) {
+                        featureMenus.openTelegramLink(url)
+                    }
+
+                    override fun openLocation(
+                        latitude: Double,
+                        longitude: Double,
+                    ) {
+                        LocationHelper.openInOrganicMaps(this@MainActivity, latitude, longitude)
+                    }
                 },
         )
     }
@@ -2654,8 +2683,11 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                             override fun currentChat(): ChatModel? = activeChat
 
-                            override fun openConversation(chat: ChatModel) {
-                                this@MainActivity.openConversation(chat)
+                            override fun openConversation(
+                                chat: ChatModel,
+                                targetMessageId: Long?,
+                            ) {
+                                this@MainActivity.openConversation(chat, targetMessageId = targetMessageId)
                             }
                         },
                     assist =
@@ -2754,6 +2786,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             override fun openBrowser() = this@MainActivity.openBrowser()
 
                             override fun showImageBrowser() = this@MainActivity.showImageBrowser()
+
+                            override fun lockAppNow() = this@MainActivity.lockAppNow()
                         },
                     chat =
                         object : ChatListChatHost {
@@ -2913,7 +2947,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             voiceRecorder = { voiceRecorder },
             voicePlayer = { voicePlayer },
             softkeyManager = { softkeyManager },
-            sendVoiceNote = { chatId, path, durationSeconds, replyToMessageId, isViewOnce, disableNotification, schedulingState ->
+            sendVoiceNote = { chatId, path, durationSeconds, waveform, replyToMessageId, isViewOnce, disableNotification, schedulingState ->
                 val targetChat = activeChat?.takeIf { it.id == chatId }
                 if (targetChat != null) {
                     paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
@@ -2921,6 +2955,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             chatId,
                             path,
                             durationSeconds,
+                            waveform = waveform,
                             disableNotification = disableNotification,
                             schedulingState = schedulingState,
                             replyToMessageId = replyToMessageId,
@@ -2933,6 +2968,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         chatId,
                         path,
                         durationSeconds,
+                        waveform = waveform,
                         disableNotification = disableNotification,
                         schedulingState = schedulingState,
                         replyToMessageId = replyToMessageId,
@@ -3017,6 +3053,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     etRegisterFirstName = { etRegisterFirstName },
                     etRegisterLastName = { etRegisterLastName },
                 ),
+            updateLoginFocusChain = { updateLoginFocusChain() },
         )
     }
 
@@ -3038,6 +3075,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     getResendCountdownJob = { resendCountdownJob },
                     setResendCountdownJob = { resendCountdownJob = it },
                 ),
+            updateLoginFocusChain = { updateLoginFocusChain() },
         )
     }
 
@@ -3725,6 +3763,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
             sendOptionsDialogs = { sendOptionsDialogs },
             starsTopUpRecovery = { starsTopUpRecovery },
             paidMessageSendCoordinator = { paidMessageSendCoordinator },
+            groupVoiceChatScreen = { groupVoiceChatScreen },
         )
     }
 
@@ -3905,6 +3944,48 @@ class MainActivity : AppCompatActivity(), DialogHost {
         )
     }
 
+    private val groupVoiceChatScreen by lazy {
+        GroupVoiceChatScreen(
+            activity = this,
+            telegramManager = telegramManager,
+            notify = { text, error -> showToast(text, error) },
+            softkeyManager = { softkeyManager },
+            permissionRequestCode = REQ_CALL_AUDIO_PERM,
+            host =
+                object : GroupVoiceChatHost {
+                    override fun navigateToGroupVoiceChat(render: () -> Unit) {
+                        navigateTo(Screen.GROUP_VOICE_CHAT, render)
+                    }
+
+                    override fun cancelVoiceOperations(targetChat: ChatModel?) {
+                        cancelActiveVoiceOperations(targetChat)
+                    }
+
+                    override fun clearScreenBinding() {
+                        screenBindingHost.swapScreenBinding(null)
+                    }
+
+                    override fun mainContainer(): FrameLayout = this@MainActivity.mainContainer
+
+                    override fun markGroupVoiceChatScreen() {
+                        currentScreen = Screen.GROUP_VOICE_CHAT
+                    }
+
+                    override fun isGroupVoiceChatScreen(): Boolean = currentScreen == Screen.GROUP_VOICE_CHAT
+
+                    override fun activeChat(): ChatModel? = this@MainActivity.activeChat
+
+                    override fun openConversation(chat: ChatModel) {
+                        this@MainActivity.openConversation(chat)
+                    }
+
+                    override fun showChatList() {
+                        showChatListScreen()
+                    }
+                },
+        )
+    }
+
     internal val callsScreen by lazy {
         CallsScreen(
             activity = this,
@@ -4000,11 +4081,22 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 normalLabel = "📷 Send Photo",
                 allowSpoiler = true,
                 allowCaptionAbove = true,
+                allowUncompressed = true,
                 itemKind = "photo",
             ) { id, path, caption, replyId, selection ->
-                val targetChat = activeChat?.takeIf { it.id == id }
-                if (targetChat != null) {
-                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                val dispatchPhoto: (Long) -> Unit = { paidStarCount ->
+                    if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            id,
+                            path,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
+                        )
+                    } else {
                         telegramManager.sendPhoto(
                             id,
                             path,
@@ -4017,17 +4109,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
+                }
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1, onConfirm = dispatchPhoto)
                 } else {
-                    telegramManager.sendPhoto(
-                        id,
-                        path,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = replyId,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
+                    dispatchPhoto(0L)
                 }
             }
         }
@@ -4041,11 +4128,22 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 normalLabel = "📹 Send Video",
                 allowSpoiler = true,
                 allowCaptionAbove = true,
+                allowUncompressed = true,
                 itemKind = "video",
             ) { id, path, caption, replyId, selection ->
-                val targetChat = activeChat?.takeIf { it.id == id }
-                if (targetChat != null) {
-                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1) { paidStarCount ->
+                val dispatchVideo: (Long) -> Unit = { paidStarCount ->
+                    if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            id,
+                            path,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = replyId,
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
+                        )
+                    } else {
                         telegramManager.sendVideo(
                             id,
                             path,
@@ -4059,18 +4157,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             showCaptionAboveMedia = selection.showCaptionAboveMedia,
                         )
                     }
+                }
+                val targetChat = activeChat?.takeIf { it.id == id }
+                if (targetChat != null) {
+                    paidMessageSendCoordinator.confirmAndSend(chat = targetChat, messageCount = 1, onConfirm = dispatchVideo)
                 } else {
-                    telegramManager.sendVideo(
-                        id,
-                        path,
-                        0,
-                        caption,
-                        disableNotification = selection.disableNotification,
-                        schedulingState = selection.schedulingState,
-                        hasSpoiler = selection.hasSpoiler,
-                        replyToMessageId = replyId,
-                        showCaptionAboveMedia = selection.showCaptionAboveMedia,
-                    )
+                    dispatchVideo(0L)
                 }
             }
         }
@@ -4256,23 +4348,18 @@ class MainActivity : AppCompatActivity(), DialogHost {
             },
         )
 
+    internal fun lockAppNow() {
+        if (!PasscodeManager.isEnabled(this)) return
+        commitActiveInputEngines()
+        PasscodeManager.lock()
+        passcodeLockDialogs.showPasscodeUnlockScreen()
+    }
+
     private fun navigateTo(
         targetScreen: Screen,
         action: () -> Unit,
     ) {
-        if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
-            inCallScreen.cleanupInCallAudio()
-        }
-        if (currentScreen == Screen.CHAT_LIST && targetScreen != Screen.CHAT_LIST) {
-            chatListSelectionFlow.exitSelectionMode()
-        }
-        if (currentScreen == Screen.CONVERSATION &&
-            targetScreen != Screen.CONVERSATION &&
-            targetScreen != Screen.PASSCODE_LOCK
-        ) {
-            conversationJumpBackStack.clearChat(activeChat?.id)
-            inChatSearchSessionController.clearSession(restoreFocus = false, announce = false)
-        }
+        cleanupLeavingScreen(targetScreen)
         if (PasscodeManager.isLocked(this) && targetScreen != Screen.PASSCODE_LOCK) {
             pendingNavigationAction = action
             passcodeLockDialogs.renderPasscodeUnlockScreen()
@@ -4282,6 +4369,27 @@ class MainActivity : AppCompatActivity(), DialogHost {
             pendingNavigationAction = null
         }
         action()
+    }
+
+    private fun cleanupLeavingScreen(targetScreen: Screen) {
+        if (currentScreen == Screen.IN_CALL && targetScreen != Screen.IN_CALL) {
+            inCallScreen.cleanupInCallAudio()
+        }
+        val leavingInactiveGroupCall =
+            currentScreen == Screen.GROUP_VOICE_CHAT && targetScreen != Screen.GROUP_VOICE_CHAT &&
+                (!::telegramManager.isInitialized || !telegramManager.hasOngoingGroupCall)
+        if (leavingInactiveGroupCall) {
+            groupVoiceChatScreen.cleanup()
+        }
+        if (currentScreen == Screen.CHAT_LIST && targetScreen != Screen.CHAT_LIST) {
+            chatListSelectionFlow.exitSelectionMode()
+        }
+        val leavingConversation =
+            currentScreen == Screen.CONVERSATION && targetScreen != Screen.CONVERSATION && targetScreen != Screen.PASSCODE_LOCK
+        if (leavingConversation) {
+            conversationJumpBackStack.clearChat(activeChat?.id)
+            inChatSearchSessionController.clearSession(restoreFocus = false, announce = false)
+        }
     }
 
     // Chat List State (tab/filter fields live in chatListTabFilter,
@@ -4405,6 +4513,56 @@ class MainActivity : AppCompatActivity(), DialogHost {
         get() = screenBindingHost.current<ConversationBinding>()?.layoutPinnedBanner
     private val tvPinnedBannerText: TextView?
         get() = screenBindingHost.current<ConversationBinding>()?.tvPinnedBannerText
+    private val layoutVoiceChatBanner: View?
+        get() = screenBindingHost.current<ConversationBinding>()?.layoutVoiceChatBanner
+    private val tvVoiceChatBannerText: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvVoiceChatBannerText
+    private val tvVoiceChatBannerAction: TextView?
+        get() = screenBindingHost.current<ConversationBinding>()?.tvVoiceChatBannerAction
+
+    private fun updateVoiceChatBanner(chat: ChatModel) {
+        val latestChat = telegramManager.chats.value.find { it.id == chat.id } ?: chat
+        val groupCallId = latestChat.videoChatGroupCallId
+        val banner = layoutVoiceChatBanner
+        if (groupCallId == 0 || banner == null) {
+            conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.VOICE_CHAT, active = false)
+            return
+        }
+        val summary = telegramManager.groupCallSummaries.value[groupCallId]
+        if (summary == null) {
+            telegramManager.groupCalls.fetchGroupCall(groupCallId)
+        }
+        val bannerText =
+            when {
+                summary != null && summary.scheduledStartDate > 0 && !summary.isActive ->
+                    getString(R.string.voice_chat_banner_scheduled)
+                summary != null && summary.participantCount == 1 ->
+                    getString(R.string.voice_chat_banner_live_one_participant)
+                summary != null && summary.participantCount > 1 ->
+                    getString(R.string.voice_chat_banner_live_participants, summary.participantCount)
+                else -> getString(R.string.voice_chat_banner_live_default)
+            }
+        tvVoiceChatBannerText?.text = bannerText
+        tvVoiceChatBannerAction?.setText(R.string.voice_chat_banner_join)
+        banner.setOnClickListener {
+            groupVoiceChatScreen.joinGroupVoiceChat(latestChat, groupCallId)
+        }
+        banner.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                focusedMessageId = null
+                softkeyManager.update(
+                    left = getString(R.string.softkey_options),
+                    center = getString(R.string.voice_chat_banner_join),
+                    right = conversationRightSoftkeyLabel(),
+                    onLeft = { attachMenuDialogs.showAttachMenu(latestChat) },
+                    onCenter = { groupVoiceChatScreen.joinGroupVoiceChat(latestChat, groupCallId) },
+                    onRight = { onBackPressedDispatcher.onBackPressed() },
+                )
+            }
+        }
+        conversationBannerCoordinator.setTopBannerActive(TopBannerSlot.VOICE_CHAT, active = true)
+    }
+
     private val layoutSavedFilterBanner: View?
         get() = screenBindingHost.current<ConversationBinding>()?.layoutSavedFilterBanner
     private val tvSavedFilterBannerText: TextView?
@@ -4552,6 +4710,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_star_subscriptions to "Open",
                 R.id.btn_telegram_privacy to "Open",
                 R.id.btn_archive_mute_non_contacts to "Toggle",
+                R.id.btn_keep_unmuted_archived to "Toggle",
+                R.id.btn_keep_folder_chats_archived to "Toggle",
+                R.id.btn_default_auto_delete to "Select",
                 R.id.btn_account_ttl to "Select",
                 R.id.btn_two_step to "Open",
                 R.id.btn_active_sessions to "Open",
@@ -4569,6 +4730,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_reduce_motion to "Toggle",
                 R.id.btn_translation_language to "Select",
                 R.id.btn_quick_reaction to "Select",
+                R.id.btn_link_routing to "Select",
                 R.id.btn_single_key_shortcuts to "Toggle",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
@@ -5499,7 +5661,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
     private fun syncCurrentScreenSoftkeys(): Unit = overlaySoftkeySync.syncCurrentScreenSoftkeys()
 
-    private fun focusCurrentScreenTopTarget(): Unit = overlaySoftkeySync.focusCurrentScreenTopTarget()
+    private fun focusCurrentScreenTopTarget(includeConnectionStatus: Boolean = false) {
+        overlaySoftkeySync.focusCurrentScreenTopTarget(includeConnectionStatus)
+    }
 
     private fun focusConversationTopTarget(): Unit = overlaySoftkeySync.focusConversationTopTarget()
 
@@ -5671,6 +5835,17 @@ class MainActivity : AppCompatActivity(), DialogHost {
             }
         }
         return true
+    }
+
+    private fun jumpToForwardedSource(msg: MessageModel) {
+        com.teleflip.app.ui.navigateToForwardSource(
+            msg = msg,
+            telegramManager = telegramManager,
+            openConversation = { chat, targetMessageId ->
+                openConversation(chat, targetMessageId = targetMessageId)
+            },
+            notify = { text, isError -> showToast(text, isError) },
+        )
     }
 
     private fun jumpToQuotedMessage(quotedMessageId: Long): Boolean {

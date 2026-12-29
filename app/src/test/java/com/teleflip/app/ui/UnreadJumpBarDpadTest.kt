@@ -11,6 +11,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,7 +65,7 @@ class UnreadJumpBarDpadTest {
                 isOutbound = true,
                 status = MessageStatus.SENT,
                 mediaType = MediaType.NONE,
-                unreadReactionCount = 2,
+                secondaryMetadata = MessageSecondaryMetadata(unreadReactionCount = 2),
             ),
             MessageModel(
                 id = 203L,
@@ -75,7 +76,7 @@ class UnreadJumpBarDpadTest {
                 isOutbound = false,
                 status = MessageStatus.SENT,
                 mediaType = MediaType.NONE,
-                containsUnreadMention = true,
+                secondaryMetadata = MessageSecondaryMetadata(containsUnreadMention = true),
             ),
         )
 

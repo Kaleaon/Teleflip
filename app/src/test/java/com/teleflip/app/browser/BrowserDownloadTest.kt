@@ -8310,4 +8310,122 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesWspolicyToMakerCompanions() {
+        // The next application types were missing: a
+        // WS-Policy, Lotus 1-2-3, bcpio, CDF, CDLink,
+        // COMSOL, font, PCF font, GanttProject, graphing
+        // calculator, GNU tar or compressed GNU tar, HWP,
+        // ICA, Info, Internet signup, iPhone, Jmol, LyX,
+        // LZH, LZX, or FrameMaker file served without an
+        // extension in its name — or from the site root,
+        // where the type names it — saved extensionless
+        // (the XML type as plain xml by its suffix), and
+        // nothing opens it by extension. A name already
+        // carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/wspolicy+xml" to "wspolicy",
+                "application/x-123" to "wk",
+                "application/x-bcpio" to "bcpio",
+                "application/x-cdf" to "cdf",
+                "application/x-cdlink" to "vcd",
+                "application/x-comsol" to "mph",
+                "application/x-font" to "pfa",
+                "application/x-font-pcf" to "pcf",
+                "application/x-ganttproject" to "gan",
+                "application/x-graphing-calculator" to "gcf",
+                "application/x-gtar" to "gtar",
+                "application/x-gtar-compressed" to "tgz",
+                "application/x-hwp" to "hwp",
+                "application/x-ica" to "ica",
+                "application/x-info" to "info",
+                "application/x-internet-signup" to "ins",
+                "application/x-iphone" to "iii",
+                "application/x-jmol" to "jmz",
+                "application/x-lyx" to "lyx",
+                "application/x-lzh" to "lzh",
+                "application/x-lzx" to "lzx",
+                "application/x-maker" to "frm",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.wspolicy",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/wspolicy+xml",
+            ),
+        )
+        assertEquals(
+            "data.wspolicy",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.wspolicy",
+                null,
+                "application/wspolicy+xml",
+            ),
+        )
+    }
+
+    @Test
+    fun testMimeExtensionNamesMsdosToXcapDiffCompanions() {
+        // The next application types were missing: an
+        // MS-DOS program, Netscape proxy autoconfig, NWC,
+        // Oz application, QGIS, QuickTime player, RDP,
+        // Silverlight, SV4 cpio or CRC, TeX GF or PK,
+        // trash, troff man/me/ms, ustar, WAIS source,
+        // Wingz, or XCAP att/caps/diff file served without
+        // an extension in its name — or from the site root,
+        // where the type names it — saved extensionless
+        // (the XML types as plain xml by their suffix),
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/x-msdos-program" to "com",
+                "application/x-ns-proxy-autoconfig" to "pac",
+                "application/x-nwc" to "nwc",
+                "application/x-oz-application" to "oza",
+                "application/x-qgis" to "qgs",
+                "application/x-quicktimeplayer" to "qtl",
+                "application/x-rdp" to "rdp",
+                "application/x-silverlight" to "scr",
+                "application/x-sv4cpio" to "sv4cpio",
+                "application/x-sv4crc" to "sv4crc",
+                "application/x-tex-gf" to "gf",
+                "application/x-tex-pk" to "pk",
+                "application/x-trash" to "bak",
+                "application/x-troff-man" to "man",
+                "application/x-troff-me" to "me",
+                "application/x-troff-ms" to "ms",
+                "application/x-ustar" to "ustar",
+                "application/x-wais-source" to "src",
+                "application/x-wingz" to "wz",
+                "application/xcap-att+xml" to "xav",
+                "application/xcap-caps+xml" to "xca",
+                "application/xcap-diff+xml" to "xdf",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.sv4cpio",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/x-sv4cpio",
+            ),
+        )
+        assertEquals(
+            "data.sv4cpio",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.sv4cpio",
+                null,
+                "application/x-sv4cpio",
+            ),
+        )
+    }
 }

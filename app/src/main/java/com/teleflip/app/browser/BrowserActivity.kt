@@ -1,6 +1,5 @@
 package com.teleflip.app.browser
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -151,11 +150,7 @@ internal fun openExternally(
     context: Context,
     url: String,
 ) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    } catch (_: ActivityNotFoundException) {
-        StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
-    } catch (_: Exception) {
+    if (!NativeAppHandoffCoordinator.openExternally(context, url)) {
         StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
     }
 }
@@ -428,7 +423,9 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     val url = request.url.toString()
                     return when (BrowserUrlPolicy.actionFor(url)) {
                         BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> {
-                            view.loadUrl(url)
+                            if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(this@BrowserActivity, url)) {
+                                view.loadUrl(url)
+                            }
                             true
                         }
                         BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> {
@@ -763,6 +760,8 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      * failure and short streams alike, so the next tap resumes it.
      */
     internal fun resolveDownloadDirectory(): File = resolveBrowserDownloadDirectory(this)
+
+    internal fun resolveLinkRoutingMode(): LinkRoutingMode = ExternalLinkLauncher.resolveLinkRoutingMode(this)
 
     private fun startBrowserDownload(
         url: String,
@@ -1124,6 +1123,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
         const val EXTRA_SD_DOWNLOADS_SELECTED = "sd_downloads_selected"
+        const val EXTRA_LINK_ROUTING_MODE = "com.teleflip.app.browser.EXTRA_LINK_ROUTING_MODE"
 
         /**
          * Device capability check: is there a System WebView package to host?

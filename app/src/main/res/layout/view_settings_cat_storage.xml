@@ -122,6 +122,21 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_save_to_gallery"
+        android:nextFocusDown="@id/btn_network_usage"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Network Usage Breakdown & Reset Statistics -->
+    <Button
+        android:id="@+id/btn_network_usage"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_network_usage"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_storage_usage"
         android:nextFocusDown="@id/btn_clear_cache"
         android:layout_marginBottom="10dp" />
 
@@ -136,7 +151,7 @@
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_storage_usage"
+        android:nextFocusUp="@id/btn_network_usage"
         android:nextFocusDown="@id/btn_voice_model"
         android:layout_marginBottom="10dp" />
 

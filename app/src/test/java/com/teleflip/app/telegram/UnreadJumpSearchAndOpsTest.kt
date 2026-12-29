@@ -5,6 +5,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,8 +75,11 @@ class UnreadJumpSearchAndOpsTest {
             isOutbound = isOutbound,
             status = MessageStatus.SENT,
             mediaType = MediaType.NONE,
-            containsUnreadMention = containsUnreadMention,
-            unreadReactionCount = unreadReactionCount,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    containsUnreadMention = containsUnreadMention,
+                    unreadReactionCount = unreadReactionCount,
+                ).orNullIfEmpty(),
         )
 
     @Test

@@ -1,11 +1,17 @@
 package com.teleflip.app.location
 
+import android.app.Application
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
 import androidx.test.core.app.ApplicationProvider
+import com.teleflip.app.ui.StatusMessageDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -14,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowLocationManager
 import org.robolectric.shadows.ShadowLooper
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -30,6 +37,7 @@ class LocationHelperTest {
         locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         shadowLocationManager = shadowOf(locationManager)
         locationHelper = LocationHelper(context)
+        StatusMessageDispatcher.clearDispatchedStatusesForTesting()
     }
 
     @Test
@@ -205,14 +213,127 @@ class LocationHelperTest {
     }
 
     @Test
-    fun testCopyGoogleMapsLinkAndOpenOrganicMaps() {
+    fun testCopyGoogleMapsLink() {
         LocationHelper.copyGoogleMapsLink(context, 37.7749, -122.4194)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val clip = clipboard.primaryClip
         assertNotNull(clip)
         assertEquals("https://maps.google.com/?q=37.7749,-122.4194", clip?.getItemAt(0)?.text?.toString())
+    }
 
-        // Ensure openInOrganicMaps does not throw exceptions
-        LocationHelper.openInOrganicMaps(context, 37.7749, -122.4194)
+    @Test
+    fun testOpenLocationDispatchesUnpackagedGeoIntentWithUsCoordinates() {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.FRANCE)
+        try {
+            LocationHelper.openLocation(context, 37.7749, -122.4194)
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+
+        val startedIntent = shadowOf(context as Application).nextStartedActivity
+        assertNotNull(startedIntent)
+        assertEquals(Intent.ACTION_VIEW, startedIntent.action)
+        assertNull(startedIntent.`package`)
+        assertTrue(startedIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals("geo:37.774900,-122.419400?q=37.774900,-122.419400", startedIntent.dataString)
+    }
+
+    @Test
+    fun testOpenLocationIncludesEncodedVenueLabelAndSanitizesBlankFields() {
+        LocationHelper.openLocation(
+            context,
+            37.7749,
+            -122.4194,
+            venueTitle = "  Cafe & Bar (Main)  ",
+            venueAddress = " 123 Main St #4 ",
+        )
+
+        val venueIntent = shadowOf(context as Application).nextStartedActivity
+        assertNotNull(venueIntent)
+        assertEquals(
+            "geo:37.774900,-122.419400?q=37.774900,-122.419400(Cafe%20%26%20Bar%20%28Main%29%2C%20123%20Main%20St%20%234)",
+            venueIntent.dataString,
+        )
+
+        LocationHelper.openLocation(context, 37.7749, -122.4194, venueTitle = "   ", venueAddress = "")
+
+        val plainIntent = shadowOf(context as Application).nextStartedActivity
+        assertNotNull(plainIntent)
+        assertEquals("geo:37.774900,-122.419400?q=37.774900,-122.419400", plainIntent.dataString)
+    }
+
+    @Test
+    fun testOpenLocationFallsBackToBrowserOnActivityNotFoundException() {
+        val launchedIntents = mutableListOf<Intent>()
+        val fallbackContext =
+            object : ContextWrapper(context) {
+                override fun startActivity(intent: Intent) {
+                    launchedIntents.add(intent)
+                    if (intent.data?.scheme == "geo") {
+                        throw ActivityNotFoundException("No map app")
+                    }
+                }
+            }
+
+        LocationHelper.openLocation(
+            fallbackContext,
+            37.7749,
+            -122.4194,
+            venueTitle = "Blue Bottle",
+            venueAddress = "66 Mint St",
+        )
+
+        assertEquals(2, launchedIntents.size)
+        assertEquals("geo", launchedIntents[0].data?.scheme)
+        val browserIntent = launchedIntents[1]
+        assertEquals(Intent.ACTION_VIEW, browserIntent.action)
+        assertNull(browserIntent.`package`)
+        assertTrue(browserIntent.hasCategory(Intent.CATEGORY_BROWSABLE))
+        assertTrue(browserIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals(
+            "https://maps.google.com/?q=37.774900,-122.419400(Blue%20Bottle%2C%2066%20Mint%20St)",
+            browserIntent.dataString,
+        )
+        assertNull(StatusMessageDispatcher.latestDispatchedStatusForTesting())
+    }
+
+    @Test
+    fun testOpenLocationInBrowserDispatchesBrowsableHttpsIntent() {
+        LocationHelper.openLocationInBrowser(
+            context,
+            37.7749,
+            -122.4194,
+            venueTitle = "Ferry Building",
+            venueAddress = "",
+        )
+
+        val browserIntent = shadowOf(context as Application).nextStartedActivity
+        assertNotNull(browserIntent)
+        assertEquals(Intent.ACTION_VIEW, browserIntent.action)
+        assertNull(browserIntent.`package`)
+        assertTrue(browserIntent.hasCategory(Intent.CATEGORY_BROWSABLE))
+        assertTrue(browserIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertEquals(
+            "https://maps.google.com/?q=37.774900,-122.419400(Ferry%20Building)",
+            browserIntent.dataString,
+        )
+    }
+
+    @Test
+    fun testOpenLocationShowsErrorStatusWhenNoMapOrBrowserHandlerExists() {
+        val noHandlerContext =
+            object : ContextWrapper(context) {
+                override fun startActivity(intent: Intent) {
+                    throw ActivityNotFoundException("No handler")
+                }
+            }
+
+        LocationHelper.openLocation(noHandlerContext, 37.7749, -122.4194)
+
+        val status = StatusMessageDispatcher.latestDispatchedStatusForTesting()
+        assertNotNull(status)
+        assertTrue(status!!.isError)
+        assertTrue(status.message.contains("No map application or browser found"))
     }
 }

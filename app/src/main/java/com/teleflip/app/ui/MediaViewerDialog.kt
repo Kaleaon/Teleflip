@@ -1,6 +1,7 @@
 package com.teleflip.app.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
@@ -72,6 +73,7 @@ class MediaViewerDialog(
          */
         private const val PREFS_NAME = "teleflip_prefs"
         private const val RESUME_KEY_PREFIX = "video_resume_"
+        internal const val VIDEO_SPEED_KEY = "video_playback_speed"
 
         /** A position is only worth resuming past this far in. */
         private const val RESUME_MIN_MS = 5000
@@ -173,12 +175,23 @@ class MediaViewerDialog(
     var panY: Float = 0f
         private set
 
-    var playbackSpeed: Float = 1.0f
-        private set
-
     private val zoomSteps = listOf(1.0f, 1.5f, 2.0f, 3.0f)
     private val playbackSpeedSteps = listOf(1.0f, 1.25f, 1.5f, 2.0f)
     private val panStepPx = 48f
+
+    /**
+     * `teleflip_prefs`, for video resume positions (phase110 step 5)
+     * and persisted video playback speed.
+     */
+    private val prefs: SharedPreferences? =
+        try {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        } catch (_: Exception) {
+            null
+        }
+
+    var playbackSpeed: Float = loadSavedVideoSpeed(prefs, playbackSpeedSteps)
+        private set
     internal var isVideoPlaying = false
     internal val isActiveMediaPlaying: Boolean
         get() = if (photoAnimationController?.isAnimated == true) photoAnimationController?.isPlaying == true else isVideoPlaying
@@ -251,12 +264,6 @@ class MediaViewerDialog(
 
     internal var mediaPlayer: android.media.MediaPlayer? = null
     internal var sdkVersion: Int = android.os.Build.VERSION_CODES.M
-
-    /**
-     * `teleflip_prefs`, for the video resume position (phase110
-     * step 5). Only the resume helpers below touch it.
-     */
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /**
      * The viewer's audio surface — volume, focus, mute
@@ -731,6 +738,7 @@ class MediaViewerDialog(
         val currentIdx = playbackSpeedSteps.indexOfFirst { it == playbackSpeed }
         val nextIdx = if (currentIdx in playbackSpeedSteps.indices) (currentIdx + 1) % playbackSpeedSteps.size else 0
         playbackSpeed = playbackSpeedSteps[nextIdx]
+        prefs?.edit()?.putFloat(VIDEO_SPEED_KEY, playbackSpeed)?.apply()
         applyPlaybackSpeed()
         tvZoomBadge?.text = formatSpeedLabel(playbackSpeed)
         updateVideoControlsState()
@@ -939,7 +947,7 @@ class MediaViewerDialog(
         val vv = vvVideo ?: return
         val position = vv.currentPosition
         if (!isResumablePosition(position, vv.duration)) return
-        prefs.edit().putInt(RESUME_KEY_PREFIX + fileId, position).apply()
+        prefs?.edit()?.putInt(RESUME_KEY_PREFIX + fileId, position)?.apply()
     }
 
     /**
@@ -952,7 +960,7 @@ class MediaViewerDialog(
     internal fun restoreVideoResumePosition() {
         val fileId = message.mediaFileId
         if (fileId == 0) return
-        val saved = prefs.getInt(RESUME_KEY_PREFIX + fileId, 0)
+        val saved = prefs?.getInt(RESUME_KEY_PREFIX + fileId, 0) ?: 0
         val vv = vvVideo ?: return
         if (saved <= 0) return
         vv.seekTo(saved)
@@ -967,7 +975,7 @@ class MediaViewerDialog(
     internal fun clearVideoResumePosition() {
         val fileId = message.mediaFileId
         if (fileId == 0) return
-        prefs.edit().remove(RESUME_KEY_PREFIX + fileId).apply()
+        prefs?.edit()?.remove(RESUME_KEY_PREFIX + fileId)?.apply()
     }
 
     private fun restartVideo() {
@@ -1218,6 +1226,19 @@ class MediaViewerDialog(
 
         return super.onKeyDown(keyCode, event)
     }
+}
+
+private fun loadSavedVideoSpeed(
+    prefs: SharedPreferences?,
+    validSteps: List<Float>,
+): Float {
+    val saved =
+        try {
+            prefs?.getFloat(MediaViewerDialog.VIDEO_SPEED_KEY, 1.0f)
+        } catch (_: Exception) {
+            null
+        }
+    return if (saved != null && saved in validSteps) saved else 1.0f
 }
 
 private data class MediaViewerLeftSoftkey(

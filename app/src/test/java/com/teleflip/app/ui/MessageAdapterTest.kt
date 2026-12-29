@@ -170,6 +170,12 @@ class MessageAdapterTest {
         adapter.onBindViewHolder(viewHolder, 1, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
 
         assertEquals("🎤 [Voice Message] ⏸ Playing (1.5x)", tvMedia.text.toString())
+
+        // Verify 1.25x formats as 1.25x rather than rounding to 1.3x
+        adapter.setPlaybackSpeed(1.25f)
+        adapter.onBindViewHolder(viewHolder, 1, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
+
+        assertEquals("🎤 [Voice Message] ⏸ Playing (1.25x)", tvMedia.text.toString())
     }
 
     @Test
@@ -527,11 +533,14 @@ class MessageAdapterTest {
                 isPinned = true,
                 isEdited = true,
                 viewCount = 12,
-                viaBotUsername = "gif",
-                containsUnreadMention = true,
-                canBeSaved = false,
-                isEphemeral = true,
-            )
+            ).withSecondaryMetadata {
+                it.copy(
+                    viaBotUsername = "gif",
+                    containsUnreadMention = true,
+                    canBeSaved = false,
+                    isEphemeral = true,
+                )
+            }
         assertEquals("📌 edited 10:00 AM 👁️ 12 · via @gif · @ mention · protected · only visible to you", formatMessageMetaLine(context, rich))
         assertEquals(
             listOfNotNull(

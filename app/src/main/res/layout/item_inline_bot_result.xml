@@ -55,7 +55,7 @@
             android:text="@string/layout_item_inline_bot_result_result_subtitle"
             android:textColor="?attr/tfTextSecondary"
             android:textSize="12sp"
-            android:maxLines="1"
+            android:maxLines="2"
             android:ellipsize="end" />
 
     </LinearLayout>

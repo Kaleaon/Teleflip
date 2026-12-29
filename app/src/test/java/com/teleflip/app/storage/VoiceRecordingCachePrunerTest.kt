@@ -162,7 +162,7 @@ class VoiceRecordingCachePrunerTest {
                     voiceRecorder = { mock(VoiceRecorder::class.java) },
                     voicePlayer = { mock(VoicePlayer::class.java) },
                     softkeyManager = { mock(SoftkeyManager::class.java) },
-                    sendVoiceNote = { _, path, _, _, _, _, _ -> sentPath = path },
+                    sendVoiceNote = { _, path, _, _, _, _, _, _ -> sentPath = path },
                     views =
                         VoiceRecordingViews(
                             layoutCompose = { null },

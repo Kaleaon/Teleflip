@@ -5,6 +5,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MessageEffectPickerPolicy
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PaidMediaItem
 import com.teleflip.app.model.PollCountryCodesLabel
@@ -103,31 +104,38 @@ class MessageModelFlow(
                             old
                         } else {
                             val resolvedPaidItems = resolveUpdatedPaidMediaItems(newPaidMediaItems, old.paidMediaItems)
-                            val updatedModel =
-                                messageExtractFlow.applyLocationFields(
-                                    old.copy(
-                                        text = newText.ifBlank { old.text },
-                                        mediaCaption = if (isExpired) "" else newCaption,
-                                        formatting = messageExtractFlow.extractFormatting(newContent),
-                                        mediaType = newMediaType,
-                                        mediaFileId = if (isExpired) 0 else newMediaInfo.first,
-                                        mediaFilePath = resolveUpdatedMediaFilePath(old, isExpired, newMediaInfo),
-                                        mediaMimeType = messageExtractFlow.extractMediaMimeType(newContent),
-                                        starCount = starCount,
-                                        isPaidMediaLocked = isLocked,
-                                        paidMediaCount = newPaidMediaCount,
-                                        paidMediaItems = resolvedPaidItems,
-                                        isExpiredMedia = isExpired || old.isExpiredMedia,
-                                        transcript = newTranscript.ifBlank { old.transcript },
-                                        linkPreview = newLinkPreview,
-                                        storySenderChatId = updatedStory?.storyPosterChatId ?: old.storySenderChatId,
-                                        storyId = updatedStory?.storyId ?: old.storyId,
-                                        // Live-location, invoice payment, and view-once expiration updates arrive as
-                                        // content updates; they are not user text edits.
-                                        isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
-                                    ),
-                                    newContent,
+                            val updatedCore =
+                                old.copy(
+                                    text = newText.ifBlank { old.text },
+                                    mediaCaption = if (isExpired) "" else newCaption,
+                                    formatting = messageExtractFlow.extractFormatting(newContent),
+                                    mediaType = newMediaType,
+                                    mediaFileId = if (isExpired) 0 else newMediaInfo.first,
+                                    mediaFilePath = resolveUpdatedMediaFilePath(old, isExpired, newMediaInfo),
+                                    mediaMimeType = messageExtractFlow.extractMediaMimeType(newContent),
+                                    starCount = starCount,
+                                    isPaidMediaLocked = isLocked,
+                                    paidMediaCount = newPaidMediaCount,
+                                    paidMediaItems = resolvedPaidItems,
+                                    isExpiredMedia = isExpired || old.isExpiredMedia,
+                                    transcript = newTranscript.ifBlank { old.transcript },
+                                    linkPreview = newLinkPreview,
+                                    // Live-location, invoice payment, and view-once expiration updates arrive as
+                                    // content updates; they are not user text edits.
+                                    isEdited = if (messageExtractFlow.isNonEditContentUpdate(newContent)) old.isEdited else true,
                                 )
+                            val withStory =
+                                if (updatedStory != null) {
+                                    updatedCore.withSecondaryMetadata {
+                                        it.copy(
+                                            storySenderChatId = updatedStory.storyPosterChatId,
+                                            storyId = updatedStory.storyId,
+                                        )
+                                    }
+                                } else {
+                                    updatedCore
+                                }
+                            val updatedModel = messageExtractFlow.applyLocationFields(withStory, newContent)
                             val withInvoice = messageExtractFlow.applyInvoiceFields(updatedModel, newContent)
                             messageExtractFlow.applyChecklistFields(withInvoice, newContent)
                         }
@@ -235,10 +243,12 @@ class MessageModelFlow(
                     chatId to
                         list.map { old ->
                             if (old.id == messageId) {
-                                old.copy(
-                                    factCheckText = factCheckText,
-                                    factCheckCountryCode = factCheckCountryCode,
-                                )
+                                old.withSecondaryMetadata {
+                                    it.copy(
+                                        factCheckText = factCheckText,
+                                        factCheckCountryCode = factCheckCountryCode,
+                                    )
+                                }
                             } else {
                                 old
                             }
@@ -260,7 +270,7 @@ class MessageModelFlow(
         messageId: Long,
     ) {
         patchMessageRow(messages, chatId, messageId, { it.containsUnreadMention }) {
-            it.copy(containsUnreadMention = false)
+            it.withSecondaryMetadata { meta -> meta.copy(containsUnreadMention = false) }
         }
     }
 
@@ -282,7 +292,7 @@ class MessageModelFlow(
             messageId,
             { it.containsUnreadPollVotes != containsUnreadPollVotes },
         ) {
-            it.copy(containsUnreadPollVotes = containsUnreadPollVotes)
+            it.withSecondaryMetadata { meta -> meta.copy(containsUnreadPollVotes = containsUnreadPollVotes) }
         }
     }
 
@@ -304,7 +314,7 @@ class MessageModelFlow(
             messageId,
             { it.unreadReactionCount != unreadReactionCount },
         ) {
-            it.copy(unreadReactionCount = unreadReactionCount)
+            it.withSecondaryMetadata { meta -> meta.copy(unreadReactionCount = unreadReactionCount) }
         }
     }
 
@@ -334,11 +344,13 @@ class MessageModelFlow(
                     it.suggestedPostGramCentCount != gramCentCount
             },
         ) {
-            it.copy(
-                suggestedPostState = state,
-                suggestedPostStarCount = starCount,
-                suggestedPostGramCentCount = gramCentCount,
-            )
+            it.withSecondaryMetadata { meta ->
+                meta.copy(
+                    suggestedPostState = state,
+                    suggestedPostStarCount = starCount,
+                    suggestedPostGramCentCount = gramCentCount,
+                )
+            }
         }
     }
 
@@ -463,6 +475,7 @@ class MessageModelFlow(
         val stickerInfo = messageExtractFlow.extractStickerInfo(content)
         val pollData = extractPollData(content)
         val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
+        val secondaryMetadata = buildSecondaryMetadata(msg, content, pollData)
         val model =
             MessageModel(
                 id = msg.id,
@@ -490,34 +503,11 @@ class MessageModelFlow(
                 stickerSetId = stickerInfo.third,
                 starCount = messageExtractFlow.extractStarCount(content),
                 isPaidMediaLocked = messageExtractFlow.extractIsPaidMediaLocked(content),
-                paidMediaCount = paidMediaCount, videoStartTimestampSeconds = (content as? TdApi.MessageVideo)?.startTimestamp ?: 0,
-                paidMediaItems = paidMediaItems, videoSupportsStreaming = (content as? TdApi.MessageVideo)?.video?.supportsStreaming == true,
-                hasSpoiler = messageExtractFlow.extractHasSpoiler(content), videoHasStickers = (content as? TdApi.MessageVideo)?.video?.hasStickers == true,
-                transcript = messageExtractFlow.extractVoiceTranscript(content), voiceNoteListened = (content as? TdApi.MessageVoiceNote)?.isListened == true,
-                durationSeconds = extractDurationSeconds(content, paidMediaItems), videoNoteViewed = (content as? TdApi.MessageVideoNote)?.isViewed == true,
-                latitude = messageExtractFlow.extractLatitude(content),
-                longitude = messageExtractFlow.extractLongitude(content), locationAccuracyMeters = messageExtractFlow.extractLocationAccuracy(content),
-                livePeriodSeconds = (content as? TdApi.MessageLiveLocation)?.location?.livePeriod ?: 0,
-                liveExpiresInSeconds = (content as? TdApi.MessageLiveLocation)?.expiresIn ?: 0,
-                venueTitle = (content as? TdApi.MessageVenue)?.venue?.title ?: "",
-                venueAddress = (content as? TdApi.MessageVenue)?.venue?.address ?: "", venueType = (content as? TdApi.MessageVenue)?.venue?.type ?: "",
-                pollQuestion = pollData.question, liveHeadingDegrees = (content as? TdApi.MessageLiveLocation)?.location?.heading ?: 0,
-                pollOptions = pollData.options, liveProximityRadiusMeters = (content as? TdApi.MessageLiveLocation)?.location?.proximityAlertRadius ?: 0,
-                pollIsAnonymous = pollData.isAnonymous,
-                pollIsClosed = pollData.isClosed,
-                pollTotalVoters = pollData.totalVoters,
-                pollIsQuiz = pollData.isQuiz,
-                pollCorrectOptionIndex = pollData.correctOptionIndex,
-                pollExplanation = pollData.explanation,
-                pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
-                pollMembersOnly = pollData.membersOnly,
-                pollVoteRestriction = pollData.voteRestriction,
-                pollCountryCodes = pollData.countryCodes,
-                pollAllowsRevoting = pollData.allowsRevoting,
-                pollCanGetVoters = pollData.canGetVoters,
-                pollResultsHidden = pollData.resultsHidden,
-                pollCloseDate = pollData.closeDate, pollCanAddOption = pollData.canAddOption,
-                pollDescription = pollData.description, pollMediaKind = pollData.mediaKind,
+                paidMediaCount = paidMediaCount,
+                paidMediaItems = paidMediaItems,
+                hasSpoiler = messageExtractFlow.extractHasSpoiler(content),
+                transcript = messageExtractFlow.extractVoiceTranscript(content),
+                durationSeconds = extractDurationSeconds(content, paidMediaItems),
                 messageThreadId = extractMessageTopicId(msg.topicId),
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
@@ -536,17 +526,18 @@ class MessageModelFlow(
                 viewCount = msg.interactionInfo?.viewCount ?: 0,
                 forwardCount = msg.interactionInfo?.forwardCount ?: 0,
                 replyCount = msg.interactionInfo?.replyInfo?.replyCount ?: 0,
+                authorSignature = msg.authorSignature.orEmpty(),
+                senderTag = msg.senderTag.orEmpty(),
                 senderUserId = (msg.senderId as? TdApi.MessageSenderUser)?.userId ?: 0L,
-                storySenderChatId = (content as? TdApi.MessageStory)?.storyPosterChatId ?: 0L,
-                storyId = (content as? TdApi.MessageStory)?.storyId ?: 0,
+                isChannelPost = msg.isChannelPost,
+                secondaryMetadata = secondaryMetadata,
             )
         if (msg.effectId != 0L && !messageEffectCache.containsKey(msg.effectId)) {
             resolveMessageEffect(msg.effectId)
         }
 
-        val attributed = applyAttributionFields(model, msg)
-        fileReferenceIndex.indexMessage(msg.chatId, attributed)
-        val withInvoice = messageExtractFlow.applyInvoiceFields(attributed, content)
+        fileReferenceIndex.indexMessage(msg.chatId, model)
+        val withInvoice = messageExtractFlow.applyInvoiceFields(model, content)
         return messageExtractFlow.applyChecklistFields(withInvoice, content)
     }
 
@@ -557,49 +548,17 @@ class MessageModelFlow(
             else -> 0L
         }
 
-    // Attribution/meta fields split out of toMessageModel so the
-    // constructor stays under detekt's LongMethod limit as more
-    // TDLib message fields are surfaced; values unchanged.
-    private fun applyAttributionFields(
-        model: MessageModel,
+    private fun buildSecondaryMetadata(
         msg: TdApi.Message,
-    ): MessageModel =
-        model.copy(
-            authorSignature = msg.authorSignature.orEmpty(),
-            senderTag = msg.senderTag.orEmpty(),
-            paidMessageStarCount = msg.paidMessageStarCount,
-            senderBoostCount = msg.senderBoostCount,
-            factCheckText = msg.factCheck?.text?.text.orEmpty(),
-            factCheckCountryCode = msg.factCheck?.countryCode.orEmpty(),
+        content: TdApi.MessageContent?,
+        pollData: PollData,
+    ): MessageSecondaryMetadata? =
+        buildMessageSecondaryMetadata(
+            msg = msg,
+            content = content,
+            pollData = pollData,
+            messageExtractFlow = messageExtractFlow,
             viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
-            containsUnreadMention = msg.containsUnreadMention,
-            containsUnreadPollVotes = msg.containsUnreadPollVotes,
-            restrictionReason = msg.restrictionInfo?.restrictionReason.orEmpty(),
-            hasSensitiveContent = msg.restrictionInfo?.hasSensitiveContent ?: false,
-            importedSenderName = msg.importInfo?.senderName.orEmpty(),
-            importedDateSeconds = msg.importInfo?.date ?: 0,
-            hasTimestampedMedia =
-                msg.ephemeralContent?.hasTimestampedMedia
-                    ?: msg.hasTimestampedMedia,
-            unreadReactionCount = msg.unreadReactions?.size ?: 0,
-            autoDeleteInSeconds = msg.autoDeleteIn,
-            senderBusinessBotUserId = msg.senderBusinessBotUserId,
-            isFromOffline = msg.isFromOffline, isChannelPost = msg.isChannelPost,
-            canBeSaved = msg.ephemeralContent?.canBeSaved ?: msg.canBeSaved,
-            mediaAlbumId = msg.mediaAlbumId,
-            hasGuestBotCaller = msg.guestBotCallerId != null,
-            isPaidStarSuggestedPost = msg.isPaidStarSuggestedPost,
-            isPaidGramSuggestedPost = msg.isPaidGramSuggestedPost,
-            suggestedPostState = suggestedPostStateName(msg.suggestedPostInfo),
-            suggestedPostStarCount =
-                (msg.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceStar)
-                    ?.starCount ?: 0L,
-            suggestedPostGramCentCount =
-                (msg.suggestedPostInfo?.price as? TdApi.SuggestedPostPriceGram)
-                    ?.gramCentCount ?: 0L,
-            summaryLanguageCode = msg.summaryLanguageCode.orEmpty(),
-            selfDestructInSeconds = msg.selfDestructIn,
-            isEphemeral = msg.ephemeralContent != null,
             paidReactors =
                 ReactionMapper.fromPaidReactors(msg.interactionInfo) { sender ->
                     resolveCachedSenderName(sender)
@@ -797,12 +756,15 @@ private fun applyEphemeralFlags(
     wasEdited: Boolean?,
 ): MessageModel =
     old.copy(
-        isEphemeral = ephemeralContent != null,
         isEdited = wasEdited ?: old.isEdited,
-        canBeSaved = ephemeralContent?.canBeSaved ?: old.canBeSaved,
-        hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
         hasBotButtons = if (ephemeralContent != null) hasButtons else old.hasBotButtons,
-    )
+    ).withSecondaryMetadata { meta ->
+        meta.copy(
+            isEphemeral = ephemeralContent != null,
+            canBeSaved = ephemeralContent?.canBeSaved ?: old.canBeSaved,
+            hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
+        )
+    }
 
 /**
  * Patch one rendered row in place when [changed] says the
@@ -975,3 +937,137 @@ private fun extractDurationSeconds(
         is TdApi.MessagePaidMedia -> paidMediaItems.firstOrNull()?.durationSeconds ?: 0
         else -> 0
     }
+
+private fun buildMessageSecondaryMetadata(
+    msg: TdApi.Message,
+    content: TdApi.MessageContent?,
+    pollData: PollData,
+    messageExtractFlow: MessageExtractFlow,
+    viaBotUsername: String,
+    paidReactors: List<com.teleflip.app.model.PaidReactorSummary>,
+): MessageSecondaryMetadata? {
+    val liveLocation = content as? TdApi.MessageLiveLocation
+    val venue = (content as? TdApi.MessageVenue)?.venue
+    val videoContent = content as? TdApi.MessageVideo
+    val storyContent = content as? TdApi.MessageStory
+    val base =
+        MessageSecondaryMetadata(
+            videoStartTimestampSeconds = videoContent?.startTimestamp ?: 0,
+            voiceNoteListened = (content as? TdApi.MessageVoiceNote)?.isListened == true,
+            videoNoteViewed = (content as? TdApi.MessageVideoNote)?.isViewed == true,
+            videoSupportsStreaming = videoContent?.video?.supportsStreaming == true,
+            videoHasStickers = videoContent?.video?.hasStickers == true,
+            latitude = messageExtractFlow.extractLatitude(content),
+            longitude = messageExtractFlow.extractLongitude(content),
+            locationAccuracyMeters = messageExtractFlow.extractLocationAccuracy(content),
+            livePeriodSeconds = liveLocation?.location?.livePeriod ?: 0,
+            liveExpiresInSeconds = liveLocation?.expiresIn ?: 0,
+            liveHeadingDegrees = liveLocation?.location?.heading ?: 0,
+            liveProximityRadiusMeters = liveLocation?.location?.proximityAlertRadius ?: 0,
+            venueTitle = venue?.title ?: "",
+            venueAddress = venue?.address ?: "",
+            venueType = venue?.type ?: "",
+            pollQuestion = pollData.question,
+            pollOptions = pollData.options,
+            pollIsAnonymous = pollData.isAnonymous,
+            pollIsClosed = pollData.isClosed,
+            pollTotalVoters = pollData.totalVoters,
+            pollIsQuiz = pollData.isQuiz,
+            pollCorrectOptionIndex = pollData.correctOptionIndex,
+            pollExplanation = pollData.explanation,
+            pollAllowsMultipleAnswers = pollData.allowsMultipleAnswers,
+            pollMembersOnly = pollData.membersOnly,
+            pollVoteRestriction = pollData.voteRestriction,
+            pollCountryCodes = pollData.countryCodes,
+            pollAllowsRevoting = pollData.allowsRevoting,
+            pollCanGetVoters = pollData.canGetVoters,
+            pollResultsHidden = pollData.resultsHidden,
+            pollCloseDate = pollData.closeDate,
+            pollCanAddOption = pollData.canAddOption,
+            pollDescription = pollData.description,
+            pollMediaKind = pollData.mediaKind,
+            storySenderChatId = storyContent?.storyPosterChatId ?: 0L,
+            storyId = storyContent?.storyId ?: 0,
+        )
+    return withMessageAttributionMetadata(base, msg, viaBotUsername, paidReactors).orNullIfEmpty()
+}
+
+private fun withMessageAttributionMetadata(
+    base: MessageSecondaryMetadata,
+    msg: TdApi.Message,
+    viaBotUsername: String,
+    paidReactors: List<com.teleflip.app.model.PaidReactorSummary>,
+): MessageSecondaryMetadata {
+    val ephemeral = msg.ephemeralContent
+    val restriction = msg.restrictionInfo
+    val suggestedPrice = msg.suggestedPostInfo?.price
+    val forwardNav = extractForwardNavIds(msg.forwardInfo)
+    return base.copy(
+        forwardSourceChatId = forwardNav.sourceChatId,
+        forwardSourceMessageId = forwardNav.sourceMessageId,
+        forwardOriginUserId = forwardNav.originUserId,
+        paidMessageStarCount = msg.paidMessageStarCount,
+        senderBoostCount = msg.senderBoostCount,
+        factCheckText = msg.factCheck?.text?.text.orEmpty(),
+        factCheckCountryCode = msg.factCheck?.countryCode.orEmpty(),
+        viaBotUsername = viaBotUsername,
+        containsUnreadMention = msg.containsUnreadMention,
+        containsUnreadPollVotes = msg.containsUnreadPollVotes,
+        restrictionReason = restriction?.restrictionReason.orEmpty(),
+        hasSensitiveContent = restriction?.hasSensitiveContent ?: false,
+        importedSenderName = msg.importInfo?.senderName.orEmpty(),
+        importedDateSeconds = msg.importInfo?.date ?: 0,
+        hasTimestampedMedia = ephemeral?.hasTimestampedMedia ?: msg.hasTimestampedMedia,
+        unreadReactionCount = msg.unreadReactions?.size ?: 0,
+        autoDeleteInSeconds = msg.autoDeleteIn,
+        senderBusinessBotUserId = msg.senderBusinessBotUserId,
+        isFromOffline = msg.isFromOffline,
+        canBeSaved = ephemeral?.canBeSaved ?: msg.canBeSaved,
+        mediaAlbumId = msg.mediaAlbumId,
+        hasGuestBotCaller = msg.guestBotCallerId != null,
+        isPaidStarSuggestedPost = msg.isPaidStarSuggestedPost,
+        isPaidGramSuggestedPost = msg.isPaidGramSuggestedPost,
+        suggestedPostState = suggestedPostStateName(msg.suggestedPostInfo),
+        suggestedPostStarCount = (suggestedPrice as? TdApi.SuggestedPostPriceStar)?.starCount ?: 0L,
+        suggestedPostGramCentCount = (suggestedPrice as? TdApi.SuggestedPostPriceGram)?.gramCentCount ?: 0L,
+        summaryLanguageCode = msg.summaryLanguageCode.orEmpty(),
+        selfDestructInSeconds = msg.selfDestructIn,
+        isEphemeral = ephemeral != null,
+        paidReactors = paidReactors,
+    )
+}
+
+private data class ForwardNavIds(
+    val sourceChatId: Long = 0L,
+    val sourceMessageId: Long = 0L,
+    val originUserId: Long = 0L,
+)
+
+private fun extractForwardNavIds(forwardInfo: TdApi.MessageForwardInfo?): ForwardNavIds {
+    if (forwardInfo == null) return ForwardNavIds()
+    val originUserId = (forwardInfo.origin as? TdApi.MessageOriginUser)?.senderUserId ?: 0L
+    val (sourceChatId, sourceMessageId) = extractForwardChatAndMessageIds(forwardInfo.source, forwardInfo.origin)
+    return ForwardNavIds(
+        sourceChatId = sourceChatId,
+        sourceMessageId = sourceMessageId,
+        originUserId = originUserId,
+    )
+}
+
+private fun extractForwardChatAndMessageIds(
+    source: TdApi.ForwardSource?,
+    origin: TdApi.MessageOrigin?,
+): Pair<Long, Long> {
+    val exactSource = source?.takeIf { it.chatId != 0L && it.messageId != 0L }
+    if (exactSource != null) return exactSource.chatId to exactSource.messageId
+    val channel = origin as? TdApi.MessageOriginChannel
+    if (channel != null && channel.chatId != 0L && channel.messageId != 0L) {
+        return channel.chatId to channel.messageId
+    }
+    val chatId =
+        source?.chatId?.takeIf { it != 0L }
+            ?: channel?.chatId?.takeIf { it != 0L }
+            ?: (origin as? TdApi.MessageOriginChat)?.senderChatId?.takeIf { it != 0L }
+            ?: 0L
+    return chatId to 0L
+}
