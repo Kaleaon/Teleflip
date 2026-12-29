@@ -590,7 +590,6 @@ private val textWidgetTags =
  */
 private val fixedHeightContainerAllowlist =
     setOf(
-        "dialog_media_picker.xml:FrameLayout:<no-id>:280dp",
         "item_gif_grid.xml:LinearLayout:<no-id>:100dp",
         "item_sticker_grid.xml:FrameLayout:<no-id>:72dp",
         "view_call_log_item.xml:FrameLayout:<no-id>:40dp",
