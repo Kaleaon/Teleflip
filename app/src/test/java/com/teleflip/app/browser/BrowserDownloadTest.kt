@@ -6524,4 +6524,101 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingAudioCompanions() {
+        // The remaining audio types were missing: a
+        // 32k ADPCM, Annodex, ASC, ATRAC, Csound, DLS,
+        // EVRC, iLBC, L16, MHAS, mobile XMF, SMV,
+        // SOFA or USAC file, or an Audiokoz, DECE,
+        // Digital Winds, Everad, Lucent, PlayReady,
+        // Nortel, Nuera, PreSonus, RIP, sealed MPEG
+        // or SD2 file served without an extension in
+        // its name — or from the site root, where the
+        // type names it — saved extensionless, and
+        // nothing opens it by extension. A name
+        // already carrying its extension gains no
+        // second, the long Nuera and PreSonus
+        // extensions included.
+        val known =
+            mapOf(
+                "audio/32kadpcm" to "726",
+                "audio/annodex" to "axa",
+                "audio/asc" to "acn",
+                "audio/atrac-advanced-lossless" to "aal",
+                "audio/atrac-x" to "atx",
+                "audio/atrac3" to "at3",
+                "audio/csound" to "csd",
+                "audio/dls" to "dls",
+                "audio/evrc" to "evc",
+                "audio/evrc-qcp" to "qcp",
+                "audio/evrcb" to "evb",
+                "audio/evrcnw" to "enw",
+                "audio/evrcwb" to "evw",
+                "audio/ilbc" to "lbc",
+                "audio/l16" to "l16",
+                "audio/mhas" to "mhas",
+                "audio/mobile-xmf" to "mxmf",
+                "audio/smv" to "smv",
+                "audio/sofa" to "sofa",
+                "audio/usac" to "loas",
+                "audio/vnd.audiokoz" to "koz",
+                "audio/vnd.dece.audio" to "uva",
+                "audio/vnd.digital-winds" to "eol",
+                "audio/vnd.everad.plj" to "plj",
+                "audio/vnd.lucent.voice" to "lvp",
+                "audio/vnd.ms-playready.media.pya" to "pya",
+                "audio/vnd.nortel.vbk" to "vbk",
+                "audio/vnd.nuera.ecelp4800" to "ecelp4800",
+                "audio/vnd.nuera.ecelp7470" to "ecelp7470",
+                "audio/vnd.nuera.ecelp9600" to "ecelp9600",
+                "audio/vnd.presonus.multitrack" to "multitrack",
+                "audio/vnd.rip" to "rip",
+                "audio/vnd.sealedmedia.softseal.mpeg" to "smp3",
+                "audio/x-sd2" to "sd2",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.726",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "audio/32kadpcm",
+            ),
+        )
+        assertEquals(
+            "song.at3",
+            BrowserDownload.filenameFor(
+                "https://example.com/song",
+                null,
+                "audio/atrac3",
+            ),
+        )
+        assertEquals(
+            "song.at3",
+            BrowserDownload.filenameFor(
+                "https://example.com/song.at3",
+                null,
+                "audio/atrac3",
+            ),
+        )
+        assertEquals(
+            "take.multitrack",
+            BrowserDownload.filenameFor(
+                "https://example.com/take.multitrack",
+                null,
+                "audio/vnd.presonus.multitrack",
+            ),
+        )
+        assertEquals(
+            "voice.ecelp9600",
+            BrowserDownload.filenameFor(
+                "https://example.com/voice.ecelp9600",
+                null,
+                "audio/vnd.nuera.ecelp9600",
+            ),
+        )
+    }
 }

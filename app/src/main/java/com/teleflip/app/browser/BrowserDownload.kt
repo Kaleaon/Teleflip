@@ -91,6 +91,10 @@ object BrowserDownload {
             "teacher",
             "appcache",
             "copyright",
+            "ecelp4800",
+            "ecelp7470",
+            "ecelp9600",
+            "multitrack",
         )
 
     /**
@@ -1844,6 +1848,49 @@ private val mimeExtensions =
         "text/x-setext" to "etx",
         "text/x-sfv" to "sfv",
         "text/x-sh" to "sh",
+        // The remaining audio types: a 32k ADPCM,
+        // Annodex, ASC, ATRAC, Csound, DLS, EVRC,
+        // iLBC, L16, MHAS, mobile XMF, SMV, SOFA or
+        // USAC file, or an Audiokoz, DECE, Digital
+        // Winds, Everad, Lucent, PlayReady, Nortel,
+        // Nuera, PreSonus, RIP, sealed MPEG or SD2
+        // file named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "audio/32kadpcm" to "726",
+        "audio/annodex" to "axa",
+        "audio/asc" to "acn",
+        "audio/atrac-advanced-lossless" to "aal",
+        "audio/atrac-x" to "atx",
+        "audio/atrac3" to "at3",
+        "audio/csound" to "csd",
+        "audio/dls" to "dls",
+        "audio/evrc" to "evc",
+        "audio/evrc-qcp" to "qcp",
+        "audio/evrcb" to "evb",
+        "audio/evrcnw" to "enw",
+        "audio/evrcwb" to "evw",
+        "audio/ilbc" to "lbc",
+        "audio/l16" to "l16",
+        "audio/mhas" to "mhas",
+        "audio/mobile-xmf" to "mxmf",
+        "audio/smv" to "smv",
+        "audio/sofa" to "sofa",
+        "audio/usac" to "loas",
+        "audio/vnd.audiokoz" to "koz",
+        "audio/vnd.dece.audio" to "uva",
+        "audio/vnd.digital-winds" to "eol",
+        "audio/vnd.everad.plj" to "plj",
+        "audio/vnd.lucent.voice" to "lvp",
+        "audio/vnd.ms-playready.media.pya" to "pya",
+        "audio/vnd.nortel.vbk" to "vbk",
+        "audio/vnd.nuera.ecelp4800" to "ecelp4800",
+        "audio/vnd.nuera.ecelp7470" to "ecelp7470",
+        "audio/vnd.nuera.ecelp9600" to "ecelp9600",
+        "audio/vnd.presonus.multitrack" to "multitrack",
+        "audio/vnd.rip" to "rip",
+        "audio/vnd.sealedmedia.softseal.mpeg" to "smp3",
+        "audio/x-sd2" to "sd2",
     )
 
 /**
