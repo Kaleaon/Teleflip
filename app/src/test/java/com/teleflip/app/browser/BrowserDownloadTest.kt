@@ -5070,4 +5070,66 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesCameraRawAndImageCompanions() {
+        // The everyday image types named their extensions,
+        // but camera-raw and image companions did not: a
+        // Canon, Nikon, Sony, Fuji or other raw photo, a
+        // Targa, Radiance HDR or OpenEXR image, a JPEG 2000
+        // or JPEG XR image, or a DjVu scan served without
+        // an extension in its name — or from the site root,
+        // where the type names it — saved extensionless,
+        // and nothing opens it by extension. A name
+        // already carrying its extension gains no second.
+        val known =
+            mapOf(
+                "image/x-canon-cr2" to "cr2",
+                "image/x-canon-crw" to "crw",
+                "image/x-nikon-nef" to "nef",
+                "image/x-sony-arw" to "arw",
+                "image/x-adobe-dng" to "dng",
+                "image/x-fuji-raf" to "raf",
+                "image/x-olympus-orf" to "orf",
+                "image/x-panasonic-rw2" to "rw2",
+                "image/x-pentax-pef" to "pef",
+                "image/x-sigma-x3f" to "x3f",
+                "image/x-tga" to "tga",
+                "image/x-targa" to "tga",
+                "image/vnd.radiance" to "hdr",
+                "image/x-exr" to "exr",
+                "image/jp2" to "jp2",
+                "image/jpx" to "jpx",
+                "image/vnd.ms-photo" to "jxr",
+                "image/vnd.djvu" to "djvu",
+                "image/x-djvu" to "djvu",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.cr2",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "image/x-canon-cr2",
+            ),
+        )
+        assertEquals(
+            "scan.djvu",
+            BrowserDownload.filenameFor(
+                "https://example.com/scan",
+                null,
+                "image/vnd.djvu",
+            ),
+        )
+        assertEquals(
+            "scan.djvu",
+            BrowserDownload.filenameFor(
+                "https://example.com/scan.djvu",
+                null,
+                "image/vnd.djvu",
+            ),
+        )
+    }
 }
