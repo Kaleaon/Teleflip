@@ -2651,6 +2651,18 @@ class TelegramManager(
         onResult: (Boolean, String?) -> Unit,
     ) = groupSettingsFlow.toggleTopicsMode(chatId, enabled, onResult)
 
+    fun toggleGroupAggressiveAntiSpam(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleAggressiveAntiSpam(chatId, enabled, onResult)
+
+    fun toggleGroupHideMembers(
+        chatId: Long,
+        enabled: Boolean,
+        onResult: (Boolean, String?) -> Unit,
+    ) = groupSettingsFlow.toggleHideMembers(chatId, enabled, onResult)
+
     fun setChatAvailableReactions(
         chatId: Long,
         mode: com.teleflip.app.model.GroupSettingsPolicy.ReactionMode,
@@ -5347,6 +5359,24 @@ class TelegramManager(
             onForumStateUpdated = { chatId, isForum ->
                 chatListFlushFlow.mutateChat(chatId, needsSort = false) {
                     if (it.isForum != isForum) it.copy(isForum = isForum) else it
+                }
+            },
+            onAggressiveAntiSpamUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasAggressiveAntiSpamEnabled != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasAggressiveAntiSpamEnabled = enabled) }
+                    } else {
+                        it
+                    }
+                }
+            },
+            onHiddenMembersUpdated = { chatId, enabled ->
+                chatListFlushFlow.mutateChat(chatId, needsSort = false) {
+                    if (it.hasHiddenMembers != enabled) {
+                        it.withSecondaryMetadata { m -> m.copy(hasHiddenMembers = enabled) }
+                    } else {
+                        it
+                    }
                 }
             },
             onAvailableReactionsUpdated = { chatId, stateCode ->
