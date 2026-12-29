@@ -7035,4 +7035,83 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRouteUsdToSgmlCatalogCompanions() {
+        // The next application types were missing: a
+        // route USD, RPKI ghostbusters, manifest or
+        // ROA file, a SARIF external-properties or
+        // SCIM file, an SCVP certificate or policy
+        // request or response, an SDP file, a SenML
+        // or SenML-etch or SensML file in any of its
+        // encodings, or an SGML open catalog served
+        // without an extension in its name — or from
+        // the site root, where the type names it —
+        // saved extensionless (or as plain xml/json
+        // by suffix), and nothing opens it by
+        // extension. A name already carrying its
+        // extension gains no second, the long SARIF
+        // and SenML ones included.
+        val known =
+            mapOf(
+                "application/route-usd+xml" to "rusd",
+                "application/rpki-ghostbusters" to "gbr",
+                "application/rpki-manifest" to "mft",
+                "application/rpki-roa" to "roa",
+                "application/sarif-external-properties+json" to
+                    "sarif-external-properties",
+                "application/scim+json" to "scim",
+                "application/scvp-cv-request" to "scq",
+                "application/scvp-cv-response" to "scs",
+                "application/scvp-vp-request" to "spq",
+                "application/scvp-vp-response" to "spp",
+                "application/sdp" to "sdp",
+                "application/senml+cbor" to "senmlc",
+                "application/senml+json" to "senml",
+                "application/senml+xml" to "senmlx",
+                "application/senml-etch+cbor" to "senml-etchc",
+                "application/senml-etch+json" to "senml-etchj",
+                "application/senml-exi" to "senmle",
+                "application/sensml+cbor" to "sensmlc",
+                "application/sensml+json" to "sensml",
+                "application/sensml+xml" to "sensmlx",
+                "application/sensml-exi" to "sensmle",
+                "application/sgml-open-catalog" to "soc",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.rusd",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/route-usd+xml",
+            ),
+        )
+        assertEquals(
+            "report.sarif-external-properties",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.sarif-external-properties",
+                null,
+                "application/sarif-external-properties+json",
+            ),
+        )
+        assertEquals(
+            "sensor.senml-etchc",
+            BrowserDownload.filenameFor(
+                "https://example.com/sensor.senml-etchc",
+                null,
+                "application/senml-etch+cbor",
+            ),
+        )
+        assertEquals(
+            "sensor.sensmlx",
+            BrowserDownload.filenameFor(
+                "https://example.com/sensor.sensmlx",
+                null,
+                "application/sensml+xml",
+            ),
+        )
+    }
 }

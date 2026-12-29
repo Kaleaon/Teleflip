@@ -104,6 +104,13 @@ object BrowserDownload {
             "pkipath",
             "rdf-crypt",
             "pskcxml",
+            "sarif-external-properties",
+            "senmlc",
+            "senml-etchc",
+            "senml-etchj",
+            "sensmlc",
+            "sensmlx",
+            "sensmle",
         )
 
     /**
@@ -2092,6 +2099,42 @@ private val mimeExtensions =
         "application/rls-services+xml" to "rs",
         "application/route-apd+xml" to "rapd",
         "application/route-s-tsid+xml" to "sls",
+        // The next application types name theirs too:
+        // a route USD, RPKI ghostbusters, manifest
+        // or ROA file, a SARIF external-properties
+        // or SCIM file, an SCVP certificate or
+        // policy request or response, an SDP file,
+        // a SenML, SenML-etch or SensML file in any
+        // encoding, or an SGML open catalog named
+        // without an extension saved extensionless
+        // (or as plain xml/json by suffix), and
+        // nothing opens it by extension. The long
+        // SARIF and SenML extensions join the long
+        // real extensions so a name already carrying
+        // one gains no second.
+        "application/route-usd+xml" to "rusd",
+        "application/rpki-ghostbusters" to "gbr",
+        "application/rpki-manifest" to "mft",
+        "application/rpki-roa" to "roa",
+        "application/sarif-external-properties+json" to
+            "sarif-external-properties",
+        "application/scim+json" to "scim",
+        "application/scvp-cv-request" to "scq",
+        "application/scvp-cv-response" to "scs",
+        "application/scvp-vp-request" to "spq",
+        "application/scvp-vp-response" to "spp",
+        "application/sdp" to "sdp",
+        "application/senml+cbor" to "senmlc",
+        "application/senml+json" to "senml",
+        "application/senml+xml" to "senmlx",
+        "application/senml-etch+cbor" to "senml-etchc",
+        "application/senml-etch+json" to "senml-etchj",
+        "application/senml-exi" to "senmle",
+        "application/sensml+cbor" to "sensmlc",
+        "application/sensml+json" to "sensml",
+        "application/sensml+xml" to "sensmlx",
+        "application/sensml-exi" to "sensmle",
+        "application/sgml-open-catalog" to "soc",
     )
 
 /**
