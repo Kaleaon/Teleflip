@@ -1502,6 +1502,38 @@ private val mimeExtensions =
         "application/vnd.fujixerox.docuworks" to "xdw",
         "application/vnd.fujixerox.docuworks.binder" to "xbd",
         "application/vnd.fujixerox.docuworks.container" to "xct",
+        // The legacy Microsoft, Adobe and desktop-
+        // publishing companions beside the current
+        // documents above: a Works document, Windows
+        // Media playlist or skin, Access database,
+        // Adobe form or package, Director movie,
+        // FrameMaker, QuarkXPress, Vectorworks or Xara
+        // file named without an extension saved
+        // extensionless (the Adobe XML form as plain
+        // xml by its suffix), and nothing opens it by
+        // extension.
+        "application/vnd.ms-works" to "wps",
+        "application/vnd.ms-wpl" to "wpl",
+        "application/vnd.ms-artgalry" to "cil",
+        "application/vnd.ms-ims" to "ims",
+        "application/vnd.ms-lrm" to "lrm",
+        "application/x-ms-wmd" to "wmd",
+        "application/x-ms-wmz" to "wmz",
+        "application/msaccess" to "mdb",
+        "application/vnd.adobe.formscentral.fcdt" to "fcdt",
+        "application/vnd.adobe.fxp" to "fxp",
+        "application/vnd.adobe.xdp+xml" to "xdp",
+        "application/futuresplash" to "spl",
+        "application/hta" to "hta",
+        "application/mac-binhex40" to "hqx",
+        "application/mac-compactpro" to "cpt",
+        "application/x-director" to "dcr",
+        "application/vnd.framemaker" to "fm",
+        "application/vnd.mif" to "mif",
+        "application/x-freemind" to "mm",
+        "application/vnd.quark.quarkxpress" to "qxd",
+        "application/vnd.vectorworks" to "vwx",
+        "application/vnd.xara" to "xar",
     )
 
 /**

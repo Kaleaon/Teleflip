@@ -5797,4 +5797,73 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesMicrosoftAdobeAndPublishingCompanions() {
+        // The office and design families cover the
+        // current documents, but their legacy Microsoft,
+        // Adobe and desktop-publishing companions were
+        // missing: a Works document, Windows Media
+        // playlist or skin, Access database, Adobe form
+        // or package, Director movie, FrameMaker,
+        // QuarkXPress, Vectorworks or Xara file served
+        // without an extension in its name — or from
+        // the site root, where the type names it —
+        // saved extensionless (the Adobe XML form as
+        // plain xml by its suffix), and nothing opens
+        // it by extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.ms-works" to "wps",
+                "application/vnd.ms-wpl" to "wpl",
+                "application/vnd.ms-artgalry" to "cil",
+                "application/vnd.ms-ims" to "ims",
+                "application/vnd.ms-lrm" to "lrm",
+                "application/x-ms-wmd" to "wmd",
+                "application/x-ms-wmz" to "wmz",
+                "application/msaccess" to "mdb",
+                "application/vnd.adobe.formscentral.fcdt" to "fcdt",
+                "application/vnd.adobe.fxp" to "fxp",
+                "application/vnd.adobe.xdp+xml" to "xdp",
+                "application/futuresplash" to "spl",
+                "application/hta" to "hta",
+                "application/mac-binhex40" to "hqx",
+                "application/mac-compactpro" to "cpt",
+                "application/x-director" to "dcr",
+                "application/vnd.framemaker" to "fm",
+                "application/vnd.mif" to "mif",
+                "application/x-freemind" to "mm",
+                "application/vnd.quark.quarkxpress" to "qxd",
+                "application/vnd.vectorworks" to "vwx",
+                "application/vnd.xara" to "xar",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.wps",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.ms-works",
+            ),
+        )
+        assertEquals(
+            "layout.qxd",
+            BrowserDownload.filenameFor(
+                "https://example.com/layout",
+                null,
+                "application/vnd.quark.quarkxpress",
+            ),
+        )
+        assertEquals(
+            "layout.qxd",
+            BrowserDownload.filenameFor(
+                "https://example.com/layout.qxd",
+                null,
+                "application/vnd.quark.quarkxpress",
+            ),
+        )
+    }
 }
