@@ -1438,6 +1438,38 @@ private val mimeExtensions =
         "application/gml+xml" to "gml",
         "text/vnd.graphviz" to "gv",
         "application/x-go-sgf" to "sgf",
+        // The legacy office companions beside the
+        // current documents above: a Lotus 1-2-3,
+        // Approach, Freelance, Notes, Organizer,
+        // ScreenCam or Word Pro file, a StarDivision
+        // calc, chart, draw, impress, math or writer
+        // file, or a Sun XML document or template named
+        // without an extension saved extensionless, and
+        // nothing opens it by extension.
+        "application/vnd.lotus-1-2-3" to "123",
+        "application/vnd.lotus-approach" to "apr",
+        "application/vnd.lotus-freelance" to "prz",
+        "application/vnd.lotus-notes" to "nsf",
+        "application/vnd.lotus-organizer" to "or3",
+        "application/vnd.lotus-screencam" to "scm",
+        "application/vnd.lotus-wordpro" to "lwp",
+        "application/vnd.stardivision.calc" to "sdc",
+        "application/vnd.stardivision.chart" to "sds",
+        "application/vnd.stardivision.draw" to "sda",
+        "application/vnd.stardivision.impress" to "sdd",
+        "application/vnd.stardivision.math" to "smf",
+        "application/vnd.stardivision.writer" to "sdw",
+        "application/vnd.stardivision.writer-global" to "sgl",
+        "application/vnd.sun.xml.calc" to "sxc",
+        "application/vnd.sun.xml.calc.template" to "stc",
+        "application/vnd.sun.xml.draw" to "sxd",
+        "application/vnd.sun.xml.draw.template" to "std",
+        "application/vnd.sun.xml.impress" to "sxi",
+        "application/vnd.sun.xml.impress.template" to "sti",
+        "application/vnd.sun.xml.math" to "sxm",
+        "application/vnd.sun.xml.writer" to "sxw",
+        "application/vnd.sun.xml.writer.global" to "sxg",
+        "application/vnd.sun.xml.writer.template" to "stw",
     )
 
 /**

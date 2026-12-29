@@ -5659,4 +5659,73 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesLegacyOfficeCompanions() {
+        // The office family above covers the current
+        // documents, but its legacy companions were
+        // missing: a Lotus 1-2-3, Approach, Freelance,
+        // Notes, Organizer, ScreenCam or Word Pro file,
+        // a StarDivision calc, chart, draw, impress,
+        // math or writer file, or a Sun XML document or
+        // template served without an extension in its
+        // name — or from the site root, where the type
+        // names it — saved extensionless, and nothing
+        // opens it by extension. A name already carrying
+        // its extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.lotus-1-2-3" to "123",
+                "application/vnd.lotus-approach" to "apr",
+                "application/vnd.lotus-freelance" to "prz",
+                "application/vnd.lotus-notes" to "nsf",
+                "application/vnd.lotus-organizer" to "or3",
+                "application/vnd.lotus-screencam" to "scm",
+                "application/vnd.lotus-wordpro" to "lwp",
+                "application/vnd.stardivision.calc" to "sdc",
+                "application/vnd.stardivision.chart" to "sds",
+                "application/vnd.stardivision.draw" to "sda",
+                "application/vnd.stardivision.impress" to "sdd",
+                "application/vnd.stardivision.math" to "smf",
+                "application/vnd.stardivision.writer" to "sdw",
+                "application/vnd.stardivision.writer-global" to "sgl",
+                "application/vnd.sun.xml.calc" to "sxc",
+                "application/vnd.sun.xml.calc.template" to "stc",
+                "application/vnd.sun.xml.draw" to "sxd",
+                "application/vnd.sun.xml.draw.template" to "std",
+                "application/vnd.sun.xml.impress" to "sxi",
+                "application/vnd.sun.xml.impress.template" to "sti",
+                "application/vnd.sun.xml.math" to "sxm",
+                "application/vnd.sun.xml.writer" to "sxw",
+                "application/vnd.sun.xml.writer.global" to "sxg",
+                "application/vnd.sun.xml.writer.template" to "stw",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.123",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.lotus-1-2-3",
+            ),
+        )
+        assertEquals(
+            "notes.nsf",
+            BrowserDownload.filenameFor(
+                "https://example.com/notes",
+                null,
+                "application/vnd.lotus-notes",
+            ),
+        )
+        assertEquals(
+            "notes.nsf",
+            BrowserDownload.filenameFor(
+                "https://example.com/notes.nsf",
+                null,
+                "application/vnd.lotus-notes",
+            ),
+        )
+    }
 }
