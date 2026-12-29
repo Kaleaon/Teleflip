@@ -7826,4 +7826,63 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesMdlToMseqCompanions() {
+        // The next application types were missing: an MDL,
+        // MDL MBSDF, MedCalc data, MediaStation CD key,
+        // MedicalHolodeck RecordXR, MFER, MFMP, Micrografx
+        // Flo or IGX, Mobius DAF, DIS, MBK, MQY, MSL, PLC
+        // or TXF, MODL, Mophun application or certificate,
+        // MS-ASF, MSA disk image, or MSEQ file served
+        // without an extension in its name — or from the
+        // site root, where the type names it — saved
+        // extensionless, and nothing opens it by
+        // extension. A name already carrying its extension
+        // gains no second.
+        val known =
+            mapOf(
+                "application/vnd.mdl" to "mdl",
+                "application/vnd.mdl-mbsdf" to "mbsdf",
+                "application/vnd.medcalcdata" to "mc1",
+                "application/vnd.mediastation.cdkey" to "cdkey",
+                "application/vnd.medicalholodeck.recordxr" to "rxt",
+                "application/vnd.mfer" to "mwf",
+                "application/vnd.mfmp" to "mfm",
+                "application/vnd.micrografx.flo" to "flo",
+                "application/vnd.micrografx.igx" to "igx",
+                "application/vnd.mobius.daf" to "daf",
+                "application/vnd.mobius.dis" to "dis",
+                "application/vnd.mobius.mbk" to "mbk",
+                "application/vnd.mobius.mqy" to "mqy",
+                "application/vnd.mobius.msl" to "msl",
+                "application/vnd.mobius.plc" to "plc",
+                "application/vnd.mobius.txf" to "txf",
+                "application/vnd.modl" to "modl",
+                "application/vnd.mophun.application" to "mpn",
+                "application/vnd.mophun.certificate" to "mpc",
+                "application/vnd.ms-asf" to "asf",
+                "application/vnd.msa-disk-image" to "msa",
+                "application/vnd.mseq" to "mseq",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.mdl",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.mdl",
+            ),
+        )
+        assertEquals(
+            "data.mbsdf",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.mbsdf",
+                null,
+                "application/vnd.mdl-mbsdf",
+            ),
+        )
+    }
 }

@@ -2513,6 +2513,37 @@ private val mimeExtensions =
         "application/vnd.maxar.archive.3tz+zip" to "3tz",
         "application/vnd.maxmind.maxmind-db" to "mmdb",
         "application/vnd.mcd" to "mcd",
+        // The next application companions: an MDL, MDL
+        // MBSDF, MedCalc data, MediaStation CD key,
+        // MedicalHolodeck RecordXR, MFER, MFMP,
+        // Micrografx Flo or IGX, Mobius DAF, DIS, MBK,
+        // MQY, MSL, PLC or TXF, MODL, Mophun application
+        // or certificate, MS-ASF, MSA disk image, or MSEQ
+        // file named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension.
+        "application/vnd.mdl" to "mdl",
+        "application/vnd.mdl-mbsdf" to "mbsdf",
+        "application/vnd.medcalcdata" to "mc1",
+        "application/vnd.mediastation.cdkey" to "cdkey",
+        "application/vnd.medicalholodeck.recordxr" to "rxt",
+        "application/vnd.mfer" to "mwf",
+        "application/vnd.mfmp" to "mfm",
+        "application/vnd.micrografx.flo" to "flo",
+        "application/vnd.micrografx.igx" to "igx",
+        "application/vnd.mobius.daf" to "daf",
+        "application/vnd.mobius.dis" to "dis",
+        "application/vnd.mobius.mbk" to "mbk",
+        "application/vnd.mobius.mqy" to "mqy",
+        "application/vnd.mobius.msl" to "msl",
+        "application/vnd.mobius.plc" to "plc",
+        "application/vnd.mobius.txf" to "txf",
+        "application/vnd.modl" to "modl",
+        "application/vnd.mophun.application" to "mpn",
+        "application/vnd.mophun.certificate" to "mpc",
+        "application/vnd.ms-asf" to "asf",
+        "application/vnd.msa-disk-image" to "msa",
+        "application/vnd.mseq" to "mseq",
     )
 
 /**
