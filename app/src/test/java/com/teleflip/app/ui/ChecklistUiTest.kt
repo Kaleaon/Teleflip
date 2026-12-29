@@ -20,6 +20,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.ChecklistTask
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertArrayEquals
@@ -154,14 +155,17 @@ class ChecklistUiTest {
                 time = "12:00",
                 isOutbound = false,
                 mediaType = MediaType.CHECKLIST,
-                checklistTitle = "Weekend Groceries",
-                checklistTasks =
-                    listOf(
-                        ChecklistTask(10, "Buy milk", isDone = true),
-                        ChecklistTask(20, "Coffee beans", isDone = false),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        checklistTitle = "Weekend Groceries",
+                        checklistTasks =
+                            listOf(
+                                ChecklistTask(10, "Buy milk", isDone = true),
+                                ChecklistTask(20, "Coffee beans", isDone = false),
+                            ),
+                        checklistOthersCanAddTasks = true,
+                        checklistOthersCanMarkTasksAsDone = true,
                     ),
-                checklistOthersCanAddTasks = true,
-                checklistOthersCanMarkTasksAsDone = true,
             )
         val messagesFlow = MutableStateFlow(mapOf(42L to listOf(initialMsg)))
         `when`(tm.messages).thenReturn(messagesFlow)
@@ -200,13 +204,15 @@ class ChecklistUiTest {
 
         // Live update refreshes header without dismissing dialog
         val updatedMsg =
-            initialMsg.copy(
-                checklistTasks =
-                    listOf(
-                        ChecklistTask(10, "Buy milk", isDone = true),
-                        ChecklistTask(20, "Coffee beans", isDone = true),
-                    ),
-            )
+            initialMsg.withSecondaryMetadata {
+                it.copy(
+                    checklistTasks =
+                        listOf(
+                            ChecklistTask(10, "Buy milk", isDone = true),
+                            ChecklistTask(20, "Coffee beans", isDone = true),
+                        ),
+                )
+            }
         messagesFlow.value = mapOf(42L to listOf(updatedMsg))
         shadowOf(activity.mainLooper).idle()
         assertTrue(dialog.isShowing)
@@ -218,11 +224,14 @@ class ChecklistUiTest {
             initialMsg.copy(
                 id = 501L,
                 isOutbound = false,
-                checklistOthersCanAddTasks = false,
-                checklistCanAddTasks = false,
-                checklistOthersCanMarkTasksAsDone = false,
-                checklistCanMarkTasksAsDone = false,
-            )
+            ).withSecondaryMetadata {
+                it.copy(
+                    checklistOthersCanAddTasks = false,
+                    checklistCanAddTasks = false,
+                    checklistOthersCanMarkTasksAsDone = false,
+                    checklistCanMarkTasksAsDone = false,
+                )
+            }
         val restrictedDialog = actions.showChecklistMenu(restrictedMsg)
         shadowOf(activity.mainLooper).idle()
         assertEquals(2, restrictedDialog.findViewById<RecyclerView>(R.id.rv_menu_options).adapter?.itemCount)
@@ -336,14 +345,17 @@ class ChecklistUiTest {
                 time = "12:00",
                 isOutbound = false,
                 mediaType = MediaType.CHECKLIST,
-                checklistTitle = "Weekend Groceries",
-                checklistTasks =
-                    listOf(
-                        ChecklistTask(1, "Buy milk", isDone = false),
-                        ChecklistTask(2, "Coffee beans", isDone = true),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        checklistTitle = "Weekend Groceries",
+                        checklistTasks =
+                            listOf(
+                                ChecklistTask(1, "Buy milk", isDone = false),
+                                ChecklistTask(2, "Coffee beans", isDone = true),
+                            ),
+                        checklistOthersCanAddTasks = true,
+                        checklistOthersCanMarkTasksAsDone = true,
                     ),
-                checklistOthersCanAddTasks = true,
-                checklistOthersCanMarkTasksAsDone = true,
             )
         val messagesFlow = MutableStateFlow(mapOf(42L to listOf(writableMsg)))
         `when`(tm.messages).thenReturn(messagesFlow)
@@ -379,10 +391,12 @@ class ChecklistUiTest {
 
         // Live permission update removes marking permission while preserving focus -> center softkey becomes "Select"
         val readOnlyUpdate =
-            writableMsg.copy(
-                checklistOthersCanMarkTasksAsDone = false,
-                checklistCanMarkTasksAsDone = false,
-            )
+            writableMsg.withSecondaryMetadata {
+                it.copy(
+                    checklistOthersCanMarkTasksAsDone = false,
+                    checklistCanMarkTasksAsDone = false,
+                )
+            }
         messagesFlow.value = mapOf(42L to listOf(readOnlyUpdate))
         shadowOf(activity.mainLooper).idle()
         assertEquals("Select", tvCenter.text.toString())
@@ -392,11 +406,14 @@ class ChecklistUiTest {
         val readOnlyMsg =
             writableMsg.copy(
                 id = 601L,
-                checklistOthersCanAddTasks = false,
-                checklistCanAddTasks = false,
-                checklistOthersCanMarkTasksAsDone = false,
-                checklistCanMarkTasksAsDone = false,
-            )
+            ).withSecondaryMetadata {
+                it.copy(
+                    checklistOthersCanAddTasks = false,
+                    checklistCanAddTasks = false,
+                    checklistOthersCanMarkTasksAsDone = false,
+                    checklistCanMarkTasksAsDone = false,
+                )
+            }
         val readOnlyDialog = actions.showChecklistMenu(readOnlyMsg)
         shadowOf(activity.mainLooper).idle()
         assertEquals("Select", readOnlyDialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())

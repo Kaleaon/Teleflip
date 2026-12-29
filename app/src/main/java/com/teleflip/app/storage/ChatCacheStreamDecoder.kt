@@ -588,25 +588,31 @@ private class SecondaryMetadataBuilder {
 /**
  * Minimal zero-map streaming JSON object reader.
  * Validates JSON syntax identically to `JsonParser` while dispatching
- * known top-level keys directly into [CachedChatBuilder].
+ * known keys directly into a caller-supplied builder.
  */
-private class JsonStreamReader(
-    private val text: String,
+internal class JsonStreamReader(
+    internal val text: String,
 ) {
-    private var pos: Int = 0
+    internal var pos: Int = 0
     private val stringBuf = StringBuilder(64)
 
-    fun readObject(
-        builder: CachedChatBuilder,
-        dispatch: Map<String, (CachedChatBuilder, JsonStreamReader) -> Boolean>,
+    fun <T> readObject(
+        builder: T,
+        dispatch: Map<String, (T, JsonStreamReader) -> Boolean>,
+    ): Boolean {
+        if (!readNestedObject(builder, dispatch)) return false
+        skipWhitespace()
+        return pos == text.length
+    }
+
+    fun <T> readNestedObject(
+        builder: T,
+        dispatch: Map<String, (T, JsonStreamReader) -> Boolean>,
     ): Boolean {
         skipWhitespace()
         if (!consume('{')) return false
         skipWhitespace()
-        if (consume('}')) {
-            skipWhitespace()
-            return pos == text.length
-        }
+        if (consume('}')) return true
         while (true) {
             skipWhitespace()
             val key = parseString() ?: return false
@@ -617,11 +623,49 @@ private class JsonStreamReader(
             val ok = if (handler != null) handler(builder, this) else skipValue()
             if (!ok) return false
             skipWhitespace()
-            if (consume('}')) break
+            if (consume('}')) return true
             if (!consume(',')) return false
         }
+    }
+
+    fun peekChar(): Char? {
         skipWhitespace()
-        return pos == text.length
+        return if (pos < text.length) text[pos] else null
+    }
+
+    inline fun readArray(onElement: () -> Boolean): Boolean {
+        skipWhitespace()
+        if (pos >= text.length) return false
+        if (text[pos] != '[') {
+            return skipValue()
+        }
+        pos++
+        skipWhitespace()
+        if (consume(']')) return true
+        while (true) {
+            skipWhitespace()
+            if (!onElement()) return false
+            skipWhitespace()
+            if (consume(']')) return true
+            if (!consume(',')) return false
+        }
+    }
+
+    inline fun readDouble(
+        default: Double,
+        onValue: (Double) -> Unit,
+    ): Boolean {
+        skipWhitespace()
+        if (pos >= text.length) return false
+        val ch = text[pos]
+        if (ch == '-' || ch in '0'..'9') {
+            val dbl = parseNumberAsDouble() ?: return false
+            onValue(dbl)
+            return true
+        }
+        if (!skipValue()) return false
+        onValue(default)
+        return true
     }
 
     inline fun readString(
@@ -758,7 +802,7 @@ private class JsonStreamReader(
         return true
     }
 
-    private fun readLongListItem(list: MutableList<Long>): Boolean {
+    internal fun readLongListItem(list: MutableList<Long>): Boolean {
         skipWhitespace()
         if (pos >= text.length) return false
         val ch = text[pos]
@@ -858,7 +902,7 @@ private class JsonStreamReader(
         return false
     }
 
-    private fun parseLongFast(): Long? {
+    internal fun parseLongFast(): Long? {
         val len = text.length
         var i = pos
         if (i >= len) return null
@@ -902,7 +946,7 @@ private class JsonStreamReader(
             else -> false
         }
 
-    private fun parseNumberAsDouble(): Double? {
+    internal fun parseNumberAsDouble(): Double? {
         val start = pos
         if (pos < text.length && text[pos] == '-') pos++
         while (pos < text.length && isNumberChar(text[pos])) {
@@ -915,7 +959,7 @@ private class JsonStreamReader(
 
     private fun isNumberChar(ch: Char): Boolean = ch in '0'..'9' || ch == '.' || ch == 'e' || ch == 'E' || ch == '+' || ch == '-'
 
-    private fun parseString(): String? {
+    internal fun parseString(): String? {
         if (!consume('"')) return null
         val start = pos
         val len = text.length
@@ -1004,7 +1048,7 @@ private class JsonStreamReader(
         }
     }
 
-    private fun skipWhitespace() {
+    internal fun skipWhitespace() {
         val len = text.length
         while (pos < len && isJsonWhitespace(text[pos])) {
             pos++
@@ -1017,7 +1061,7 @@ private class JsonStreamReader(
             else -> false
         }
 
-    private fun consume(expected: Char): Boolean {
+    internal fun consume(expected: Char): Boolean {
         if (pos < text.length && text[pos] == expected) {
             pos++
             return true

@@ -6,7 +6,6 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MemoryTrimPolicy
 import com.teleflip.app.model.MessageModel
-import com.teleflip.app.storage.CachedMessage
 import com.teleflip.app.storage.ChatCacheLimits
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatListSnapshotFingerprint
@@ -426,7 +425,7 @@ class ChatCacheFlow(
             val fingerprint = LiveMessageRetentionPolicy.fingerprintOf(chatMessages)
             nextFingerprints[chatId] = fingerprint
             if (fingerprint == priorFingerprint) continue
-            store.saveMessages(chatId, chatMessages.asSequence().map { CachedMessage.fromModel(it) })
+            store.saveMessageModels(chatId, chatMessages)
             if (chatMessages.isNotEmpty()) store.touchChat(chatId)
             wroteAny = true
         }
