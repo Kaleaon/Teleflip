@@ -95,3 +95,47 @@ Welcome to TeleFlip! This document provides guidelines and operational instructi
      ```
      Concurrency in `.github/workflows/ci.yml` is scoped per pull request or branch (`${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}`), automatically cancelling superseded `pull_request` runs (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`) while keeping `cancel-in-progress` disabled for `main` `push` events so `main` commits finish and report CI verdicts.
    - Local route (maintainer VM, no Gradle): pure-JUnit tests only via `~/workspace/teleflip-webview-mcp/verify/run-pure-tests.sh` (Robolectric suites run on CI, not locally). For release APKs, push a `v*.*.*` tag to trigger `.github/workflows/release.yml`, which runs `./scripts/verify-release-config.sh`, `testDebugUnitTest`, and `assembleRelease` in GitHub Actions and uploads the `teleflip-unsigned-release-apk` artifact for local signing with `apksigner` and the TeleFlip keystore (the unsigned artifact is never attached to a GitHub Release). **NO MINIFICATION — permanent (Joe, Dec 7, 2026):** R8 minification (BUILD-03) shipped in 1.1.2/1.1.3 and both builds would not launch on the Schok SC3218 (Android 8.1 Go); the plain-d8 1.1.1 packaging runs. `app/build.gradle` keeps `minifyEnabled false` (CI fails if it is ever set true) and `app/proguard-rules.pro` is deleted. Do not re-add a minify step without Joe's word. `versionName` lives in `app/build.gradle` — bump it there (along with `versionCode`) before tagging so `./scripts/verify-release-config.sh` passes tag parity.
+
+## Delivery & Pull Request Workflow
+
+Because Gradle and Robolectric do not run on the maintainer VM, the GitHub Actions `build-and-test` check in `.github/workflows/ci.yml` is the sole full verification gate before code reaches `main`. Direct pushes to `main` are blocked by a GitHub Repository Ruleset (no bypass actors, no force pushes, no branch deletion, pull request required with `0` required approving reviews, and strict up-to-date `build-and-test` status check).
+
+1. **Create a feature branch from `main`**:
+   ```bash
+   git checkout main && git pull --ff-only
+   git checkout -b <short-descriptive-branch>
+   ```
+   Never commit or push directly to `main`; GitHub rejects direct pushes with a ruleset error.
+
+2. **Push the branch and open a pull request**:
+   ```bash
+   git push -u origin <short-descriptive-branch>
+   gh pr create --base main --fill
+   ```
+
+3. **Enable GitHub auto-merge**:
+   ```bash
+   gh pr merge --auto --squash
+   ```
+   GitHub will automatically merge the pull request once `build-and-test` succeeds on an up-to-date branch (`0` human review approvals are required so solo-maintainer slices land without manual polling).
+
+4. **Stacking consecutive pull requests**:
+   - Because strict up-to-date status checks are enforced, when an earlier PR merges into `main`, update the next PR branch before it can merge:
+     ```bash
+     gh pr update-branch <pr-number>
+     ```
+   - GitHub re-runs `build-and-test` against the updated `main` and completes auto-merge automatically once green.
+
+5. **Admin setup & verification of the `main` ruleset and auto-merge**:
+   - Apply or update the repository settings (`allow_auto_merge: true`) and the `Protect main` ruleset with an admin-authenticated `gh` CLI:
+     ```bash
+     ./scripts/configure-main-ruleset.sh
+     ```
+   - Inspect the exact API payloads without making network calls, or audit the live repository configuration:
+     ```bash
+     ./scripts/configure-main-ruleset.sh --dry-run
+     ./scripts/configure-main-ruleset.sh --check
+     ```
+   - Equivalent GitHub UI paths:
+     - **Settings → General → Pull Requests**: enable **Allow auto-merge**.
+     - **Settings → Rules → Rulesets**: create an active branch ruleset targeting the default branch (`main`) with no bypass actors, blocking deletion and force pushes, requiring a pull request (`0` approving reviews), and requiring the GitHub Actions `build-and-test` status check with **Require branches to be up to date before merging** enabled.
