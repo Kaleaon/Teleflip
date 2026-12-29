@@ -33,8 +33,8 @@ android {
         applicationId "com.teleflip.app"
         minSdk 26
         targetSdk 35
-        versionCode 25
-        versionName "1.2.4"
+        versionCode 26
+        versionName "1.2.5"
 
         buildConfigField "int", "APP_ID", "${rawApiId}"
         buildConfigField "String", "APP_HASH", "\"${rawApiHash}\""
@@ -137,8 +137,8 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
 
     // TDLib native Android library and coroutine wrapper
-    implementation 'io.github.tdlib-android:core:0.1.6'
-    implementation 'io.github.tdlib-android:ktx:0.1.6'
+    implementation 'io.github.tdlib-android:core:0.1.7'
+    implementation 'io.github.tdlib-android:ktx:0.1.7'
 
     // Coil image loading library
     implementation 'io.coil-kt:coil:2.7.0'
@@ -175,3 +175,4 @@ dependencies {
     testImplementation 'androidx.test.ext:junit:1.1.5'
     testImplementation 'androidx.work:work-testing:2.9.0'
 }
+

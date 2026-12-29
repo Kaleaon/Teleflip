@@ -133,6 +133,7 @@ object BrowserDownload {
             "preminet",
             "cryptonote",
             "wspolicy",
+            "sv4cpio",
         )
 
     /**
@@ -2807,6 +2808,37 @@ private val mimeExtensions =
         "application/x-lzh" to "lzh",
         "application/x-lzx" to "lzx",
         "application/x-maker" to "frm",
+        // The next application companions: an MS-DOS
+        // program, Netscape proxy autoconfig, NWC, Oz
+        // application, QGIS, QuickTime player, RDP,
+        // Silverlight, SV4 cpio or CRC, TeX GF or PK,
+        // trash, troff man/me/ms, ustar, WAIS source,
+        // Wingz, or XCAP att/caps/diff file named without
+        // an extension saved extensionless (the XML types
+        // as plain xml by their suffix), and nothing opens
+        // it by extension.
+        "application/x-msdos-program" to "com",
+        "application/x-ns-proxy-autoconfig" to "pac",
+        "application/x-nwc" to "nwc",
+        "application/x-oz-application" to "oza",
+        "application/x-qgis" to "qgs",
+        "application/x-quicktimeplayer" to "qtl",
+        "application/x-rdp" to "rdp",
+        "application/x-silverlight" to "scr",
+        "application/x-sv4cpio" to "sv4cpio",
+        "application/x-sv4crc" to "sv4crc",
+        "application/x-tex-gf" to "gf",
+        "application/x-tex-pk" to "pk",
+        "application/x-trash" to "bak",
+        "application/x-troff-man" to "man",
+        "application/x-troff-me" to "me",
+        "application/x-troff-ms" to "ms",
+        "application/x-ustar" to "ustar",
+        "application/x-wais-source" to "src",
+        "application/x-wingz" to "wz",
+        "application/xcap-att+xml" to "xav",
+        "application/xcap-caps+xml" to "xca",
+        "application/xcap-diff+xml" to "xdf",
     )
 
 /**
