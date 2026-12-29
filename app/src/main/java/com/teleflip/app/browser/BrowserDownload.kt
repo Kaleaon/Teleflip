@@ -1671,6 +1671,40 @@ private val mimeExtensions =
         "chemical/x-vamas-iso14976" to "vms",
         "chemical/x-vmd" to "vmd",
         "chemical/x-xtel" to "xtel",
+        // The remaining model companions beside the
+        // glTF, STL, OBJ, Collada, USDZ, X3D and STEP
+        // models above: a JT, mesh, material or PRC
+        // file, a STEP XML, zip or XML-zip file, a
+        // Bary, CLD, DWF, GDL, GTW, MoML, MTS or
+        // OpenGEX file, a Pytha, SAP VDS, USDA or
+        // VTU file, a VRML world, or an X3D
+        // fast-infoset or VRML file named without an
+        // extension saved extensionless (the STEP
+        // and MoML XML and zip spellings as plain
+        // xml or zip by suffix), and nothing opens
+        // it by extension.
+        "model/jt" to "jt",
+        "model/mesh" to "msh",
+        "model/mtl" to "mtl",
+        "model/prc" to "prc",
+        "model/step+xml" to "stpx",
+        "model/step+zip" to "stpz",
+        "model/step-xml+zip" to "stpxz",
+        "model/vnd.bary" to "bary",
+        "model/vnd.cld" to "cld",
+        "model/vnd.dwf" to "dwf",
+        "model/vnd.gdl" to "gdl",
+        "model/vnd.gtw" to "gtw",
+        "model/vnd.moml+xml" to "moml",
+        "model/vnd.mts" to "mts",
+        "model/vnd.opengex" to "ogex",
+        "model/vnd.pytha.pyox" to "pyox",
+        "model/vnd.sap.vds" to "vds",
+        "model/vnd.usda" to "usda",
+        "model/vnd.vtu" to "vtu",
+        "model/vrml" to "wrl",
+        "model/x3d+fastinfoset" to "x3db",
+        "model/x3d-vrml" to "x3dv",
     )
 
 /**

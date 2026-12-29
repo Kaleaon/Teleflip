@@ -6163,4 +6163,74 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingModelCompanions() {
+        // The remaining model companions were
+        // missing: a JT, mesh, material or PRC file,
+        // a STEP XML, zip or XML-zip file, a Bary,
+        // CLD, DWF, GDL, GTW, MoML, MTS or OpenGEX
+        // file, a Pytha, SAP VDS, USDA or VTU file,
+        // a VRML world, or an X3D fast-infoset or
+        // VRML file served without an extension in
+        // its name — or from the site root, where
+        // the type names it — saved extensionless
+        // (the STEP and MoML XML and zip spellings
+        // as plain xml or zip by suffix), and
+        // nothing opens it by extension. A name
+        // already carrying its extension gains no
+        // second.
+        val known =
+            mapOf(
+                "model/jt" to "jt",
+                "model/mesh" to "msh",
+                "model/mtl" to "mtl",
+                "model/prc" to "prc",
+                "model/step+xml" to "stpx",
+                "model/step+zip" to "stpz",
+                "model/step-xml+zip" to "stpxz",
+                "model/vnd.bary" to "bary",
+                "model/vnd.cld" to "cld",
+                "model/vnd.dwf" to "dwf",
+                "model/vnd.gdl" to "gdl",
+                "model/vnd.gtw" to "gtw",
+                "model/vnd.moml+xml" to "moml",
+                "model/vnd.mts" to "mts",
+                "model/vnd.opengex" to "ogex",
+                "model/vnd.pytha.pyox" to "pyox",
+                "model/vnd.sap.vds" to "vds",
+                "model/vnd.usda" to "usda",
+                "model/vnd.vtu" to "vtu",
+                "model/vrml" to "wrl",
+                "model/x3d+fastinfoset" to "x3db",
+                "model/x3d-vrml" to "x3dv",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.jt",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "model/jt",
+            ),
+        )
+        assertEquals(
+            "scene.wrl",
+            BrowserDownload.filenameFor(
+                "https://example.com/scene",
+                null,
+                "model/vrml",
+            ),
+        )
+        assertEquals(
+            "scene.wrl",
+            BrowserDownload.filenameFor(
+                "https://example.com/scene.wrl",
+                null,
+                "model/vrml",
+            ),
+        )
+    }
 }
