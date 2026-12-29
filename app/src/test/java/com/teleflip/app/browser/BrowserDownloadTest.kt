@@ -8250,4 +8250,64 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesWqdToWsdlCompanions() {
+        // The next application types were missing: a WQD,
+        // WT STF, WV CSP, XFDL, XMPie CPKG, DPKG, PPKG
+        // or XLIM, Yamaha HV dictionary, script or voice,
+        // OpenScoreFormat, SMAF audio or phrase, Yaoweme,
+        // Yellowriver custom menu, ZUL, Zzazz deck,
+        // VoiceXML, voucher CMS, watcher info, or WSDL
+        // file served without an extension in its name —
+        // or from the site root, where the type names it
+        // — saved extensionless (the XML and JSON types
+        // as plain xml or json by their suffix), and
+        // nothing opens it by extension. A name already
+        // carrying its extension gains no second.
+        val known =
+            mapOf(
+                "application/vnd.wqd" to "wqd",
+                "application/vnd.wt.stf" to "stf",
+                "application/vnd.wv.csp+wbxml" to "wv",
+                "application/vnd.xfdl" to "xfdl",
+                "application/vnd.xmpie.cpkg" to "cpkg",
+                "application/vnd.xmpie.dpkg" to "dpkg",
+                "application/vnd.xmpie.ppkg" to "ppkg",
+                "application/vnd.xmpie.xlim" to "xlim",
+                "application/vnd.yamaha.hv-dic" to "hvd",
+                "application/vnd.yamaha.hv-script" to "hvs",
+                "application/vnd.yamaha.hv-voice" to "hvp",
+                "application/vnd.yamaha.openscoreformat" to "osf",
+                "application/vnd.yamaha.smaf-audio" to "saf",
+                "application/vnd.yamaha.smaf-phrase" to "spf",
+                "application/vnd.yaoweme" to "yme",
+                "application/vnd.yellowriver-custom-menu" to "cmp",
+                "application/vnd.zul" to "zir",
+                "application/vnd.zzazz.deck+xml" to "zaz",
+                "application/voicexml+xml" to "vxml",
+                "application/voucher-cms+json" to "vcj",
+                "application/watcherinfo+xml" to "wif",
+                "application/wsdl+xml" to "wsdl",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.wqd",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/vnd.wqd",
+            ),
+        )
+        assertEquals(
+            "data.wsdl",
+            BrowserDownload.filenameFor(
+                "https://example.com/data.wsdl",
+                null,
+                "application/wsdl+xml",
+            ),
+        )
+    }
 }
