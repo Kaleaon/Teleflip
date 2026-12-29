@@ -56,12 +56,14 @@ class ActivityCreateActions(
 )
 
 /** Sibling flows the create flow touches. */
+@Suppress("LongParameterList")
 class ActivityCreateDialogs(
     val selfUpdateReportFlow: () -> SelfUpdateReportFlow,
     val inlineBotDrawerController: () -> InlineBotDrawerController,
     val starsTopUpRecovery: () -> StarsTopUpRecoveryCoordinator,
     val forumTopicDialogs: () -> ForumTopicDialogs,
     val inCallScreen: () -> InCallScreen,
+    val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
     val shareDeepLinkDialogs: () -> ShareDeepLinkDialogs,
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val inChatSearchController: () -> InChatSearchSessionController? = { null },
@@ -160,6 +162,9 @@ class ActivityCreateFlow(
                         }
                         Screen.IN_CALL -> {
                             dialogs.inCallScreen().minimizeCall()
+                        }
+                        Screen.GROUP_VOICE_CHAT -> {
+                            dialogs.groupVoiceChatScreen?.invoke()?.minimizeGroupCall()
                         }
                         Screen.SETTINGS -> {
                             if (handleSettingsBack()) {

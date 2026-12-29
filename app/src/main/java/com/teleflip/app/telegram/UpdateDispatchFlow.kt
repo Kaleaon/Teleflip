@@ -81,6 +81,7 @@ class UpdateDispatchFlow(
         TdApi.NotificationSettingsScope,
         TdApi.ScopeNotificationSettings,
     ) -> Unit,
+    private val handleAutosaveSettingsUpdated: (TdApi.UpdateAutosaveSettings) -> Unit = {},
     private val handleIncomingMessage: (TdApi.Message) -> Unit,
     private val recordChatWallpaper: (Long, TdApi.ChatBackground?) -> Unit,
     private val recordChatTheme: (Long, TdApi.ChatTheme?) -> Unit,
@@ -118,6 +119,8 @@ class UpdateDispatchFlow(
     private val applySecretChatState: (TdApi.SecretChat) -> Unit = {},
     private val onMessagePinPreviewSync: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
     private val handleDefaultReactionTypeUpdated: (TdApi.ReactionType?) -> Unit = {},
+    private val handleGroupCallUpdate: (TdApi.GroupCall) -> Unit = {},
+    private val handleGroupCallParticipantUpdate: (Int, TdApi.GroupCallParticipant) -> Unit = { _, _ -> },
 ) {
     fun onResult(obj: TdApi.Object?) {
         if (obj == null) return
@@ -157,6 +160,13 @@ class UpdateDispatchFlow(
             }
             TdApi.UpdateSecretChat.CONSTRUCTOR -> {
                 (obj as TdApi.UpdateSecretChat).secretChat?.let { applySecretChatState(it) }
+            }
+            TdApi.UpdateGroupCall.CONSTRUCTOR -> {
+                (obj as TdApi.UpdateGroupCall).groupCall?.let { handleGroupCallUpdate(it) }
+            }
+            TdApi.UpdateGroupCallParticipant.CONSTRUCTOR -> {
+                val update = obj as TdApi.UpdateGroupCallParticipant
+                update.participant?.let { handleGroupCallParticipantUpdate(update.groupCallId, it) }
             }
             TdApi.SecretChat.CONSTRUCTOR -> {
                 applySecretChatState(obj as TdApi.SecretChat)
@@ -231,6 +241,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateConnectionState.CONSTRUCTOR -> {
                 val conn = (obj as TdApi.UpdateConnectionState).state
                 handleConnectionState(conn)
+            }
+            TdApi.UpdateAutosaveSettings.CONSTRUCTOR -> {
+                handleAutosaveSettingsUpdated(obj as TdApi.UpdateAutosaveSettings)
             }
             TdApi.UpdateNewChat.CONSTRUCTOR -> {
                 val updateChat = (obj as TdApi.UpdateNewChat).chat
@@ -410,8 +423,7 @@ class UpdateDispatchFlow(
                                             replyCount = replies,
                                             reactions = mappedReactions,
                                             canGetAddedReactions = canGetAdded,
-                                            paidReactors = mappedPaidReactors,
-                                        )
+                                        ).withSecondaryMetadata { meta -> meta.copy(paidReactors = mappedPaidReactors) }
                                     } else {
                                         it
                                     }
@@ -469,7 +481,7 @@ class UpdateDispatchFlow(
                             update.chatId to
                                 existing.map {
                                     if (it.id == update.messageId && it.isOutbound) {
-                                        it.copy(liveLocationViewed = true)
+                                        it.withSecondaryMetadata { meta -> meta.copy(liveLocationViewed = true) }
                                     } else {
                                         it
                                     }
@@ -861,26 +873,28 @@ private fun applyPollToMessage(
     poll: TdApi.Poll,
     resolvedOptions: List<PollOption>,
 ): MessageModel =
-    message.copy(
-        pollQuestion = poll.question.text,
-        pollOptions = resolvedOptions,
-        pollIsAnonymous = poll.isAnonymous,
-        pollIsClosed = poll.isClosed,
-        pollTotalVoters = poll.totalVoterCount,
-        pollMembersOnly = poll.membersOnly,
-        pollVoteRestriction =
-            PollVoteRestrictionLabel.encode(
-                poll.voteRestrictionReason,
-            ),
-        pollCountryCodes =
-            PollCountryCodesLabel.encode(
-                poll.countryCodes,
-            ),
-        pollAllowsRevoting = poll.allowsRevoting,
-        pollCanGetVoters = poll.canGetVoters,
-        pollResultsHidden = !poll.canSeeResults,
-        pollCloseDate = poll.closeDate,
-    )
+    message.withSecondaryMetadata {
+        it.copy(
+            pollQuestion = poll.question.text,
+            pollOptions = resolvedOptions,
+            pollIsAnonymous = poll.isAnonymous,
+            pollIsClosed = poll.isClosed,
+            pollTotalVoters = poll.totalVoterCount,
+            pollMembersOnly = poll.membersOnly,
+            pollVoteRestriction =
+                PollVoteRestrictionLabel.encode(
+                    poll.voteRestrictionReason,
+                ),
+            pollCountryCodes =
+                PollCountryCodesLabel.encode(
+                    poll.countryCodes,
+                ),
+            pollAllowsRevoting = poll.allowsRevoting,
+            pollCanGetVoters = poll.canGetVoters,
+            pollResultsHidden = !poll.canSeeResults,
+            pollCloseDate = poll.closeDate,
+        )
+    }
 
 private fun applySavedMessagesUpdate(
     obj: TdApi.Object,
@@ -1224,11 +1238,19 @@ private fun applyVideoChat(
     update: TdApi.UpdateChatVideoChat,
 ) {
     val state = videoChatStateOf(update.videoChat)
+    val groupCallId = videoChatGroupCallIdOf(update.videoChat)
     val hasDefaultParticipant = videoChatHasDefaultParticipantOf(update.videoChat)
     mutateChat(update.chatId) {
-        if (it.videoChatState != state || it.videoChatHasDefaultParticipant != hasDefaultParticipant) {
+        if (it.videoChatState != state ||
+            it.videoChatGroupCallId != groupCallId ||
+            it.videoChatHasDefaultParticipant != hasDefaultParticipant
+        ) {
             it.withSecondaryMetadata { meta ->
-                meta.copy(videoChatState = state, videoChatHasDefaultParticipant = hasDefaultParticipant)
+                meta.copy(
+                    videoChatState = state,
+                    videoChatGroupCallId = groupCallId,
+                    videoChatHasDefaultParticipant = hasDefaultParticipant,
+                )
             }
         } else {
             it

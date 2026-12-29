@@ -13,6 +13,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.telegram.TelegramManager
@@ -69,9 +70,12 @@ class ForwardHeaderAndOptionsTest {
             status = MessageStatus.READ,
             mediaType = MediaType.NONE,
             forwardedFrom = forwardedFrom,
-            forwardSourceChatId = sourceChatId,
-            forwardSourceMessageId = sourceMessageId,
-            forwardOriginUserId = originUserId,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    forwardSourceChatId = sourceChatId,
+                    forwardSourceMessageId = sourceMessageId,
+                    forwardOriginUserId = originUserId,
+                ).orNullIfEmpty(),
         )
 
     @Test

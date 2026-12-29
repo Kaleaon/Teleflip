@@ -25,9 +25,12 @@ class ForwardNavigationPolicyTest {
             status = MessageStatus.READ,
             mediaType = MediaType.NONE,
             forwardedFrom = forwardedFrom,
-            forwardSourceChatId = forwardSourceChatId,
-            forwardSourceMessageId = forwardSourceMessageId,
-            forwardOriginUserId = forwardOriginUserId,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    forwardSourceChatId = forwardSourceChatId,
+                    forwardSourceMessageId = forwardSourceMessageId,
+                    forwardOriginUserId = forwardOriginUserId,
+                ).orNullIfEmpty(),
         )
 
     @Test

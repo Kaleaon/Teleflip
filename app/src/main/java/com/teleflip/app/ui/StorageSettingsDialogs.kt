@@ -116,8 +116,33 @@ class StorageSettingsDialogs(
         )
     }
 
+    private val autoSaveDialogs by lazy {
+        AutoSaveSettingsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+            requestPublicDownloadsPermission = { requestPublicDownloadsPermission() },
+        )
+    }
+
+    private val networkUsageDialogs by lazy {
+        NetworkUsageSettingsDialogs(
+            activity = activity,
+            telegramManager = telegramManager,
+            notify = notify,
+        )
+    }
+
     fun showAutoDownloadDialog(onChanged: () -> Unit) {
         autoDownloadDialogs.showAutoDownloadDialog(onChanged)
+    }
+
+    fun showSaveToDownloadsDialog(onChanged: () -> Unit) {
+        autoSaveDialogs.showSaveToDownloadsDialog(onChanged)
+    }
+
+    fun showNetworkUsageDialog() {
+        networkUsageDialogs.showNetworkUsageDialog()
     }
 
     fun showChatCacheSizeDialog(onChanged: () -> Unit) {

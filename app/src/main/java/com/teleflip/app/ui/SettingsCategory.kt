@@ -320,6 +320,9 @@ internal class SettingsHubNavigator(
                     container,
                     R.id.btn_telegram_privacy,
                     R.id.btn_archive_mute_non_contacts,
+                    R.id.btn_keep_unmuted_archived,
+                    R.id.btn_keep_folder_chats_archived,
+                    R.id.btn_default_auto_delete,
                     R.id.btn_account_ttl,
                     R.id.btn_two_step,
                     R.id.btn_active_sessions,
@@ -354,6 +357,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_chat_cache_size,
                     R.id.btn_save_to_gallery,
                     R.id.btn_storage_usage,
+                    R.id.btn_network_usage,
                     R.id.btn_clear_cache,
                     R.id.btn_voice_model,
                 )

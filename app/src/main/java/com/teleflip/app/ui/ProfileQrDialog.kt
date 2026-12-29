@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import com.teleflip.app.R
 import com.teleflip.app.model.UserProfileModel
@@ -32,6 +33,7 @@ class ProfileQrDialog(
     private val telegramManager: TelegramManager,
     private val onOpenEditProfile: () -> Unit,
 ) : BaseDialog(context) {
+    internal lateinit var scrollView: ScrollView
     private lateinit var layoutReady: View
     private lateinit var layoutEmpty: View
     internal lateinit var ivQrCode: ImageView
@@ -48,12 +50,19 @@ class ProfileQrDialog(
         setContentView(R.layout.dialog_profile_qr)
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
+        scrollView = findViewById(R.id.scroll_profile_qr)
         layoutReady = findViewById(R.id.layout_profile_qr_ready)
         layoutEmpty = findViewById(R.id.layout_profile_qr_empty)
         ivQrCode = findViewById(R.id.iv_profile_qr)
         tvName = findViewById(R.id.tv_profile_qr_name)
         tvLink = findViewById(R.id.tv_profile_qr_link)
         btnEditProfile = findViewById(R.id.btn_profile_qr_edit_profile)
+
+        registerDpadScroll(
+            scrollView = scrollView,
+            requestInitialFocus = false,
+            entryFocusView = { btnEditProfile.takeIf { layoutEmpty.visibility == View.VISIBLE } },
+        )
 
         btnEditProfile.setOnClickListener { openEditProfile() }
 
@@ -91,9 +100,12 @@ class ProfileQrDialog(
                 lastRenderedUrl = url
                 generateQrBitmap(url)
             }
+            scrollView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            resetDpadScroll()
+            scrollView.requestFocus()
         } else {
             qrGenerationJob?.cancel()
-            lastRenderedUrl = null
+            clearQrImage()
             layoutReady.visibility = View.GONE
             layoutEmpty.visibility = View.VISIBLE
             setupSoftkeys(
@@ -104,6 +116,8 @@ class ProfileQrDialog(
                 onCenter = { openEditProfile() },
                 onRight = { dismiss() },
             )
+            scrollView.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            resetDpadScroll()
             btnEditProfile.requestFocus()
         }
     }
@@ -144,13 +158,22 @@ class ProfileQrDialog(
         qrGenerationJob?.cancel()
         dialogScope.cancel()
         dialogScope = newDialogScope()
+        clearQrImage()
         super.onStop()
     }
 
     override fun dismiss() {
         qrGenerationJob?.cancel()
         dialogScope.cancel()
+        clearQrImage()
         super.dismiss()
+    }
+
+    private fun clearQrImage() {
+        if (::ivQrCode.isInitialized) {
+            ivQrCode.setImageDrawable(null)
+        }
+        lastRenderedUrl = null
     }
 
     private fun newDialogScope(): CoroutineScope =

@@ -301,6 +301,22 @@ object StorySummary {
         // albums this story is already filed in.
         val canBeAddedToAlbum: Boolean = false,
         val albumIds: List<Int> = emptyList(),
+        val links: List<StoryLink> = emptyList(),
+        val locations: List<StoryLocation> = emptyList(),
+    )
+
+    /** Outbound URL preserved from a story link sticker or caption URL entity. */
+    data class StoryLink(
+        val url: String,
+        val label: String = url,
+    )
+
+    /** Geographic coordinates preserved from a story location or venue sticker. */
+    data class StoryLocation(
+        val latitude: Double,
+        val longitude: Double,
+        val label: String,
+        val address: String? = null,
     )
 
     /** Slice 554: one story album in the album picker. */

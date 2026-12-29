@@ -121,6 +121,7 @@ class ProfileScreenFlow(
         val btnDeleteContact = view.findViewById<Button>(R.id.btn_profile_delete_contact)
         val btnBlock = view.findViewById<Button>(R.id.btn_profile_block_user)
         val btnPostedStories = view.findViewById<Button>(R.id.btn_profile_posted_stories)
+        val btnGroupsInCommon = view.findViewById<Button>(R.id.btn_profile_groups_in_common)
         val btnMediaPhotosVideos = view.findViewById<Button>(R.id.btn_profile_media_photos_videos)
         val btnMediaFiles = view.findViewById<Button>(R.id.btn_profile_media_files)
         val btnMediaLinks = view.findViewById<Button>(R.id.btn_profile_media_links)
@@ -205,6 +206,7 @@ class ProfileScreenFlow(
                 btnDeleteContact,
                 btnBlock,
                 btnPostedStories,
+                btnGroupsInCommon,
                 btnMediaPhotosVideos,
                 btnMediaFiles,
                 btnMediaLinks,
@@ -275,6 +277,7 @@ class ProfileScreenFlow(
                     R.id.btn_profile_delete_contact -> ProfileSoftkeyAction("Delete", "Delete", { btnDeleteContact.performClick() })
                     R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
                     R.id.btn_profile_posted_stories -> ProfileSoftkeyAction("Open", "Select", { btnPostedStories.performClick() })
+                    R.id.btn_profile_groups_in_common -> ProfileSoftkeyAction("Open", "Open", { btnGroupsInCommon?.performClick() })
                     R.id.btn_profile_media_photos_videos,
                     R.id.btn_profile_media_files,
                     R.id.btn_profile_media_links,
@@ -369,7 +372,7 @@ class ProfileScreenFlow(
             }
         }
         btnEncryptionKey?.setOnClickListener {
-            openEncryptionKeyDialog(chat, binding)
+            openEncryptionKeyDialog(activity, state.telegramManager(), actions, chat, binding)
         }
         btnSelfDestruct?.setOnClickListener {
             actions.showSelfDestructTimerMenu(chat)
@@ -572,6 +575,22 @@ class ProfileScreenFlow(
                 dialogs.chatHistoryDialogs().showSearchInChatDialog(chat)
             }
 
+            updateGroupsInCommonButton(
+                btnGroupsInCommon = btnGroupsInCommon,
+                chat = chat,
+                profile = profile,
+                onOpenGroupsInCommon = {
+                    openGroupsInCommonPicker(
+                        activity = activity,
+                        telegramManager = state.telegramManager(),
+                        actions = actions,
+                        chat = chat,
+                        profile = profile,
+                        binding = binding,
+                    )
+                },
+            )
+
             updateProfileFocusChaining()
 
             if (canMutateScreenFocus()) {
@@ -680,35 +699,86 @@ class ProfileScreenFlow(
         )
     }
 
-    private fun openEncryptionKeyDialog(
-        chat: ChatModel,
-        binding: ProfileBinding,
-    ) {
-        state.telegramManager().getSecretChatKeyHash(chat.secretChatId) { keyHash, err ->
-            if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@getSecretChatKeyHash
-            if (keyHash != null && keyHash.isNotEmpty()) {
-                actions.commitActiveInputEngines()
-                EncryptionKeyDialog(
-                    context = activity,
-                    contactName = chat.title,
-                    keyHash = keyHash,
-                    onCopied = { actions.notify("Fingerprint copied", false) },
-                ).show()
-            } else {
-                actions.notify(
-                    UserErrorFormatter.formatCallbackError(err, "Unable to load encryption key"),
-                    true,
-                )
-            }
-        }
-    }
-
     private fun openChatDetailsDialog(chat: ChatModel) {
         actions.commitActiveInputEngines()
         ChatDetailsDialog(
             context = activity,
             chat = chat,
             onCopied = { actions.notify("Copied chat details to clipboard", false) },
+        ).show()
+    }
+}
+
+private fun openEncryptionKeyDialog(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    actions: ProfileScreenActions,
+    chat: ChatModel,
+    binding: ProfileBinding,
+) {
+    telegramManager.getSecretChatKeyHash(chat.secretChatId) { keyHash, err ->
+        if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@getSecretChatKeyHash
+        if (keyHash != null && keyHash.isNotEmpty()) {
+            actions.commitActiveInputEngines()
+            EncryptionKeyDialog(
+                context = activity,
+                contactName = chat.title,
+                keyHash = keyHash,
+                onCopied = { actions.notify("Fingerprint copied", false) },
+            ).show()
+        } else {
+            actions.notify(
+                UserErrorFormatter.formatCallbackError(err, "Unable to load encryption key"),
+                true,
+            )
+        }
+    }
+}
+
+private fun openGroupsInCommonPicker(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    actions: ProfileScreenActions,
+    chat: ChatModel,
+    profile: ChatProfile,
+    binding: ProfileBinding,
+) {
+    val targetUserId =
+        profile.userId.takeIf { it > 0L }
+            ?: telegramManager.getDirectChatUserId(chat.id)
+            ?: chat.id
+    telegramManager.loadGroupsInCommon(targetUserId) { groups, err ->
+        if (binding.isUnbound || activity.isFinishing || activity.isDestroyed) return@loadGroupsInCommon
+        if (err != null) {
+            actions.notify(
+                UserErrorFormatter.formatCallbackError(
+                    err,
+                    activity.getString(R.string.ui_profile_groups_in_common_error),
+                ),
+                true,
+            )
+            return@loadGroupsInCommon
+        }
+        if (groups.isEmpty()) {
+            actions.notify(activity.getString(R.string.ui_profile_groups_in_common_empty), false)
+            return@loadGroupsInCommon
+        }
+        actions.commitActiveInputEngines()
+        val options =
+            groups.mapIndexed { index, groupChat ->
+                MenuOption(
+                    id = index + 1,
+                    title = groupChat.title,
+                    centerSoftkeyLabel = "Open",
+                ) {
+                    actions.openConversation(groupChat)
+                }
+            }
+        OptionsMenuDialog(
+            context = activity,
+            title = activity.getString(R.string.ui_profile_groups_in_common_count, groups.size),
+            options = options,
+            centerSoftkeyLabel = "Open",
         ).show()
     }
 }
@@ -759,6 +829,27 @@ private fun bindPostedStoriesButton(
         if (!binding.isUnbound && error == null && total > 0) {
             btnPostedStories.text = btnPostedStories.context.getString(R.string.ui_profile_posted_stories_count, total)
         }
+    }
+}
+
+private fun updateGroupsInCommonButton(
+    btnGroupsInCommon: Button?,
+    chat: ChatModel,
+    profile: ChatProfile,
+    onOpenGroupsInCommon: () -> Unit,
+) {
+    if (btnGroupsInCommon == null) return
+    if (chat.chatType == ChatType.DIRECT && profile.groupInCommonCount > 0) {
+        btnGroupsInCommon.visibility = View.VISIBLE
+        btnGroupsInCommon.text =
+            btnGroupsInCommon.context.getString(
+                R.string.ui_profile_groups_in_common_count,
+                profile.groupInCommonCount,
+            )
+        btnGroupsInCommon.setOnClickListener { onOpenGroupsInCommon() }
+    } else {
+        btnGroupsInCommon.visibility = View.GONE
+        btnGroupsInCommon.setOnClickListener(null)
     }
 }
 

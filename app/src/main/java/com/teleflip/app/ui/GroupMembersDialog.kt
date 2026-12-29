@@ -60,6 +60,7 @@ class GroupMembersDialog(
         private set
 
     private val allMembers: MutableList<GroupMember> = mutableListOf()
+    private val allMemberIds: MutableSet<Long> = HashSet()
     private var allTotalCount: Int = 0
     private var allHasMore: Boolean = false
     private var allNextOffset: Int = 0
@@ -79,26 +80,41 @@ class GroupMembersDialog(
     private var isCompleted: Boolean = false
     private var isDialogActive: Boolean = false
 
-    private val displayedMembers: List<GroupMember>
-        get() =
-            when (currentTab) {
-                Tab.ALL -> if (isSearchActive) searchResults else allMembers
-                Tab.ADMINS -> filterMembersLocally(admins, activeQuery)
-            }
+    internal var cachedDisplayedMembers: List<GroupMember> = emptyList()
+        private set
+    internal var cachedVisibleMembers: List<GroupMember> = emptyList()
+        private set
 
     private val loadedPageCount: Int
-        get() = ((displayedMembers.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        get() = ((cachedDisplayedMembers.size + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
 
     private val headerPageCount: Int
         get() =
-            if (currentTab == Tab.ALL && !isSearchActive && allHasMore) {
-                maxOf(loadedPageCount, (allTotalCount + PAGE_SIZE - 1) / PAGE_SIZE)
+            if (canFetchMoreMembers()) {
+                val browsableTotal = minOf(allTotalCount, MAX_LOADED_MEMBERS)
+                maxOf(loadedPageCount, (browsableTotal + PAGE_SIZE - 1) / PAGE_SIZE)
             } else {
                 loadedPageCount
             }
 
-    private val visibleMembers: List<GroupMember>
-        get() = displayedMembers.drop(currentPage * PAGE_SIZE).take(PAGE_SIZE)
+    private fun refreshMemberCaches(refreshDisplayed: Boolean = true) {
+        if (refreshDisplayed) {
+            cachedDisplayedMembers =
+                when (currentTab) {
+                    Tab.ALL -> if (isSearchActive) searchResults else allMembers
+                    Tab.ADMINS -> filterMembersLocally(admins, activeQuery)
+                }
+        }
+        val total = cachedDisplayedMembers.size
+        val start = (currentPage * PAGE_SIZE).coerceIn(0, total)
+        val end = (start + PAGE_SIZE).coerceAtMost(total)
+        cachedVisibleMembers =
+            if (start < end) {
+                cachedDisplayedMembers.subList(start, end).toList()
+            } else {
+                emptyList()
+            }
+    }
 
     override fun onStart() {
         super.onStart()
@@ -193,6 +209,7 @@ class GroupMembersDialog(
         currentTab = tab
         currentPage = 0
         isLoadingNextPage = false
+        refreshMemberCaches()
         updateTabVisuals()
         if (focusActiveTab) {
             focusTabView(tab)
@@ -232,6 +249,7 @@ class GroupMembersDialog(
             searchResults = emptyList()
             currentPage = 0
             if (!allLoadedOnce) {
+                refreshMemberCaches()
                 loadInitialMembers()
             } else {
                 updatePage(focusFirstRow = false)
@@ -251,9 +269,10 @@ class GroupMembersDialog(
             if (!isDialogActive || requestId != activeRequestId) return@loadMembersPage
             if (error != null) onError?.invoke(error)
             allMembers.clear()
-            allMembers.addAll(page.members)
+            allMemberIds.clear()
+            appendAllMembers(page.members)
             allTotalCount = maxOf(page.totalCount, allMembers.size)
-            allHasMore = page.hasMore
+            allHasMore = page.hasMore && allMembers.size < MAX_LOADED_MEMBERS
             allNextOffset = page.nextOffset
             allLoadedOnce = true
             currentPage = 0
@@ -298,25 +317,41 @@ class GroupMembersDialog(
             if (!isDialogActive || expectedRequestId != activeRequestId) return@loadMembersPage
             isLoadingNextPage = false
             if (error != null) onError?.invoke(error)
-            val seen = allMembers.mapTo(HashSet(allMembers.size)) { it.userId }
-            val added = page.members.filter { seen.add(it.userId) }
-            allMembers.addAll(added)
+            val addedCount = appendAllMembers(page.members)
             allTotalCount = maxOf(allTotalCount, page.totalCount, allMembers.size)
             allNextOffset = page.nextOffset
-            allHasMore = page.hasMore && added.isNotEmpty()
-            if (added.isNotEmpty() && currentPage + 1 < loadedPageCount) {
+            allHasMore = page.hasMore && addedCount > 0 && allMembers.size < MAX_LOADED_MEMBERS
+            refreshMemberCaches()
+            if (addedCount > 0 && currentPage + 1 < loadedPageCount) {
                 currentPage++
-                updatePage(focusFirstRow = true)
+                updatePage(focusFirstRow = true, refreshDisplayed = false)
+            } else if (addedCount > 0) {
+                updatePage(focusFirstRow = false, refreshDisplayed = false)
             } else {
                 updateHeaderAndHint()
             }
         }
     }
 
-    private fun canFetchMoreMembers(): Boolean = currentTab == Tab.ALL && !isSearchActive && allHasMore
+    private fun appendAllMembers(members: List<GroupMember>): Int {
+        var addedCount = 0
+        for (member in members) {
+            if (allMembers.size >= MAX_LOADED_MEMBERS) break
+            if (allMemberIds.add(member.userId)) {
+                allMembers.add(member)
+                addedCount++
+            }
+        }
+        return addedCount
+    }
+
+    private fun canFetchMoreMembers(): Boolean {
+        if (currentTab != Tab.ALL || isSearchActive) return false
+        return allHasMore && allMembers.size < MAX_LOADED_MEMBERS
+    }
 
     private fun showLoadingState(message: String) {
-        if (displayedMembers.isEmpty()) {
+        if (cachedDisplayedMembers.isEmpty()) {
             tvEmpty.text = message
             tvEmpty.visibility = View.VISIBLE
         }
@@ -334,7 +369,7 @@ class GroupMembersDialog(
             if (currentTab == Tab.ALL && !isSearchActive) {
                 maxOf(allTotalCount, allMembers.size)
             } else {
-                displayedMembers.size
+                cachedDisplayedMembers.size
             }
         val loaded = if (currentTab == Tab.ADMINS) adminsLoadedOnce else (allLoadedOnce || isSearchActive)
         val baseTitle = if (!loaded && count == 0) label else "$label ($count)"
@@ -347,11 +382,15 @@ class GroupMembersDialog(
             }
     }
 
-    private fun updatePage(focusFirstRow: Boolean) {
+    private fun updatePage(
+        focusFirstRow: Boolean,
+        refreshDisplayed: Boolean = true,
+    ) {
+        refreshMemberCaches(refreshDisplayed = refreshDisplayed)
         updateHeaderAndHint()
         rvMembers.adapter?.notifyDataSetChanged()
         rvMembers.scrollToPosition(0)
-        if (displayedMembers.isEmpty()) {
+        if (cachedDisplayedMembers.isEmpty()) {
             tvEmpty.text = emptyStateMessage()
             tvEmpty.visibility = View.VISIBLE
         } else {
@@ -427,13 +466,13 @@ class GroupMembersDialog(
             }
             focused != null && focused !== etFilter -> {
                 val pos = rvMembers.findContainingViewHolder(focused)?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
-                if (pos in visibleMembers.indices) {
-                    selectMember(visibleMembers[pos])
+                if (pos in cachedVisibleMembers.indices) {
+                    selectMember(cachedVisibleMembers[pos])
                 }
             }
-            visibleMembers.isNotEmpty() -> {
+            cachedVisibleMembers.isNotEmpty() -> {
                 keypadEngine?.commitCurrentChar()
-                selectMember(visibleMembers.first())
+                selectMember(cachedVisibleMembers.first())
             }
         }
     }
@@ -468,7 +507,7 @@ class GroupMembersDialog(
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                 keypadEngine?.commitCurrentChar()
-                if (visibleMembers.isNotEmpty()) {
+                if (cachedVisibleMembers.isNotEmpty()) {
                     rvMembers.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                 } else {
                     focusTabView(currentTab)
@@ -543,7 +582,7 @@ class GroupMembersDialog(
                 true
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
-                if (visibleMembers.isNotEmpty()) {
+                if (cachedVisibleMembers.isNotEmpty()) {
                     rvMembers.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                 }
                 true
@@ -564,7 +603,7 @@ class GroupMembersDialog(
                 advanceToNextPage()
             } else {
                 currentPage = (currentPage - 1 + loadedPageCount) % loadedPageCount
-                updatePage(focusFirstRow = true)
+                updatePage(focusFirstRow = true, refreshDisplayed = false)
             }
         }
         return true
@@ -574,12 +613,12 @@ class GroupMembersDialog(
         when {
             currentPage + 1 < loadedPageCount -> {
                 currentPage++
-                updatePage(focusFirstRow = true)
+                updatePage(focusFirstRow = true, refreshDisplayed = false)
             }
             canFetchMoreMembers() -> fetchNextMembersPage()
             loadedPageCount > 1 -> {
                 currentPage = 0
-                updatePage(focusFirstRow = true)
+                updatePage(focusFirstRow = true, refreshDisplayed = false)
             }
         }
     }
@@ -591,8 +630,8 @@ class GroupMembersDialog(
         if (keyCode !in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) return false
         if (event.repeatCount > 0) return true
         val index = keyCode - KeyEvent.KEYCODE_1
-        if (index in visibleMembers.indices) {
-            selectMember(visibleMembers[index])
+        if (index in cachedVisibleMembers.indices) {
+            selectMember(cachedVisibleMembers[index])
             return true
         }
         return false
@@ -602,18 +641,6 @@ class GroupMembersDialog(
         val focused = currentFocus ?: return false
         val vh = rvMembers.findContainingViewHolder(focused) ?: return false
         return vh.bindingAdapterPosition == 0
-    }
-
-    private fun filterMembersLocally(
-        members: List<GroupMember>,
-        query: String,
-    ): List<GroupMember> {
-        val needle = query.trim().removePrefix("@").lowercase()
-        if (needle.isEmpty()) return members
-        return members.filter { member ->
-            member.name.lowercase().contains(needle) ||
-                member.username.lowercase().contains(needle)
-        }
     }
 
     private inner class MemberAdapter : RecyclerView.Adapter<MemberAdapter.MemberViewHolder>() {
@@ -629,7 +656,7 @@ class GroupMembersDialog(
             holder: MemberViewHolder,
             position: Int,
         ) {
-            val member = visibleMembers[position]
+            val member = cachedVisibleMembers[position]
             val subtitle = "${member.role} • ${member.status}"
             holder.tvShortcut.text = context.getString(R.string.options_menu_shortcut_format, position + 1)
             holder.tvLabel.text = member.name
@@ -639,7 +666,7 @@ class GroupMembersDialog(
             holder.itemView.setOnClickListener { selectMember(member) }
         }
 
-        override fun getItemCount(): Int = visibleMembers.size
+        override fun getItemCount(): Int = cachedVisibleMembers.size
 
         inner class MemberViewHolder(view: View) : RecyclerView.ViewHolder(view) {
             val tvShortcut: TextView = view.findViewById(R.id.tv_option_shortcut)
@@ -649,9 +676,22 @@ class GroupMembersDialog(
     }
 
     companion object {
+        const val MAX_LOADED_MEMBERS = 600
         private const val PAGE_SIZE = 9
         private const val SEARCH_DEBOUNCE_MS = 200L
         private const val SEARCH_RESULT_LIMIT = 50
         private const val PAGE_FETCH_LIMIT = GroupMembersFlow.DEFAULT_PAGE_LIMIT
+    }
+}
+
+private fun filterMembersLocally(
+    members: List<GroupMember>,
+    query: String,
+): List<GroupMember> {
+    val needle = query.trim().removePrefix("@").lowercase()
+    if (needle.isEmpty()) return members
+    return members.filter { member ->
+        member.name.lowercase().contains(needle) ||
+            member.username.lowercase().contains(needle)
     }
 }

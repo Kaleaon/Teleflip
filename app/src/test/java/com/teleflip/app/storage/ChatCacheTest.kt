@@ -14,6 +14,7 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.RevenueStateLabel
@@ -60,8 +61,6 @@ class ChatCacheTest {
             mediaCaption = "caption",
             mediaFileId = 77,
             durationSeconds = 47,
-            latitude = 40.6936,
-            longitude = -89.589,
             stickerEmoji = "🦊",
             isPremiumSticker = false,
             replyToMessageId = 5L,
@@ -75,26 +74,6 @@ class ChatCacheTest {
                 ),
             canGetAddedReactions = true,
             forwardedFrom = "Some Channel",
-            pollQuestion = "Best snack?",
-            pollOptions =
-                listOf(
-                    PollOption("Tacos", 2, 40, false, originalIndex = 1),
-                    PollOption("Pizza", 3, 60, true, originalIndex = 0),
-                ),
-            pollIsAnonymous = false,
-            pollIsClosed = true,
-            pollTotalVoters = 5,
-            pollIsQuiz = true,
-            pollCorrectOptionIndex = 0,
-            pollExplanation = "Because pizza.",
-            pollAllowsMultipleAnswers = true,
-            pollCanAddOption = true,
-            pollDescription = "Pick one for Friday.",
-            pollMediaKind = "photo", videoHasStickers = true, liveHeadingDegrees = 45, liveProximityRadiusMeters = 500, invoiceNeedShippingAddress = true,
-            locationAccuracyMeters = 12.5, videoStartTimestampSeconds = 83, voiceNoteListened = true, videoNoteViewed = true, videoSupportsStreaming = true,
-            pollMembersOnly = true,
-            pollVoteRestriction = "country:US",
-            pollCountryCodes = "US,CA",
             messageThreadId = 11L,
             selfDestructSeconds = 60,
             transcript = "voice transcript",
@@ -105,6 +84,39 @@ class ChatCacheTest {
             hasBotButtons = true,
             mediaFilePath = "/tmp/photo-10.jpg",
             senderUserId = 4242L,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    latitude = 40.6936,
+                    longitude = -89.589,
+                    pollQuestion = "Best snack?",
+                    pollOptions =
+                        listOf(
+                            PollOption("Tacos", 2, 40, false, originalIndex = 1),
+                            PollOption("Pizza", 3, 60, true, originalIndex = 0),
+                        ),
+                    pollIsAnonymous = false,
+                    pollIsClosed = true,
+                    pollTotalVoters = 5,
+                    pollIsQuiz = true,
+                    pollCorrectOptionIndex = 0,
+                    pollExplanation = "Because pizza.",
+                    pollAllowsMultipleAnswers = true,
+                    pollCanAddOption = true,
+                    pollDescription = "Pick one for Friday.",
+                    pollMediaKind = "photo",
+                    videoHasStickers = true,
+                    liveHeadingDegrees = 45,
+                    liveProximityRadiusMeters = 500,
+                    invoiceNeedShippingAddress = true,
+                    locationAccuracyMeters = 12.5,
+                    videoStartTimestampSeconds = 83,
+                    voiceNoteListened = true,
+                    videoNoteViewed = true,
+                    videoSupportsStreaming = true,
+                    pollMembersOnly = true,
+                    pollVoteRestriction = "country:US",
+                    pollCountryCodes = "US,CA",
+                ),
         )
 
     @Test

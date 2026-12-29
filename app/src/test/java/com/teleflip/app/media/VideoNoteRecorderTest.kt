@@ -27,6 +27,7 @@ import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
@@ -553,6 +554,59 @@ class VideoNoteRecorderTest {
                 }
             assertTrue("Expected stopRecording dispatch < 5ms, was ${stopDispatchNs / 1_000_000.0}ms", stopDispatchNs < 5_000_000L)
             awaitLatchAndIdleMain(stopLatch)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startRecording_lateOnOpenedAfterTimeoutClosesCameraDeviceOnce() {
+        val env = mockCamera2Environment(listOf(384 to 384))
+        val capturedCallback = AtomicReference<CameraDevice.StateCallback?>()
+        val recorder =
+            createRecorder(env).apply {
+                cameraLifecycleHelper.callbackTimeoutMs = 25L
+                cameraOpener = { _, callback, _ -> capturedCallback.set(callback) }
+            }
+
+        val started = startAndAwait(recorder)
+
+        assertFalse(started)
+        assertFalse(recorder.isRecording())
+        assertNull(recorder.cameraDevice)
+        assertNotNull("Expected cameraOpener callback to be captured", capturedCallback.get())
+
+        capturedCallback.get()!!.onOpened(env.device)
+
+        verify(env.device, times(1)).close()
+        assertNull(recorder.cameraDevice)
+    }
+
+    @Test
+    fun startRecording_lateOnConfiguredAfterTimeoutClosesCaptureSessionOnce() {
+        val tempDir = Files.createTempDirectory("videonote_session_timeout").toFile()
+        try {
+            val env = mockCamera2Environment(listOf(384 to 384))
+            val capturedCallback = AtomicReference<CameraCaptureSession.StateCallback?>()
+            val recorder =
+                createRecorder(env, outputDir = tempDir).apply {
+                    cameraLifecycleHelper.callbackTimeoutMs = 25L
+                    captureSessionCreator = { _, _, callback, _ -> capturedCallback.set(callback) }
+                }
+
+            val started = startAndAwait(recorder)
+
+            assertFalse(started)
+            assertFalse(recorder.isRecording())
+            assertNull(recorder.captureSession)
+            assertNull(recorder.cameraDevice)
+            assertNotNull("Expected captureSessionCreator callback to be captured", capturedCallback.get())
+            verify(env.device, times(1)).close()
+
+            capturedCallback.get()!!.onConfigured(env.session)
+
+            verify(env.session, times(1)).close()
+            assertNull(recorder.captureSession)
         } finally {
             tempDir.deleteRecursively()
         }

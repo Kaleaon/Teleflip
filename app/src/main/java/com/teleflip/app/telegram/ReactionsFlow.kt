@@ -489,7 +489,7 @@ class ReactionsFlow(
                                         }
                                     }
                                 }
-                            item.copy(paidReactors = updatedReactors)
+                            item.withSecondaryMetadata { meta -> meta.copy(paidReactors = updatedReactors) }
                         } else {
                             item
                         }

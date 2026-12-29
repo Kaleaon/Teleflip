@@ -473,6 +473,7 @@
 
     <!-- view_chat_list.xml -->
     <string name="layout_view_chat_list_teleflip">TeleFlip</string>
+    <string name="cd_view_chat_list_lock_app">Lock app</string>
     <string name="layout_view_chat_list_online">Online</string>
     <string name="layout_view_chat_list_all">All</string>
     <string name="layout_view_chat_list_unread">Unread</string>
@@ -497,7 +498,7 @@
     <string name="layout_dialog_schedule_datetime_time_hint">0830</string>
     <string name="layout_dialog_schedule_datetime_ok">OK</string>
     <string name="layout_dialog_schedule_datetime_cancel">Cancel</string>
-    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • RSK: Back</string>
+    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • LSK: Clear • RSK: Cancel</string>
 
     <!-- view_in_call.xml -->
     <string name="layout_view_in_call_caller_avatar">Caller Avatar</string>
@@ -644,6 +645,9 @@
     <string name="layout_view_settings_sync_contacts_on">👥 Sync Contacts: ON</string>
     <string name="layout_view_settings_telegram_privacy">🛡️ Telegram Privacy</string>
     <string name="layout_view_settings_archive_mute_non_contacts">📥 Archive &amp; Mute Non-Contacts</string>
+    <string name="layout_view_settings_keep_unmuted_archived">📌 Keep Unmuted Archived</string>
+    <string name="layout_view_settings_keep_folder_chats_archived">🗂️ Keep Folder Chats Archived</string>
+    <string name="layout_view_settings_default_auto_delete">⏱ Auto-Delete Messages</string>
     <string name="layout_view_settings_account_auto_delete">⏳ Account Auto-Delete</string>
     <string name="layout_view_settings_two_step_verification">🔑 Two-Step Verification</string>
     <string name="layout_view_settings_active_sessions_devices">📱 Active Sessions &amp; Devices</string>
@@ -665,6 +669,7 @@
     <string name="layout_view_settings_chat_cache_size_2_gb">💬 Chat Cache Size: 2 GB</string>
     <string name="layout_view_settings_save_media_to_downloads_off">📁 Save Media to Downloads: OFF</string>
     <string name="layout_view_settings_storage_usage">📊 Storage Usage</string>
+    <string name="layout_view_settings_network_usage">📶 Network Usage</string>
     <string name="layout_view_settings_clear_local_media_cache">🧹 Clear Local Media Cache</string>
     <string name="layout_view_settings_voice_model_not_downloaded">🎙️ Voice Model: Not downloaded</string>
     <string name="layout_view_settings_back_up_session">💾 Back Up Session</string>
@@ -731,6 +736,7 @@
     <string name="layout_view_chat_conversation_search_close">✕</string>
     <string name="cd_view_chat_conversation_search_close">Close search, key 9</string>
     <string name="layout_view_profile_posted_stories">📖 Posted Stories</string>
+    <string name="layout_view_profile_groups_in_common">Groups in Common</string>
     <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
     <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
     <string name="layout_view_settings_cat_appearance_single_key_shortcuts_on">⌨️ Single-Key Shortcuts: On</string>

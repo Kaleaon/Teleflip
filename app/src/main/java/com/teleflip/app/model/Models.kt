@@ -287,6 +287,7 @@ data class ChatSecondaryMetadata(
     val welcomeMessageCount: Int = 0,
     val defaultDisableNotification: Boolean = false,
     val videoChatState: Int = 0,
+    val videoChatGroupCallId: Int = 0,
     val videoChatHasDefaultParticipant: Boolean = false,
     val pendingJoinRequestCount: Int = 0,
     val hasEmojiStatus: Boolean = false,
@@ -655,6 +656,7 @@ data class ChatModel(
     val welcomeMessageCount: Int get() = secondaryMetadata?.welcomeMessageCount ?: 0
     val defaultDisableNotification: Boolean get() = secondaryMetadata?.defaultDisableNotification ?: false
     val videoChatState: Int get() = secondaryMetadata?.videoChatState ?: 0
+    val videoChatGroupCallId: Int get() = secondaryMetadata?.videoChatGroupCallId ?: 0
     val videoChatHasDefaultParticipant: Boolean get() = secondaryMetadata?.videoChatHasDefaultParticipant ?: false
     val pendingJoinRequestCount: Int get() = secondaryMetadata?.pendingJoinRequestCount ?: 0
     val hasEmojiStatus: Boolean get() = secondaryMetadata?.hasEmojiStatus ?: false
@@ -976,6 +978,163 @@ data class PaidMediaItem(
     val durationSeconds: Int = 0,
 )
 
+/**
+ * Optional, lazily allocated secondary metadata for [MessageModel] and
+ * [CachedMessage]. Holds rare message-type and attribution fields (polls,
+ * checklists, invoices, payment receipts, locations, venues, stories,
+ * suggested posts, fact checks, import origin, and rare flags) so plain text
+ * messages keep a single `null` reference instead of 82 inline default slots.
+ */
+data class MessageSecondaryMetadata(
+    // Video / voice display flags (persisted)
+    val videoStartTimestampSeconds: Int = 0,
+    val voiceNoteListened: Boolean = false,
+    val videoNoteViewed: Boolean = false,
+    val videoSupportsStreaming: Boolean = false,
+    val videoHasStickers: Boolean = false,
+    // Location / live location (latitude, longitude, locationAccuracyMeters,
+    // liveHeadingDegrees, liveProximityRadiusMeters persisted; rest live-only)
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val locationAccuracyMeters: Double = 0.0,
+    val livePeriodSeconds: Int = 0,
+    val liveExpiresInSeconds: Int = 0,
+    val liveHeadingDegrees: Int = 0,
+    val liveProximityRadiusMeters: Int = 0,
+    val liveLocationViewed: Boolean = false,
+    // Venue (persisted)
+    val venueTitle: String = "",
+    val venueAddress: String = "",
+    val venueType: String = "",
+    // Forward navigation (persisted)
+    val forwardSourceChatId: Long = 0L,
+    val forwardSourceMessageId: Long = 0L,
+    val forwardOriginUserId: Long = 0L,
+    // Poll (persisted)
+    val pollQuestion: String = "",
+    val pollOptions: List<PollOption> = emptyList(),
+    val pollIsAnonymous: Boolean = true,
+    val pollIsClosed: Boolean = false,
+    val pollTotalVoters: Int = 0,
+    val pollIsQuiz: Boolean = false,
+    val pollCorrectOptionIndex: Int = -1,
+    val pollExplanation: String = "",
+    val pollAllowsMultipleAnswers: Boolean = false,
+    val pollMembersOnly: Boolean = false,
+    val pollVoteRestriction: String = "",
+    val pollCountryCodes: String = "",
+    val pollAllowsRevoting: Boolean = false,
+    val pollCanGetVoters: Boolean = false,
+    val pollResultsHidden: Boolean = false,
+    val pollCloseDate: Int = 0,
+    val pollCanAddOption: Boolean = false,
+    val pollDescription: String = "",
+    val pollMediaKind: String = "",
+    // Checklist (live-only)
+    val checklistTitle: String = "",
+    val checklistTasks: List<ChecklistTask> = emptyList(),
+    val checklistOthersCanAddTasks: Boolean = false,
+    val checklistCanAddTasks: Boolean = false,
+    val checklistOthersCanMarkTasksAsDone: Boolean = false,
+    val checklistCanMarkTasksAsDone: Boolean = false,
+    // Invoices & payment receipts (invoiceNeedShippingAddress persisted; rest live-only)
+    val invoiceTitle: String = "",
+    val invoiceDescription: String = "",
+    val invoiceCurrency: String = "",
+    val invoiceTotalAmount: Long = 0L,
+    val invoiceIsTest: Boolean = false,
+    val invoiceNeedShippingAddress: Boolean = false,
+    val invoiceReceiptMessageId: Long = 0L,
+    val paymentReceiptInvoiceChatId: Long = 0L,
+    val paymentReceiptInvoiceMessageId: Long = 0L,
+    val paymentReceiptIsRecurring: Boolean = false,
+    val paymentReceiptIsFirstRecurring: Boolean = false,
+    // Shared story (live-only)
+    val storySenderChatId: Long = 0L,
+    val storyId: Int = 0,
+    // Suggested posts (live-only)
+    val isPaidStarSuggestedPost: Boolean = false,
+    val isPaidGramSuggestedPost: Boolean = false,
+    val suggestedPostState: String = "",
+    val suggestedPostStarCount: Long = 0L,
+    val suggestedPostGramCentCount: Long = 0L,
+    // Fact check (live-only)
+    val factCheckText: String = "",
+    val factCheckCountryCode: String = "",
+    // Import origin (live-only)
+    val importedSenderName: String = "",
+    val importedDateSeconds: Int = 0,
+    // Rare live-only attribution / protection / timer / bot flags
+    val paidReactors: List<PaidReactorSummary> = emptyList(),
+    val paidMessageStarCount: Long = 0L,
+    val senderBoostCount: Int = 0,
+    val viaBotUsername: String = "",
+    val containsUnreadMention: Boolean = false,
+    val containsUnreadPollVotes: Boolean = false,
+    val restrictionReason: String = "",
+    val hasSensitiveContent: Boolean = false,
+    val hasTimestampedMedia: Boolean = false,
+    val unreadReactionCount: Int = 0,
+    val autoDeleteInSeconds: Double = 0.0,
+    val senderBusinessBotUserId: Long = 0L,
+    val isFromOffline: Boolean = false,
+    val canBeSaved: Boolean = true,
+    val mediaAlbumId: Long = 0L,
+    val hasGuestBotCaller: Boolean = false,
+    val summaryLanguageCode: String = "",
+    val selfDestructInSeconds: Double = 0.0,
+    val isEphemeral: Boolean = false,
+) {
+    fun isEmpty(): Boolean = this == EMPTY
+
+    fun orNullIfEmpty(): MessageSecondaryMetadata? = if (this == EMPTY) null else this
+
+    /**
+     * Returns a copy retaining only persisted cache fields, normalized to `null`
+     * when all persisted secondary fields are at their defaults.
+     */
+    fun withoutLiveOnlyFields(): MessageSecondaryMetadata? =
+        MessageSecondaryMetadata(
+            videoStartTimestampSeconds = videoStartTimestampSeconds,
+            voiceNoteListened = voiceNoteListened,
+            videoNoteViewed = videoNoteViewed,
+            videoSupportsStreaming = videoSupportsStreaming,
+            videoHasStickers = videoHasStickers,
+            latitude = latitude,
+            longitude = longitude,
+            locationAccuracyMeters = locationAccuracyMeters,
+            liveHeadingDegrees = liveHeadingDegrees,
+            liveProximityRadiusMeters = liveProximityRadiusMeters,
+            forwardSourceChatId = forwardSourceChatId,
+            forwardSourceMessageId = forwardSourceMessageId,
+            forwardOriginUserId = forwardOriginUserId,
+            pollQuestion = pollQuestion,
+            pollOptions = pollOptions,
+            pollIsAnonymous = pollIsAnonymous,
+            pollIsClosed = pollIsClosed,
+            pollTotalVoters = pollTotalVoters,
+            pollIsQuiz = pollIsQuiz,
+            pollCorrectOptionIndex = pollCorrectOptionIndex,
+            pollExplanation = pollExplanation,
+            pollAllowsMultipleAnswers = pollAllowsMultipleAnswers,
+            pollMembersOnly = pollMembersOnly,
+            pollVoteRestriction = pollVoteRestriction,
+            pollCountryCodes = pollCountryCodes,
+            pollAllowsRevoting = pollAllowsRevoting,
+            pollCanGetVoters = pollCanGetVoters,
+            pollResultsHidden = pollResultsHidden,
+            pollCloseDate = pollCloseDate,
+            pollCanAddOption = pollCanAddOption,
+            pollDescription = pollDescription,
+            pollMediaKind = pollMediaKind,
+            invoiceNeedShippingAddress = invoiceNeedShippingAddress,
+        ).orNullIfEmpty()
+
+    companion object {
+        val EMPTY = MessageSecondaryMetadata()
+    }
+}
+
 data class MessageModel(
     val id: Long,
     val chatId: Long,
@@ -989,73 +1148,6 @@ data class MessageModel(
     val mediaFilePath: String? = null,
     val mediaFileId: Int = 0,
     val durationSeconds: Int = 0,
-    // Sender-set video start point in seconds
-    // (TDLib MessageVideo.startTimestamp,
-    // slice 584); 0 = from the beginning /
-    // unknown / legacy cache. Display only.
-    val videoStartTimestampSeconds: Int = 0,
-    // Voice note already listened to (TDLib
-    // MessageVoiceNote.isListened, slice 585);
-    // false = unlistened / unknown / legacy
-    // cache, so nothing claims either way
-    // unless TDLib said listened. Display only;
-    // never marks anything listened or read.
-    val voiceNoteListened: Boolean = false,
-    // Video note already viewed (TDLib
-    // MessageVideoNote.isViewed, slice 586);
-    // false = unviewed / unknown / legacy
-    // cache, so nothing claims either way
-    // unless TDLib said viewed. Display only;
-    // never marks anything viewed or read.
-    val videoNoteViewed: Boolean = false,
-    // Video can stream before a full download
-    // (TDLib Video.supportsStreaming, slice
-    // 587); false = download-first / unknown /
-    // legacy cache, so nothing claims either
-    // way unless TDLib said streamable.
-    // Display only; never starts playback.
-    val videoSupportsStreaming: Boolean = false,
-    // Video carries stickers (TDLib
-    // Video.hasStickers, slice 588); false =
-    // no stickers / unknown / legacy cache, so
-    // nothing claims either way unless TDLib
-    // said stickers. Display only.
-    val videoHasStickers: Boolean = false,
-    val latitude: Double = 0.0,
-    val longitude: Double = 0.0,
-    // Pin precision in meters (TDLib Location
-    // .horizontalAccuracy, slice 583); 0 means
-    // unknown / legacy cache, so no accuracy
-    // is ever invented. Display only.
-    val locationAccuracyMeters: Double = 0.0,
-    // Live location (B3): total sharing window and seconds left
-    // (0 expires = sharing ended); both 0 for a static pin.
-    val livePeriodSeconds: Int = 0,
-    val liveExpiresInSeconds: Int = 0,
-    // Direction of travel in degrees (TDLib
-    // LiveLocation.heading, slice 589); 0 =
-    // unknown / legacy cache, so no heading is
-    // ever invented. Display only.
-    val liveHeadingDegrees: Int = 0,
-    // Proximity-alert radius in meters (TDLib
-    // LiveLocation.proximityAlertRadius, slice
-    // 590); 0 = no alert / legacy cache, so no
-    // alert is ever invented. Display only.
-    val liveProximityRadiusMeters: Int = 0,
-    // True once UpdateMessageLiveLocationViewed reports
-    // someone viewed this outgoing live location.
-    // Live-only: TdApi.Message has no such field, so a
-    // history reload resets it, and it is deliberately
-    // not persisted. Display only.
-    val liveLocationViewed: Boolean = false,
-    // Venue (C9): named place pinned at latitude/longitude;
-    // both blank for a plain pin or live share.
-    val venueTitle: String = "",
-    val venueAddress: String = "",
-    // Venue category from the places provider (Venue.type,
-    // e.g. "restaurant"); blank when the sender's client
-    // attached none. Display only.
-    val venueType: String = "",
     val stickerEmoji: String = "",
     val isPremiumSticker: Boolean = false,
     val stickerSetId: Long = 0L,
@@ -1065,75 +1157,7 @@ data class MessageModel(
     val isPinned: Boolean = false,
     val reactions: List<MessageReactionSummary> = emptyList(),
     val canGetAddedReactions: Boolean = false,
-    val paidReactors: List<PaidReactorSummary> = emptyList(),
     val forwardedFrom: String = "",
-    val forwardSourceChatId: Long = 0L,
-    val forwardSourceMessageId: Long = 0L,
-    val forwardOriginUserId: Long = 0L,
-    val pollQuestion: String = "",
-    val pollOptions: List<PollOption> = emptyList(),
-    val pollIsAnonymous: Boolean = true,
-    val pollIsClosed: Boolean = false,
-    val pollTotalVoters: Int = 0,
-    val pollIsQuiz: Boolean = false,
-    val pollCorrectOptionIndex: Int = -1,
-    val pollExplanation: String = "",
-    val pollAllowsMultipleAnswers: Boolean = false,
-    // True when voting is restricted to chat members
-    // (TDLib Poll.membersOnly); display only.
-    val pollMembersOnly: Boolean = false,
-    // Why this user cannot vote (TDLib
-    // Poll.voteRestrictionReason), encoded as "",
-    // "country:<code>", "membership" or "other";
-    // display only.
-    val pollVoteRestriction: String = "",
-    // Countries whose users may vote (TDLib
-    // Poll.countryCodes), comma-joined ISO codes;
-    // "" means every country may vote. Display only.
-    val pollCountryCodes: String = "",
-    // True when the vote can be changed after
-    // voting (TDLib Poll.allowsRevoting,
-    // slice 574); display only.
-    val pollAllowsRevoting: Boolean = false,
-    // True when the voter list can be seen
-    // (TDLib Poll.canGetVoters, slice 575);
-    // display only, never fetches voters.
-    val pollCanGetVoters: Boolean = false,
-    // True when poll results cannot be seen
-    // yet (inverse of TDLib Poll.canSeeResults,
-    // slice 576); stored inverted so legacy
-    // caches default to not-hidden. Display
-    // only.
-    val pollResultsHidden: Boolean = false,
-    // Unix time the poll closes (TDLib
-    // Poll.closeDate, slice 577); 0 means no
-    // scheduled close, so legacy caches never
-    // claim one. Display only.
-    val pollCloseDate: Int = 0,
-    // True when TDLib says this user may add
-    // an option (MessagePoll.canAddOption,
-    // slice 579). False is not allowed /
-    // unknown / legacy cache, so the add row
-    // is never offered on a guess.
-    val pollCanAddOption: Boolean = false,
-    // Poll description text (MessagePoll
-    // .description, slice 580); "" means
-    // none / unknown / legacy cache, so no
-    // description line is ever invented.
-    // Display only.
-    val pollDescription: String = "",
-    // Kind of media attached to the poll itself
-    // (MessagePoll.media, slice 581), e.g.
-    // "photo"; "" means none / unknown /
-    // legacy cache, so no line is invented.
-    // Display only; never fetched or opened.
-    val pollMediaKind: String = "",
-    val checklistTitle: String = "",
-    val checklistTasks: List<ChecklistTask> = emptyList(),
-    val checklistOthersCanAddTasks: Boolean = false,
-    val checklistCanAddTasks: Boolean = false,
-    val checklistOthersCanMarkTasksAsDone: Boolean = false,
-    val checklistCanMarkTasksAsDone: Boolean = false,
     val messageThreadId: Long = 0L,
     val selfDestructSeconds: Int = 0,
     val transcript: String = "",
@@ -1162,123 +1186,13 @@ data class MessageModel(
     // Sender's tag/title in this chat (TDLib senderTag): the
     // member tag a supergroup assigns, blank when untagged.
     val senderTag: String = "",
-    // Stars the sender paid to send this message (TDLib
-    // paidMessageStarCount); 0 for ordinary messages.
-    val paidMessageStarCount: Long = 0L,
-    // Times the sender boosted this chat (TDLib
-    // senderBoostCount); 0 for ordinary senders.
-    val senderBoostCount: Int = 0,
-    // Fact-check note attached to the message (TDLib
-    // factCheck): the note text and the country it applies
-    // to; both blank when there is no fact check.
-    val factCheckText: String = "",
-    val factCheckCountryCode: String = "",
-    // Inline bot that produced this message (TDLib
-    // viaBotUserId, resolved to a username at extraction);
-    // blank for ordinary messages or until resolved.
-    val viaBotUsername: String = "",
-    // True when this message @-mentions the signed-in user and
-    // that mention is still unread (TDLib
-    // containsUnreadMention); display only, never marks read.
-    val containsUnreadMention: Boolean = false,
-    // True when a poll the user created has votes not yet
-    // seen (TDLib containsUnreadPollVotes); display only,
-    // never marks read.
-    val containsUnreadPollVotes: Boolean = false,
-    // Restriction / sensitive-content flag (TDLib
-    // restrictionInfo): reason text (blank when none) plus
-    // the sensitive-content flag; display only.
-    val restrictionReason: String = "",
-    val hasSensitiveContent: Boolean = false,
-    // Imported-message origin (TDLib importInfo): the original
-    // sender name and original send date (epoch seconds) for
-    // history imported from another app; blank/0 otherwise.
-    val importedSenderName: String = "",
-    val importedDateSeconds: Int = 0,
-    // True when media-timestamp entities (e.g. "1:23" in a
-    // caption) refer to this message's own media rather
-    // than the replied-to message's (TDLib
-    // hasTimestampedMedia); display only.
-    val hasTimestampedMedia: Boolean = false,
-    // Reactions on this message not yet seen (TDLib
-    // unreadReactions count); 0 when none. Display only,
-    // never marks anything read.
-    val unreadReactionCount: Int = 0,
-    // Seconds until this message auto-deletes (TDLib
-    // autoDeleteIn); 0 when it never does. Display only.
-    val autoDeleteInSeconds: Double = 0.0,
-    // Business bot that sent this message (TDLib
-    // senderBusinessBotUserId); 0 when sent directly.
-    // Display only.
-    val senderBusinessBotUserId: Long = 0L,
-    // True when sent by a scheduled action while the
-    // sender was offline, e.g. an away/greeting message
-    // (TDLib isFromOffline); display only.
-    val isFromOffline: Boolean = false,
-    // False when the content is protected and cannot be
-    // saved locally or copied (TDLib canBeSaved); display
-    // only. Defaults true so existing callers stay savable.
-    val canBeSaved: Boolean = true,
-    // Non-zero when this message belongs to a media album
-    // (grouped photos/videos/audio/documents; TDLib
-    // mediaAlbumId, 0 = none); display only.
-    val mediaAlbumId: Long = 0L,
-    // True when a guest bot sent this message for someone
-    // (TDLib guestBotCallerId present); display only.
-    val hasGuestBotCaller: Boolean = false,
-    // True when this is a suggested channel post paid for
-    // in Telegram Stars / TON Grams (TDLib
-    // isPaidStarSuggestedPost / isPaidGramSuggestedPost);
-    // display only.
-    val isPaidStarSuggestedPost: Boolean = false,
-    val isPaidGramSuggestedPost: Boolean = false,
-    // Suggested-post state (TDLib suggestedPostInfo):
-    // "pending" / "approved" / "declined", empty when the
-    // message is not a suggested post, plus its optional
-    // Stars / Gram-hundredths price; display only.
-    val suggestedPostState: String = "",
-    val suggestedPostStarCount: Long = 0L,
-    val suggestedPostGramCentCount: Long = 0L,
-    // IETF language tag of the language this message can be
-    // summarized in (TDLib summaryLanguageCode); empty when
-    // no summary is available. Display only — requesting a
-    // summary is not wired here.
-    val summaryLanguageCode: String = "",
-    // Seconds left before the self-destruct timer expires
-    // (TDLib selfDestructIn); 0 when self-destruction
-    // isn't scheduled yet. Display only.
-    val selfDestructInSeconds: Double = 0.0,
-    // True when TDLib carries ephemeral content for this
-    // message (Message.ephemeralContent): content visible
-    // only to the signed-in user, shown instead of the
-    // regular content. Display only.
-    val isEphemeral: Boolean = false,
     // Sender's user id when the sender is a user (0 for chat
     // senders / unknown): powers "Message <sender>" from a
     // group message's Options menu.
     val senderUserId: Long = 0L,
-    // Bot invoices and payment receipts (Stars and fiat).
-    val invoiceTitle: String = "",
-    val invoiceDescription: String = "",
-    val invoiceCurrency: String = "",
-    val invoiceTotalAmount: Long = 0L,
-    val invoiceIsTest: Boolean = false,
-    // True when the seller needs a shipping address
-    // at checkout (TDLib MessageInvoice.needShipping-
-    // Address, slice 591); false = not needed /
-    // legacy cache, so it is never invented.
-    // Display only.
-    val invoiceNeedShippingAddress: Boolean = false,
-    val invoiceReceiptMessageId: Long = 0L,
-    val paymentReceiptInvoiceChatId: Long = 0L,
-    val paymentReceiptInvoiceMessageId: Long = 0L,
-    val paymentReceiptIsRecurring: Boolean = false,
-    val paymentReceiptIsFirstRecurring: Boolean = false,
     val hasSpoiler: Boolean = false,
     val isViewOnce: Boolean = false,
     val isExpiredMedia: Boolean = false,
-    val storySenderChatId: Long = 0L,
-    val storyId: Int = 0,
     // Send date, epoch seconds (TDLib Message.date); 0 when
     // unknown (local echo, legacy cache). Drives the date
     // dividers between days; display only.
@@ -1288,7 +1202,104 @@ data class MessageModel(
     // a discussion group; display only, never marks
     // anything read.
     val isChannelPost: Boolean = false,
+    val secondaryMetadata: MessageSecondaryMetadata? = null,
 ) {
+    fun withSecondaryMetadata(updated: MessageSecondaryMetadata?): MessageModel {
+        val normalized = updated?.orNullIfEmpty()
+        return if (normalized == secondaryMetadata) this else copy(secondaryMetadata = normalized)
+    }
+
+    inline fun withSecondaryMetadata(transform: (MessageSecondaryMetadata) -> MessageSecondaryMetadata): MessageModel {
+        val base = secondaryMetadata ?: MessageSecondaryMetadata.EMPTY
+        return withSecondaryMetadata(transform(base))
+    }
+
+    val videoStartTimestampSeconds: Int get() = secondaryMetadata?.videoStartTimestampSeconds ?: 0
+    val voiceNoteListened: Boolean get() = secondaryMetadata?.voiceNoteListened ?: false
+    val videoNoteViewed: Boolean get() = secondaryMetadata?.videoNoteViewed ?: false
+    val videoSupportsStreaming: Boolean get() = secondaryMetadata?.videoSupportsStreaming ?: false
+    val videoHasStickers: Boolean get() = secondaryMetadata?.videoHasStickers ?: false
+    val latitude: Double get() = secondaryMetadata?.latitude ?: 0.0
+    val longitude: Double get() = secondaryMetadata?.longitude ?: 0.0
+    val locationAccuracyMeters: Double get() = secondaryMetadata?.locationAccuracyMeters ?: 0.0
+    val livePeriodSeconds: Int get() = secondaryMetadata?.livePeriodSeconds ?: 0
+    val liveExpiresInSeconds: Int get() = secondaryMetadata?.liveExpiresInSeconds ?: 0
+    val liveHeadingDegrees: Int get() = secondaryMetadata?.liveHeadingDegrees ?: 0
+    val liveProximityRadiusMeters: Int get() = secondaryMetadata?.liveProximityRadiusMeters ?: 0
+    val liveLocationViewed: Boolean get() = secondaryMetadata?.liveLocationViewed ?: false
+    val venueTitle: String get() = secondaryMetadata?.venueTitle ?: ""
+    val venueAddress: String get() = secondaryMetadata?.venueAddress ?: ""
+    val venueType: String get() = secondaryMetadata?.venueType ?: ""
+    val forwardSourceChatId: Long get() = secondaryMetadata?.forwardSourceChatId ?: 0L
+    val forwardSourceMessageId: Long get() = secondaryMetadata?.forwardSourceMessageId ?: 0L
+    val forwardOriginUserId: Long get() = secondaryMetadata?.forwardOriginUserId ?: 0L
+    val pollQuestion: String get() = secondaryMetadata?.pollQuestion ?: ""
+    val pollOptions: List<PollOption> get() = secondaryMetadata?.pollOptions ?: emptyList()
+    val pollIsAnonymous: Boolean get() = secondaryMetadata?.pollIsAnonymous ?: true
+    val pollIsClosed: Boolean get() = secondaryMetadata?.pollIsClosed ?: false
+    val pollTotalVoters: Int get() = secondaryMetadata?.pollTotalVoters ?: 0
+    val pollIsQuiz: Boolean get() = secondaryMetadata?.pollIsQuiz ?: false
+    val pollCorrectOptionIndex: Int get() = secondaryMetadata?.pollCorrectOptionIndex ?: -1
+    val pollExplanation: String get() = secondaryMetadata?.pollExplanation ?: ""
+    val pollAllowsMultipleAnswers: Boolean get() = secondaryMetadata?.pollAllowsMultipleAnswers ?: false
+    val pollMembersOnly: Boolean get() = secondaryMetadata?.pollMembersOnly ?: false
+    val pollVoteRestriction: String get() = secondaryMetadata?.pollVoteRestriction ?: ""
+    val pollCountryCodes: String get() = secondaryMetadata?.pollCountryCodes ?: ""
+    val pollAllowsRevoting: Boolean get() = secondaryMetadata?.pollAllowsRevoting ?: false
+    val pollCanGetVoters: Boolean get() = secondaryMetadata?.pollCanGetVoters ?: false
+    val pollResultsHidden: Boolean get() = secondaryMetadata?.pollResultsHidden ?: false
+    val pollCloseDate: Int get() = secondaryMetadata?.pollCloseDate ?: 0
+    val pollCanAddOption: Boolean get() = secondaryMetadata?.pollCanAddOption ?: false
+    val pollDescription: String get() = secondaryMetadata?.pollDescription ?: ""
+    val pollMediaKind: String get() = secondaryMetadata?.pollMediaKind ?: ""
+    val checklistTitle: String get() = secondaryMetadata?.checklistTitle ?: ""
+    val checklistTasks: List<ChecklistTask> get() = secondaryMetadata?.checklistTasks ?: emptyList()
+    val checklistOthersCanAddTasks: Boolean get() = secondaryMetadata?.checklistOthersCanAddTasks ?: false
+    val checklistCanAddTasks: Boolean get() = secondaryMetadata?.checklistCanAddTasks ?: false
+    val checklistOthersCanMarkTasksAsDone: Boolean get() = secondaryMetadata?.checklistOthersCanMarkTasksAsDone ?: false
+    val checklistCanMarkTasksAsDone: Boolean get() = secondaryMetadata?.checklistCanMarkTasksAsDone ?: false
+    val invoiceTitle: String get() = secondaryMetadata?.invoiceTitle ?: ""
+    val invoiceDescription: String get() = secondaryMetadata?.invoiceDescription ?: ""
+    val invoiceCurrency: String get() = secondaryMetadata?.invoiceCurrency ?: ""
+    val invoiceTotalAmount: Long get() = secondaryMetadata?.invoiceTotalAmount ?: 0L
+    val invoiceIsTest: Boolean get() = secondaryMetadata?.invoiceIsTest ?: false
+    val invoiceNeedShippingAddress: Boolean get() = secondaryMetadata?.invoiceNeedShippingAddress ?: false
+    val invoiceReceiptMessageId: Long get() = secondaryMetadata?.invoiceReceiptMessageId ?: 0L
+    val paymentReceiptInvoiceChatId: Long get() = secondaryMetadata?.paymentReceiptInvoiceChatId ?: 0L
+    val paymentReceiptInvoiceMessageId: Long get() = secondaryMetadata?.paymentReceiptInvoiceMessageId ?: 0L
+    val paymentReceiptIsRecurring: Boolean get() = secondaryMetadata?.paymentReceiptIsRecurring ?: false
+    val paymentReceiptIsFirstRecurring: Boolean get() = secondaryMetadata?.paymentReceiptIsFirstRecurring ?: false
+    val storySenderChatId: Long get() = secondaryMetadata?.storySenderChatId ?: 0L
+    val storyId: Int get() = secondaryMetadata?.storyId ?: 0
+    val isPaidStarSuggestedPost: Boolean get() = secondaryMetadata?.isPaidStarSuggestedPost ?: false
+    val isPaidGramSuggestedPost: Boolean get() = secondaryMetadata?.isPaidGramSuggestedPost ?: false
+    val suggestedPostState: String get() = secondaryMetadata?.suggestedPostState ?: ""
+    val suggestedPostStarCount: Long get() = secondaryMetadata?.suggestedPostStarCount ?: 0L
+    val suggestedPostGramCentCount: Long get() = secondaryMetadata?.suggestedPostGramCentCount ?: 0L
+    val factCheckText: String get() = secondaryMetadata?.factCheckText ?: ""
+    val factCheckCountryCode: String get() = secondaryMetadata?.factCheckCountryCode ?: ""
+    val importedSenderName: String get() = secondaryMetadata?.importedSenderName ?: ""
+    val importedDateSeconds: Int get() = secondaryMetadata?.importedDateSeconds ?: 0
+    val paidReactors: List<PaidReactorSummary> get() = secondaryMetadata?.paidReactors ?: emptyList()
+    val paidMessageStarCount: Long get() = secondaryMetadata?.paidMessageStarCount ?: 0L
+    val senderBoostCount: Int get() = secondaryMetadata?.senderBoostCount ?: 0
+    val viaBotUsername: String get() = secondaryMetadata?.viaBotUsername ?: ""
+    val containsUnreadMention: Boolean get() = secondaryMetadata?.containsUnreadMention ?: false
+    val containsUnreadPollVotes: Boolean get() = secondaryMetadata?.containsUnreadPollVotes ?: false
+    val restrictionReason: String get() = secondaryMetadata?.restrictionReason ?: ""
+    val hasSensitiveContent: Boolean get() = secondaryMetadata?.hasSensitiveContent ?: false
+    val hasTimestampedMedia: Boolean get() = secondaryMetadata?.hasTimestampedMedia ?: false
+    val unreadReactionCount: Int get() = secondaryMetadata?.unreadReactionCount ?: 0
+    val autoDeleteInSeconds: Double get() = secondaryMetadata?.autoDeleteInSeconds ?: 0.0
+    val senderBusinessBotUserId: Long get() = secondaryMetadata?.senderBusinessBotUserId ?: 0L
+    val isFromOffline: Boolean get() = secondaryMetadata?.isFromOffline ?: false
+    val canBeSaved: Boolean get() = secondaryMetadata?.canBeSaved ?: true
+    val mediaAlbumId: Long get() = secondaryMetadata?.mediaAlbumId ?: 0L
+    val hasGuestBotCaller: Boolean get() = secondaryMetadata?.hasGuestBotCaller ?: false
+    val summaryLanguageCode: String get() = secondaryMetadata?.summaryLanguageCode ?: ""
+    val selfDestructInSeconds: Double get() = secondaryMetadata?.selfDestructInSeconds ?: 0.0
+    val isEphemeral: Boolean get() = secondaryMetadata?.isEphemeral ?: false
+
     @Transient
     @Volatile
     var formattedText: CharSequence? = null
@@ -1422,6 +1433,7 @@ data class ChatProfile(
     val lastName: String = "",
     val isContact: Boolean = false,
     val profilePhotos: List<ProfilePhotoItem> = emptyList(),
+    val groupInCommonCount: Int = 0,
 )
 
 data class StickerItem(
