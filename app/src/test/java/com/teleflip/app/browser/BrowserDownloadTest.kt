@@ -5523,4 +5523,70 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesRemainingCodeCompanions() {
+        // The common source files named their
+        // extensions, but the rest of the family did
+        // not: a C#, Kotlin, Swift, Scala, Haskell,
+        // Lua, Erlang, Elixir, Clojure, Groovy or Dart
+        // source, a diff, an awk or assembly file, or
+        // a BibTeX, Texinfo, DVI or LaTeX document
+        // served without an extension in its name —
+        // or from the site root, where the type names
+        // it — saved extensionless, and nothing opens
+        // it by extension. A name already carrying its
+        // extension gains no second.
+        val known =
+            mapOf(
+                "text/x-csharp" to "cs",
+                "text/x-kotlin" to "kt",
+                "text/x-swift" to "swift",
+                "text/x-scala" to "scala",
+                "text/x-haskell" to "hs",
+                "text/x-literate-haskell" to "lhs",
+                "text/x-lua" to "lua",
+                "application/x-lua" to "lua",
+                "text/x-diff" to "diff",
+                "application/x-awk" to "awk",
+                "text/x-awk" to "awk",
+                "text/x-asm" to "asm",
+                "text/x-erlang" to "erl",
+                "text/x-elixir" to "ex",
+                "text/x-clojure" to "clj",
+                "text/x-groovy" to "groovy",
+                "text/x-dart" to "dart",
+                "text/x-bibtex" to "bib",
+                "application/x-texinfo" to "texi",
+                "application/x-dvi" to "dvi",
+                "application/x-latex" to "latex",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.cs",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "text/x-csharp",
+            ),
+        )
+        assertEquals(
+            "main.kt",
+            BrowserDownload.filenameFor(
+                "https://example.com/main",
+                null,
+                "text/x-kotlin",
+            ),
+        )
+        assertEquals(
+            "main.kt",
+            BrowserDownload.filenameFor(
+                "https://example.com/main.kt",
+                null,
+                "text/x-kotlin",
+            ),
+        )
+    }
 }

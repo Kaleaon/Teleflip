@@ -1375,6 +1375,35 @@ private val mimeExtensions =
         "video/x-ms-wmx" to "wmx",
         "video/x-ms-wvx" to "wvx",
         "application/x-shockwave-flash" to "swf",
+        // The rest of the code family beside the common
+        // source files above: a C#, Kotlin, Swift,
+        // Scala, Haskell, Lua, Erlang, Elixir, Clojure,
+        // Groovy or Dart source, a diff, an awk or
+        // assembly file, or a BibTeX, Texinfo, DVI or
+        // LaTeX document named without an extension
+        // saved extensionless, and nothing opens it by
+        // extension.
+        "text/x-csharp" to "cs",
+        "text/x-kotlin" to "kt",
+        "text/x-swift" to "swift",
+        "text/x-scala" to "scala",
+        "text/x-haskell" to "hs",
+        "text/x-literate-haskell" to "lhs",
+        "text/x-lua" to "lua",
+        "application/x-lua" to "lua",
+        "text/x-diff" to "diff",
+        "application/x-awk" to "awk",
+        "text/x-awk" to "awk",
+        "text/x-asm" to "asm",
+        "text/x-erlang" to "erl",
+        "text/x-elixir" to "ex",
+        "text/x-clojure" to "clj",
+        "text/x-groovy" to "groovy",
+        "text/x-dart" to "dart",
+        "text/x-bibtex" to "bib",
+        "application/x-texinfo" to "texi",
+        "application/x-dvi" to "dvi",
+        "application/x-latex" to "latex",
     )
 
 /**
