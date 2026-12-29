@@ -74,6 +74,7 @@ import com.teleflip.app.notifications.cancelMissedCallNotifications
 import com.teleflip.app.storage.ChatCacheStore
 import com.teleflip.app.storage.ChatExportOptions
 import com.teleflip.app.storage.ChatExportProgress
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1520,7 +1521,7 @@ class TelegramManager(
         try {
             val file =
                 java.io.File(
-                    StorageManager.getCacheDirectory(context),
+                    StorageManager.getCacheSubdirectory(context, StagedUploadCachePruner.SUBDIR_NAME),
                     com.teleflip.app.ui.LargePastePolicy.fileName(System.currentTimeMillis()),
                 )
             file.writeText(text, Charsets.UTF_8)

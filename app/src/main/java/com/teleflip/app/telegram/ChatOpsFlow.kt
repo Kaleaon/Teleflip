@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatMessageSenderInfo
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.storage.ChatCacheStore
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.StorageMediaCategory
 import com.teleflip.app.storage.StorageUsageSummary
@@ -333,6 +334,7 @@ class ChatOpsFlow(
         scope.launch(ioDispatcher) {
             runCatching { VideoNoteCachePruner.pruneCache(context) }
             runCatching { VoiceRecordingCachePruner.pruneCache(context) }
+            runCatching { StagedUploadCachePruner.pruneCache(context) }
         }
         val client = tdClient()
         if (client == null) {

@@ -12,6 +12,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.UiText
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AlbumMediaItem
 import com.teleflip.app.telegram.MarkdownEntitySerializer
@@ -203,7 +204,7 @@ class PickerResultHandlers(
     ): File? =
         withContext(Dispatchers.IO) {
             host.takePickerUriPermission(uri)
-            val target = File(StorageManager.getCacheDirectory(activity), fileName)
+            val target = File(StorageManager.getCacheSubdirectory(activity, StagedUploadCachePruner.SUBDIR_NAME), fileName)
             activity.contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
             }
@@ -275,7 +276,11 @@ class PickerResultHandlers(
                 val caption = host.composeInput()?.text?.toString()?.trim().orEmpty()
                 val replyId = host.activeReplyMessageId()
                 val dispatch: (MediaDeliverySelection) -> Unit = { selection ->
-                    sendAction(chat.id, tempFile.absolutePath, caption, replyId, selection)
+                    try {
+                        sendAction(chat.id, tempFile.absolutePath, caption, replyId, selection)
+                    } finally {
+                        StagedUploadCachePruner.unmarkActive(tempFile)
+                    }
                     if (replyId != 0L) host.clearReplyOrEditMode()
                     notify(formatMediaDeliveryToast(itemKind, null, selection), false)
                     if (caption.isNotEmpty()) {
@@ -284,16 +289,25 @@ class PickerResultHandlers(
                 }
                 val dialogs = sendOptionsDialogs?.invoke()
                 if (dialogs != null) {
-                    dialogs.showMediaDeliveryMenu(
-                        chat = chat,
-                        title = title,
-                        normalLabel = normalLabel,
-                        allowSpoiler = allowSpoiler,
-                        allowCaptionAbove = allowCaptionAbove && caption.isNotEmpty(),
-                        captionPreview = caption,
-                        onCancel = { tempFile.delete() },
-                        onSelected = dispatch,
-                    )
+                    StagedUploadCachePruner.markActive(tempFile)
+                    try {
+                        dialogs.showMediaDeliveryMenu(
+                            chat = chat,
+                            title = title,
+                            normalLabel = normalLabel,
+                            allowSpoiler = allowSpoiler,
+                            allowCaptionAbove = allowCaptionAbove && caption.isNotEmpty(),
+                            captionPreview = caption,
+                            onCancel = {
+                                StagedUploadCachePruner.unmarkActive(tempFile)
+                                tempFile.delete()
+                            },
+                            onSelected = dispatch,
+                        )
+                    } catch (e: Exception) {
+                        StagedUploadCachePruner.unmarkActive(tempFile)
+                        throw e
+                    }
                 } else {
                     dispatch(MediaDeliverySelection())
                 }

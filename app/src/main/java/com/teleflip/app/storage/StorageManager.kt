@@ -154,6 +154,7 @@ object StorageManager {
                 }
                 runCatching { VideoNoteCachePruner.pruneCache(appContext) }
                 runCatching { VoiceRecordingCachePruner.pruneCache(appContext) }
+                runCatching { StagedUploadCachePruner.pruneCache(appContext) }
             }
         }
     }
@@ -614,20 +615,29 @@ object StorageManager {
         if (!fallbackCachePruneScheduled.compareAndSet(false, true)) return
         sdRefreshScope.launch(sdRefreshDispatcher) {
             try {
-                val cutoff = System.currentTimeMillis() - 120_000L
-                val files =
-                    listOf("image_cache", "tts", "vision").flatMap { name ->
-                        File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
-                    }
-                var total = files.sumOf { it.length() }
-                for (file in files.sortedBy { it.lastModified() }) {
-                    if (total <= 64L * BYTES_PER_MB) break
-                    val bytes = file.length()
-                    if (file.lastModified() < cutoff && file.delete()) total -= bytes
-                }
+                pruneFallbackCacheDirectory(root)
             } finally {
                 fallbackCachePruneScheduled.set(false)
             }
+        }
+    }
+
+    internal fun pruneFallbackCacheDirectory(
+        root: File,
+        nowMs: Long = timeProvider(),
+        maxTotalBytes: Long = 64L * BYTES_PER_MB,
+    ) {
+        val cutoff = nowMs - 120_000L
+        val files =
+            listOf("image_cache", "tts", "vision", StagedUploadCachePruner.SUBDIR_NAME).flatMap { name ->
+                File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
+            }
+        var total = files.sumOf { it.length() }
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (total <= maxTotalBytes) break
+            if (StagedUploadCachePruner.isActive(file)) continue
+            val bytes = file.length()
+            if (file.lastModified() < cutoff && file.delete()) total -= bytes
         }
     }
 
