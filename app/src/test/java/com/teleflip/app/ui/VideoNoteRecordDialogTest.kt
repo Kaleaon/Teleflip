@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
@@ -369,6 +370,38 @@ class VideoNoteRecordDialogTest {
         assertEquals(VideoNoteRecordDialog.RecordingState.FINISHED, dialog.state)
 
         dialog.dismiss()
+    }
+
+    @Test
+    fun failedStartInvokesCancelRecordingOnceAndDismisses() {
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+        val dialog = VideoNoteRecordDialog(context, "Alice", onSend = {}, onStatus = { msg, err -> statuses.add(msg to err) })
+        dialog.show()
+
+        val mockRecorder = mock(VideoNoteRecorder::class.java)
+        val (mockSurface, mockHolder) = createValidHolder()
+        var pendingOnStarted: ((Boolean) -> Unit)? = null
+        doAnswer { invocation ->
+            pendingOnStarted = invocation.getArgument(3)
+            null
+        }.`when`(mockRecorder).startRecording(
+            anyArg(mockSurface),
+            anyArg({ _: Long -> }),
+            anyArg({ _: VideoNoteRecording? -> }),
+            anyArg({ _: Boolean -> }),
+        )
+        injectRecorderAndHolder(dialog, mockRecorder, mockHolder)
+
+        assertTrue(dialog.dispatchKeyEvent(down(KeyEvent.KEYCODE_DPAD_CENTER, repeatCount = 0)))
+        assertEquals(VideoNoteRecordDialog.RecordingState.STARTING, dialog.state)
+
+        pendingOnStarted!!.invoke(false)
+
+        verify(mockRecorder, times(1)).cancelRecording()
+        assertEquals(VideoNoteRecordDialog.RecordingState.FINISHED, dialog.state)
+        assertFalse(dialog.isShowing)
+        assertEquals(1, statuses.size)
+        assertTrue(statuses.first().second)
     }
 
     @Test

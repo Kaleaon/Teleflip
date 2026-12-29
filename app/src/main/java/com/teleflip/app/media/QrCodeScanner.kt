@@ -12,11 +12,8 @@ import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
-import android.hardware.camera2.params.OutputConfiguration
-import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
 import android.media.ImageReader
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
@@ -31,13 +28,9 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.telegram.QrLoginLinkValidator
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Rear-camera YUV_420_888 QR code scanner modeled on [VideoNoteRecorder].
@@ -73,8 +66,9 @@ class QrCodeScanner(
         CameraCaptureSession.StateCallback,
         Handler,
     ) -> Unit = { device, surfaces, callback, handler ->
-        createCaptureSessionCompat(device, surfaces, callback, handler)
+        Camera2LifecycleHelper.createCaptureSessionCompat(device, surfaces, callback, handler)
     }
+    internal val cameraLifecycleHelper = Camera2LifecycleHelper(CAMERA_CALLBACK_TIMEOUT_MS)
     internal var imageReaderFactory: (Int, Int, Int, Int) -> ImageReader = { width, height, format, maxImages ->
         ImageReader.newInstance(width, height, format, maxImages)
     }
@@ -157,10 +151,12 @@ class QrCodeScanner(
         this.onQrDecoded = onQrDecoded
         this.onInvalidQr = onInvalidQr
         workerExecutor.execute {
-            val started = startScanningOnWorker(mySession, holder)
-            if (sessionId.get() == mySession) {
+            val selfInvalidated = AtomicBoolean(false)
+            val started = startScanningOnWorker(mySession, holder, selfInvalidated)
+            val deliverySession = if (!started && selfInvalidated.get()) mySession + 1 else mySession
+            if (sessionId.get() == deliverySession) {
                 postToMain {
-                    if (sessionId.get() == mySession) {
+                    if (sessionId.get() == deliverySession) {
                         onStarted(started)
                     }
                 }
@@ -212,18 +208,19 @@ class QrCodeScanner(
     private fun startScanningOnWorker(
         mySession: Int,
         holder: SurfaceHolder,
+        selfInvalidated: AtomicBoolean,
     ): Boolean {
         releaseCameraOnWorker()
         if (sessionId.get() != mySession) return false
         val cameraId = preferredRearCameraId() ?: return false
         val characteristics = runCatching { cameraCharacteristicsProvider(cameraId) }.getOrNull()
-        val device = openRearCamera(cameraId, mySession) ?: return false
+        val device = openRearCamera(cameraId, mySession, selfInvalidated) ?: return false
         if (sessionId.get() != mySession) {
             runCatching { device.close() }
             return false
         }
         cameraDevice = device
-        return configureAndStartPreviewOnWorker(mySession, device, characteristics, holder)
+        return configureAndStartPreviewOnWorker(mySession, device, characteristics, holder, selfInvalidated)
     }
 
     private fun configureAndStartPreviewOnWorker(
@@ -231,6 +228,7 @@ class QrCodeScanner(
         device: CameraDevice,
         characteristics: CameraCharacteristics?,
         holder: SurfaceHolder,
+        selfInvalidated: AtomicBoolean,
     ): Boolean =
         try {
             val previewSurface = holder.surface
@@ -245,7 +243,14 @@ class QrCodeScanner(
                 activePreviewSurface = previewSurface
                 lastDecodeAttemptMs = 0L
                 reader.setOnImageAvailableListener({ availableReader -> onImageAvailable(mySession, availableReader) }, handler)
-                val session = createCaptureSessionSync(device, listOf(previewSurface, reader.surface), handler)
+                val session =
+                    createCaptureSessionSync(
+                        mySession = mySession,
+                        device = device,
+                        surfaces = listOf(previewSurface, reader.surface),
+                        handler = handler,
+                        selfInvalidated = selfInvalidated,
+                    )
                 if (session == null || sessionId.get() != mySession) {
                     runCatching { session?.close() }
                     releaseCameraOnWorker()
@@ -427,112 +432,50 @@ class QrCodeScanner(
         manager.openCamera(cameraId, callback, handler)
     }
 
+    private fun invalidateSessionIfCurrent(
+        mySession: Int,
+        selfInvalidated: AtomicBoolean,
+    ) {
+        if (sessionId.compareAndSet(mySession, mySession + 1)) {
+            selfInvalidated.set(true)
+        }
+    }
+
     private fun openRearCamera(
         cameraId: String,
         mySession: Int,
-    ): CameraDevice? {
-        val openedRef = AtomicReference<CameraDevice?>(null)
-        val latch = CountDownLatch(1)
-        val callback =
-            object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    if (sessionId.get() != mySession) {
-                        runCatching { camera.close() }
-                    } else {
-                        openedRef.set(camera)
-                    }
-                    latch.countDown()
+        selfInvalidated: AtomicBoolean,
+    ): CameraDevice? =
+        cameraLifecycleHelper.openCamera(
+            cameraId = cameraId,
+            isSessionValid = { sessionId.get() == mySession },
+            onAbandon = { invalidateSessionIfCurrent(mySession, selfInvalidated) },
+            onActiveDeviceLost = { camera ->
+                if (cameraDevice === camera) {
+                    workerExecutor.execute { releaseCameraOnWorker() }
                 }
-
-                override fun onDisconnected(camera: CameraDevice) {
-                    runCatching { camera.close() }
-                    latch.countDown()
-                    if (cameraDevice === camera) {
-                        workerExecutor.execute { releaseCameraOnWorker() }
-                    }
-                }
-
-                override fun onError(
-                    camera: CameraDevice,
-                    error: Int,
-                ) {
-                    Log.e(TAG, "CameraDevice error ($error) for camera $cameraId")
-                    runCatching { camera.close() }
-                    latch.countDown()
-                    if (cameraDevice === camera) {
-                        workerExecutor.execute { releaseCameraOnWorker() }
-                    }
-                }
-            }
-        return try {
-            cameraOpener(cameraId, callback, cameraHandlerProvider())
-            if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-                Log.e(TAG, "Timed out waiting for camera $cameraId to open")
-                runCatching { openedRef.getAndSet(null)?.close() }
-                null
-            } else {
-                openedRef.get()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to open rear camera: ${e.message}")
-            runCatching { openedRef.getAndSet(null)?.close() }
-            null
-        }
-    }
+            },
+            cameraOpener = cameraOpener,
+            handler = cameraHandlerProvider(),
+            tag = TAG,
+        )
 
     private fun createCaptureSessionSync(
+        mySession: Int,
         device: CameraDevice,
         surfaces: List<Surface>,
         handler: Handler,
-    ): CameraCaptureSession? {
-        val sessionRef = AtomicReference<CameraCaptureSession?>(null)
-        val latch = CountDownLatch(1)
-        val callback =
-            object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(session: CameraCaptureSession) {
-                    sessionRef.set(session)
-                    latch.countDown()
-                }
-
-                override fun onConfigureFailed(session: CameraCaptureSession) {
-                    Log.e(TAG, "Failed to configure CameraCaptureSession")
-                    latch.countDown()
-                }
-            }
-        captureSessionCreator(device, surfaces, callback, handler)
-        if (!latch.await(CAMERA_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            Log.e(TAG, "Timed out waiting for CameraCaptureSession configuration")
-            runCatching { sessionRef.getAndSet(null)?.close() }
-            return null
-        }
-        return sessionRef.get()
-    }
-
-    private fun createCaptureSessionCompat(
-        device: CameraDevice,
-        surfaces: List<Surface>,
-        callback: CameraCaptureSession.StateCallback,
-        handler: Handler,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val outputs = surfaces.map { OutputConfiguration(it) }
-            val executor = Executor { command -> handler.post(command) }
-            val config = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor, callback)
-            device.createCaptureSession(config)
-        } else {
-            createLegacyCaptureSession(device, surfaces, callback, handler)
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun createLegacyCaptureSession(
-        device: CameraDevice,
-        surfaces: List<Surface>,
-        callback: CameraCaptureSession.StateCallback,
-        handler: Handler,
-    ) {
-        device.createCaptureSession(surfaces, callback, handler)
-    }
+        selfInvalidated: AtomicBoolean,
+    ): CameraCaptureSession? =
+        cameraLifecycleHelper.createCaptureSession(
+            device = device,
+            surfaces = surfaces,
+            isSessionValid = { sessionId.get() == mySession },
+            onAbandon = { invalidateSessionIfCurrent(mySession, selfInvalidated) },
+            sessionCreator = captureSessionCreator,
+            handler = handler,
+            tag = TAG,
+        )
 
     internal fun preferredRearCameraId(): String? {
         val ids = runCatching { cameraIdListProvider() }.getOrNull() ?: return null
