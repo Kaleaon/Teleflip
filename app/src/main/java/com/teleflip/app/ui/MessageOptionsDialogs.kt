@@ -506,8 +506,13 @@ class MessageOptionsDialogs(
 
         if (msg.mediaType == MediaType.LOCATION) {
             options.add(
-                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_organic_maps)) {
-                    LocationHelper.openInOrganicMaps(activity, msg.latitude, msg.longitude)
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_map_app)) {
+                    LocationHelper.openLocation(activity, msg.latitude, msg.longitude, msg.venueTitle, msg.venueAddress)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_web_browser)) {
+                    LocationHelper.openLocationInBrowser(activity, msg.latitude, msg.longitude, msg.venueTitle, msg.venueAddress)
                 },
             )
             options.add(

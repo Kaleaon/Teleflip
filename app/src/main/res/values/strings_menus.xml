@@ -360,7 +360,8 @@
     <string name="menu_message_options_dialogs_save_gif">💾 Save GIF</string>
     <string name="menu_message_options_dialogs_save_media_to_device">💾 Save Media to Device</string>
     <string name="menu_message_options_dialogs_save_text_to_file">💾 Save Text to File</string>
-    <string name="menu_message_options_dialogs_open_in_organic_maps">Open in Organic Maps</string>
+    <string name="menu_message_options_dialogs_open_in_map_app">Open in Map App</string>
+    <string name="menu_message_options_dialogs_open_in_web_browser">Open in Web Browser</string>
     <string name="menu_message_options_dialogs_copy_google_maps_link">Copy Google Maps Link</string>
     <string name="menu_message_options_dialogs_transcribe_voice_note">🔤 Transcribe Voice Note</string>
     <string name="menu_message_options_dialogs_items_in_this_message">Items in this message</string>
