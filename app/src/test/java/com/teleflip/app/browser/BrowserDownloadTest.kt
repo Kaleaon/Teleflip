@@ -7114,4 +7114,74 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesShfToThingDescriptionCompanions() {
+        // The next application types were missing: an
+        // SHF, Sieve filter, simple filter or SMIL
+        // file, an SPDX JSON, speech grammar or
+        // grammar XML, SRU, SSML or STIX file, a SWID
+        // tag in either encoding, a TAMP update,
+        // confirmation, community update, error,
+        // sequence adjustment or their confirmations,
+        // or a Thing Description served without an
+        // extension in its name — or from the site
+        // root, where the type names it — saved
+        // extensionless (or as plain xml/json by
+        // suffix), and nothing opens it by extension.
+        // A name already carrying its extension gains
+        // no second, the long SWID tag one included.
+        val known =
+            mapOf(
+                "application/shf+xml" to "shf",
+                "application/sieve" to "siv",
+                "application/simple-filter+xml" to "cl",
+                "application/smil+xml" to "smil",
+                "application/spdx+json" to "spdx.json",
+                "application/srgs" to "gram",
+                "application/srgs+xml" to "grxml",
+                "application/sru+xml" to "sru",
+                "application/ssml+xml" to "ssml",
+                "application/stix+json" to "stix",
+                "application/swid+cbor" to "coswid",
+                "application/swid+xml" to "swidtag",
+                "application/tamp-apex-update" to "tau",
+                "application/tamp-apex-update-confirm" to "auc",
+                "application/tamp-community-update" to "tcu",
+                "application/tamp-community-update-confirm" to "cuc",
+                "application/tamp-error" to "ter",
+                "application/tamp-sequence-adjust" to "tsa",
+                "application/tamp-sequence-adjust-confirm" to "sac",
+                "application/tamp-update" to "tur",
+                "application/tamp-update-confirm" to "tuc",
+                "application/td+json" to "jsontd",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.shf",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "application/shf+xml",
+            ),
+        )
+        assertEquals(
+            "tag.swidtag",
+            BrowserDownload.filenameFor(
+                "https://example.com/tag.swidtag",
+                null,
+                "application/swid+xml",
+            ),
+        )
+        assertEquals(
+            "report.spdx.json",
+            BrowserDownload.filenameFor(
+                "https://example.com/report.spdx.json",
+                null,
+                "application/spdx+json",
+            ),
+        )
+    }
 }

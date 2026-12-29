@@ -111,6 +111,7 @@ object BrowserDownload {
             "sensmlc",
             "sensmlx",
             "sensmle",
+            "swidtag",
         )
 
     /**
@@ -2135,6 +2136,41 @@ private val mimeExtensions =
         "application/sensml+xml" to "sensmlx",
         "application/sensml-exi" to "sensmle",
         "application/sgml-open-catalog" to "soc",
+        // The next application types name theirs too:
+        // an SHF, Sieve filter, simple filter or SMIL
+        // file, an SPDX JSON, speech grammar or
+        // grammar XML, SRU, SSML or STIX file, a SWID
+        // tag in either encoding, a TAMP update,
+        // confirmation, community update, error,
+        // sequence adjustment or their confirmations,
+        // or a Thing Description named without an
+        // extension saved extensionless (or as plain
+        // xml/json by suffix), and nothing opens it
+        // by extension. The long SWID tag extension
+        // joins the long real extensions so a name
+        // already carrying one gains no second.
+        "application/shf+xml" to "shf",
+        "application/sieve" to "siv",
+        "application/simple-filter+xml" to "cl",
+        "application/smil+xml" to "smil",
+        "application/spdx+json" to "spdx.json",
+        "application/srgs" to "gram",
+        "application/srgs+xml" to "grxml",
+        "application/sru+xml" to "sru",
+        "application/ssml+xml" to "ssml",
+        "application/stix+json" to "stix",
+        "application/swid+cbor" to "coswid",
+        "application/swid+xml" to "swidtag",
+        "application/tamp-apex-update" to "tau",
+        "application/tamp-apex-update-confirm" to "auc",
+        "application/tamp-community-update" to "tcu",
+        "application/tamp-community-update-confirm" to "cuc",
+        "application/tamp-error" to "ter",
+        "application/tamp-sequence-adjust" to "tsa",
+        "application/tamp-sequence-adjust-confirm" to "sac",
+        "application/tamp-update" to "tur",
+        "application/tamp-update-confirm" to "tuc",
+        "application/td+json" to "jsontd",
     )
 
 /**
