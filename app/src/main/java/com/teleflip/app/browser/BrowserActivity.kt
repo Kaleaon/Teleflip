@@ -1,6 +1,5 @@
 package com.teleflip.app.browser
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -151,11 +150,7 @@ internal fun openExternally(
     context: Context,
     url: String,
 ) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    } catch (_: ActivityNotFoundException) {
-        StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
-    } catch (_: Exception) {
+    if (!NativeAppHandoffCoordinator.openExternally(context, url)) {
         StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
     }
 }
@@ -428,7 +423,9 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     val url = request.url.toString()
                     return when (BrowserUrlPolicy.actionFor(url)) {
                         BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> {
-                            view.loadUrl(url)
+                            if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(this@BrowserActivity, url)) {
+                                view.loadUrl(url)
+                            }
                             true
                         }
                         BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> {

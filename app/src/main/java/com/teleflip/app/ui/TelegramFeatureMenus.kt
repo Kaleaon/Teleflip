@@ -2,7 +2,6 @@ package com.teleflip.app.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
@@ -10,6 +9,7 @@ import com.teleflip.app.browser.BrowserActivity
 import com.teleflip.app.browser.BrowserUrl
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
+import com.teleflip.app.browser.NativeAppHandoffCoordinator
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
@@ -179,17 +179,25 @@ class TelegramFeatureMenus(
 
     private fun browse(url: String) {
         when (LinkRouter.route(url, BrowserActivity.isWebViewAvailable())) {
-            LinkDestination.InAppBrowser -> openBrowserUrl(BrowserUrl.normalize(url) ?: url)
-            LinkDestination.ExternalBrowser -> openExternally(url)
+            LinkDestination.InAppBrowser -> {
+                val normalizedUrl = BrowserUrl.normalize(url) ?: url
+                if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(activity, normalizedUrl)) {
+                    openBrowserUrl(normalizedUrl)
+                }
+            }
+            LinkDestination.ExternalBrowser -> {
+                val normalizedUrl = BrowserUrl.normalize(url) ?: url
+                if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(activity, normalizedUrl)) {
+                    openExternally(normalizedUrl)
+                }
+            }
             LinkDestination.TelegramInternal -> openTelegramInternal(url)
             LinkDestination.Unsupported -> notify("Unsupported link type", true)
         }
     }
 
     private fun openExternally(url: String) {
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: android.content.ActivityNotFoundException) {
+        if (!NativeAppHandoffCoordinator.openExternally(activity, url)) {
             notify("No application can open this link", true)
         }
     }
