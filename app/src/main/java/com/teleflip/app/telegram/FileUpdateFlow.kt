@@ -125,27 +125,53 @@ class FileUpdateFlow(
         updateWallpaperFilePath(file.id, path)
         updateIndexedChatAvatars(file.id, path)
         updateIndexedMessages(file.id, path)
-        if (path != null && !maybeAutoSaveToDownloads(file.id, path)) trimTdMediaCache()
+        if (path != null && !maybeAutoSaveToDownloads(file, path)) trimTdMediaCache()
     }
 
     /**
      * "Save to Downloads" auto-copy (Joe, Dec 24 2026): only
-     * media attached to a loaded message qualifies — the old
-     * copy-everything behaviour flooded Downloads with avatars
-     * and thumbnails (19,000+ items) — and a failure is never
-     * silent: a coalesced toast names it, instead of a log line
-     * Joe never sees while storage is full.
+     * gallery photos/videos attached to a loaded message that pass
+     * the effective per-scope or per-chat rule and video size cap
+     * qualify — avatars, thumbnails, and non-gallery media never
+     * auto-save — and a failure is never silent: a coalesced toast
+     * names it, instead of a log line Joe never sees while storage is full.
      */
     private fun maybeAutoSaveToDownloads(
-        fileId: Int,
+        file: TdApi.File,
         path: String,
     ): Boolean {
+        val fileId = file.id
+        if (fileReferenceIndex.chatIdsForAvatar(fileId).isNotEmpty()) return false
+        val messageChatIds = fileReferenceIndex.chatIdsForMessageFile(fileId)
+        if (messageChatIds.isEmpty()) return false
+        val config = StorageManager.getAutoSaveGalleryConfig(context)
+        if (!config.isAnyEnabled()) return false
+        val sourceSize = File(path).length()
+        val fileBytes =
+            when {
+                sourceSize > 0L -> sourceSize
+                file.size > 0L -> file.size
+                else -> file.expectedSize.coerceAtLeast(0L)
+            }
+        val currentMessages = messages.value
         val shouldSave =
-            AutoSaveDownloadsPolicy.shouldAutoSave(
-                enabled = StorageManager.isSaveToDownloadsEnabled(context),
-                isMessageMedia = fileReferenceIndex.chatIdsForMessageFile(fileId).isNotEmpty(),
-                isAvatar = fileReferenceIndex.chatIdsForAvatar(fileId).isNotEmpty(),
-            )
+            messageChatIds.any { chatId ->
+                val chat = lookupChat(chatId) ?: return@any false
+                val chatMessages = currentMessages[chatId] ?: return@any false
+                chatMessages.any { msg ->
+                    if (!referencesFile(msg, fileId)) return@any false
+                    val mediaKind = AutoSaveDownloadsPolicy.mediaKindFor(msg, fileId)
+                    AutoSaveDownloadsPolicy.shouldAutoSave(
+                        config = config,
+                        chatId = chatId,
+                        chatType = chat.chatType,
+                        mediaKind = mediaKind,
+                        fileBytes = fileBytes,
+                        isMessageMedia = true,
+                        isAvatar = false,
+                    )
+                }
+            }
         if (!shouldSave) return false
         if (!autoSaveAttemptedFileIds.add(fileId)) return true
         scope.launch(Dispatchers.IO) {
@@ -157,6 +183,9 @@ class FileUpdateFlow(
         }
         return true
     }
+
+    private fun lookupChat(chatId: Long): ChatModel? =
+        synchronized(pendingChats) { pendingChats[chatId] } ?: synchronized(chatMap) { chatMap[chatId] }
 
     private fun autoSaveToDownloads(path: String) {
         try {

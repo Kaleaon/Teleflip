@@ -81,6 +81,7 @@ class UpdateDispatchFlow(
         TdApi.NotificationSettingsScope,
         TdApi.ScopeNotificationSettings,
     ) -> Unit,
+    private val handleAutosaveSettingsUpdated: (TdApi.UpdateAutosaveSettings) -> Unit = {},
     private val handleIncomingMessage: (TdApi.Message) -> Unit,
     private val recordChatWallpaper: (Long, TdApi.ChatBackground?) -> Unit,
     private val recordChatTheme: (Long, TdApi.ChatTheme?) -> Unit,
@@ -231,6 +232,9 @@ class UpdateDispatchFlow(
             TdApi.UpdateConnectionState.CONSTRUCTOR -> {
                 val conn = (obj as TdApi.UpdateConnectionState).state
                 handleConnectionState(conn)
+            }
+            TdApi.UpdateAutosaveSettings.CONSTRUCTOR -> {
+                handleAutosaveSettingsUpdated(obj as TdApi.UpdateAutosaveSettings)
             }
             TdApi.UpdateNewChat.CONSTRUCTOR -> {
                 val updateChat = (obj as TdApi.UpdateNewChat).chat

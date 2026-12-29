@@ -55,6 +55,22 @@
     <string name="menu_auto_download_settings_dialogs_switch_network_wi_fi_mobile">Switch Network (Wi-Fi • Mobile • Roaming)</string>
     <string name="menu_auto_download_settings_dialogs_option_2">%1$s%2$s</string>
 
+    <!-- AutoSaveSettingsDialogs.kt -->
+    <string name="menu_auto_save_private_chats">Private Chats</string>
+    <string name="menu_auto_save_groups">Groups</string>
+    <string name="menu_auto_save_channels">Channels</string>
+    <string name="menu_auto_save_exceptions">Exceptions</string>
+    <string name="menu_auto_save_reset_to_defaults">Reset to Defaults</string>
+    <string name="menu_auto_save_photos">Photos</string>
+    <string name="menu_auto_save_videos">Videos</string>
+    <string name="menu_auto_save_max_video_size">Max Video Size</string>
+    <string name="menu_auto_save_cap_option">%1$s%2$s</string>
+    <string name="menu_auto_save_add_exception">Add Chat Exception</string>
+    <string name="menu_auto_save_clear_exceptions">Clear All Exceptions</string>
+    <string name="menu_auto_save_remove_exception">Remove Exception</string>
+    <string name="menu_auto_save_no_chats_available">No chats loaded yet</string>
+    <string name="menu_auto_save_chat_item">%1$s</string>
+
     <!-- BoostDialogs.kt -->
     <string name="menu_boost_dialogs_close">Close</string>
     <string name="menu_boost_dialogs_boost_this_chat">🚀 Boost this chat</string>
