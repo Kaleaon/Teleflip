@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -172,7 +173,7 @@ class TelegramStateFlow(
     private var lastAnnouncedConnectionStatus: String? = null
     private var lastObservedChatListLoadState: LoadState? = null
     private var lastRenderedFolderTabsView: View? = null
-    private var lastRenderedVisibleFolders: List<ChatFolderModel>? = null
+    private var lastRenderedFolderTabSignatures: List<FolderTabSignature>? = null
     private var lastRenderedMessageChatId: Long? = null
     private var lastRenderedMessageTopicId: Long = 0L
     private var lastRenderedSavedFilter: SavedMessagesFilter = SavedMessagesFilter()
@@ -441,17 +442,19 @@ class TelegramStateFlow(
         actionsB.startSlowModeTicker(chat.id)
     }
 
-    private fun handleChatFolders(folders: List<ChatFolderModel>) {
+    @VisibleForTesting
+    internal fun handleChatFolders(folders: List<ChatFolderModel>) {
         if (stateA.currentScreen() != Screen.CHAT_LIST) {
             lastRenderedFolderTabsView = null
-            lastRenderedVisibleFolders = null
+            lastRenderedFolderTabSignatures = null
             return
         }
         val visible = actionsA.visibleFolders(folders)
+        val tabSignatures = visible.map { it.toTabSignature() }
         val view = stateA.mainContainer().getChildAt(0)
-        if (view != null && (view !== lastRenderedFolderTabsView || visible != lastRenderedVisibleFolders)) {
+        if (view != null && (view !== lastRenderedFolderTabsView || tabSignatures != lastRenderedFolderTabSignatures)) {
             lastRenderedFolderTabsView = view
-            lastRenderedVisibleFolders = visible
+            lastRenderedFolderTabSignatures = tabSignatures
             actionsB.renderChatFolderTabs(view, visible)
         }
         if (stateB.isFoldersTabSelected() && stateB.activeFolderId() != null) {
@@ -1039,3 +1042,20 @@ private fun maybeAnchorFirstUnreadAfterSubmit(
     }
     return true
 }
+
+internal data class FolderTabSignature(
+    val id: Int,
+    val title: String,
+    val colorId: Int,
+    val iconName: String,
+    val isShareable: Boolean,
+)
+
+internal fun ChatFolderModel.toTabSignature(): FolderTabSignature =
+    FolderTabSignature(
+        id = id,
+        title = title,
+        colorId = colorId,
+        iconName = iconName,
+        isShareable = isShareable,
+    )
