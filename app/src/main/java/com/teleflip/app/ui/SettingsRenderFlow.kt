@@ -1372,19 +1372,31 @@ private fun renderArchiveButtonLabels(
     if (binding.isUnbound || activity.isDestroyed) return
     if (isAvailable == false) {
         buttons.archiveMute?.text =
-            "📥 ${PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false)}"
+            activity.getString(
+                R.string.ui_settingsrenderflow_archive_mute,
+                PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(enabled = null, available = false),
+            )
     } else if (isAvailable == true && settings != null) {
         buttons.archiveMute?.text =
-            "📥 ${PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
-                enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
-                available = true,
-            )}"
+            activity.getString(
+                R.string.ui_settingsrenderflow_archive_mute,
+                PrivacyRulePolicy.formatArchiveMuteNonContactsLabel(
+                    enabled = settings.archiveAndMuteNewChatsFromUnknownUsers,
+                    available = true,
+                ),
+            )
     }
     if (settings != null) {
         buttons.keepUnmuted?.text =
-            "📌 ${PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(settings.keepUnmutedChatsArchived)}"
+            activity.getString(
+                R.string.ui_settingsrenderflow_keep_unmuted,
+                PrivacyRulePolicy.formatKeepUnmutedArchivedLabel(settings.keepUnmutedChatsArchived),
+            )
         buttons.keepFolderChats?.text =
-            "🗂️ ${PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(settings.keepChatsFromFoldersArchived)}"
+            activity.getString(
+                R.string.ui_settingsrenderflow_keep_folder_chats,
+                PrivacyRulePolicy.formatKeepFolderChatsArchivedLabel(settings.keepChatsFromFoldersArchived),
+            )
     }
 }
 
