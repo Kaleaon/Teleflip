@@ -3549,6 +3549,13 @@ class TelegramManager(
         onResult: (com.teleflip.app.storage.StorageUsageSummary?, String?) -> Unit,
     ) = chatOpsFlow.getStorageStatistics(chatLimit, onResult)
 
+    fun getNetworkStatistics(
+        onlyCurrent: Boolean = false,
+        onResult: (com.teleflip.app.storage.NetworkUsageSummary?, String?) -> Unit,
+    ) = chatOpsFlow.getNetworkStatistics(onlyCurrent, onResult)
+
+    fun resetNetworkStatistics(onResult: (Boolean, String?) -> Unit) = chatOpsFlow.resetNetworkStatistics(onResult)
+
     fun optimizeStorageCache(
         chatIds: LongArray = longArrayOf(),
         mediaCategories: List<com.teleflip.app.storage.StorageMediaCategory> = emptyList(),

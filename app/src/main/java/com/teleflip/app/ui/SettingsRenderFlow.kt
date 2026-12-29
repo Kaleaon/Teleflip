@@ -522,6 +522,7 @@ class SettingsRenderFlow(
         val btnChatCacheSize = container.findViewById<Button>(R.id.btn_chat_cache_size)
         val btnSaveToGallery = container.findViewById<Button>(R.id.btn_save_to_gallery)
         val btnStorageUsage = container.findViewById<Button>(R.id.btn_storage_usage)
+        val btnNetworkUsage = container.findViewById<Button>(R.id.btn_network_usage)
         val btnClearCache = container.findViewById<Button>(R.id.btn_clear_cache)
         val btnVoiceModel = container.findViewById<Button>(R.id.btn_voice_model)
 
@@ -591,6 +592,9 @@ class SettingsRenderFlow(
         }
         btnStorageUsage?.setOnClickListener {
             dialogsA.storageSettingsDialogs().showStorageUsageDialog { updateStorageLabels() }
+        }
+        btnNetworkUsage?.setOnClickListener {
+            dialogsA.storageSettingsDialogs().showNetworkUsageDialog()
         }
         btnClearCache?.setOnClickListener {
             stateA.telegramManager().clearMediaCache { _, freed ->
