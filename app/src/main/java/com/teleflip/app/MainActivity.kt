@@ -1461,6 +1461,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     formatAutoDeleteTimer = { sec -> formatAutoDeleteTimer(sec) },
                     showSelfDestructTimerMenu = { chat -> showSelfDestructTimerMenu(chat) },
                     notify = { msg, isError -> showToast(msg, isError) },
+                    openLink = { url -> featureMenus.openTelegramLink(url) },
                 ),
             dialogs =
                 ProfileScreenDialogs(
@@ -4569,6 +4570,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_reduce_motion to "Toggle",
                 R.id.btn_translation_language to "Select",
                 R.id.btn_quick_reaction to "Select",
+                R.id.btn_link_routing to "Select",
                 R.id.btn_single_key_shortcuts to "Toggle",
                 R.id.btn_keypad to "Open",
                 R.id.btn_auto_download to "Select",
