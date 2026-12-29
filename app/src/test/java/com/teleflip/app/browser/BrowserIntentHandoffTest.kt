@@ -256,8 +256,18 @@ class BrowserIntentHandoffTest {
         assertEquals(Intent.ACTION_VIEW, telIntent.action)
         assertTrue(telIntent.hasCategory(Intent.CATEGORY_BROWSABLE))
 
-        // 4. Dangerous schemes stay blocked.
-        for (blocked in listOf("intent://scan/#Intent;scheme=zxing;end", "file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi")) {
+        // 4. A browsable intent: URI hands off to its app (zxing scanner),
+        // matching BrowserUrlPolicy OPEN_INTENT_URI and the handler's
+        // allowed data schemes; it is not a blocked scheme.
+        assertTrue(client.shouldOverrideUrlLoading(webView, mockRequest("intent://scan/#Intent;scheme=zxing;end")))
+        val zxingIntent = Shadows.shadowOf(activity).nextStartedActivity
+        assertNotNull(zxingIntent)
+        assertTrue(zxingIntent.hasCategory(Intent.CATEGORY_BROWSABLE))
+        assertEquals("zxing", zxingIntent.data?.scheme)
+        assertEquals("scan", zxingIntent.data?.host)
+
+        // 5. Dangerous schemes stay blocked.
+        for (blocked in listOf("file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi")) {
             assertTrue(client.shouldOverrideUrlLoading(webView, mockRequest(blocked)))
             assertNull(Shadows.shadowOf(activity).nextStartedActivity)
         }
