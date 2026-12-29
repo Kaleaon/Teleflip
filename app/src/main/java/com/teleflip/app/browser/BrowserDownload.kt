@@ -701,6 +701,41 @@ object BrowserDownload {
             "application/onenote" to "one",
             "application/vnd.amazon.ebook" to "azw",
             "application/vnd.amazon.mobi8-ebook" to "azw3",
+            // The code and data companions beside plain
+            // text, HTML, CSS, JavaScript, Markdown and
+            // CSV above: a Python, Java, C, C++, shell,
+            // PHP, Ruby, Go, Rust, TypeScript or Perl
+            // source, a SQL or TOML file, a TeX document,
+            // a tab-separated table, an ini file or a log
+            // named without an extension saved
+            // extensionless, and nothing opens it by
+            // extension.
+            "text/x-python" to "py",
+            "application/x-python" to "py",
+            "text/x-java-source" to "java",
+            "text/x-c" to "c",
+            "text/x-csrc" to "c",
+            "text/x-c++src" to "cpp",
+            "application/x-sh" to "sh",
+            "text/x-shellscript" to "sh",
+            "application/x-shellscript" to "sh",
+            "application/x-httpd-php" to "php",
+            "text/x-php" to "php",
+            "text/x-ruby" to "rb",
+            "application/x-ruby" to "rb",
+            "text/x-go" to "go",
+            "text/x-rustsrc" to "rs",
+            "application/typescript" to "ts",
+            "text/typescript" to "ts",
+            "text/x-perl" to "pl",
+            "application/sql" to "sql",
+            "text/x-sql" to "sql",
+            "application/toml" to "toml",
+            "application/x-tex" to "tex",
+            "text/x-tex" to "tex",
+            "text/tab-separated-values" to "tsv",
+            "application/x-ini" to "ini",
+            "text/x-log" to "log",
         )
 
     /**

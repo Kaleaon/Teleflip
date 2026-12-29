@@ -4862,4 +4862,75 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesCodeAndDataCompanions() {
+        // Plain text, HTML, CSS, JavaScript, Markdown and
+        // CSV named their extensions, but their code and
+        // data companions did not: a Python, Java, C, C++,
+        // shell, PHP, Ruby, Go, Rust, TypeScript or Perl
+        // source, a SQL or TOML file, a TeX document, a
+        // tab-separated table, an ini file or a log served
+        // without an extension in its name — or from the
+        // site root, where the type names it — saved
+        // extensionless, and nothing would open it by
+        // extension. A name already carrying its extension
+        // gains no second.
+        val known =
+            mapOf(
+                "text/x-python" to "py",
+                "application/x-python" to "py",
+                "text/x-java-source" to "java",
+                "text/x-c" to "c",
+                "text/x-csrc" to "c",
+                "text/x-c++src" to "cpp",
+                "application/x-sh" to "sh",
+                "text/x-shellscript" to "sh",
+                "application/x-shellscript" to "sh",
+                "application/x-httpd-php" to "php",
+                "text/x-php" to "php",
+                "text/x-ruby" to "rb",
+                "application/x-ruby" to "rb",
+                "text/x-go" to "go",
+                "text/x-rustsrc" to "rs",
+                "application/typescript" to "ts",
+                "text/typescript" to "ts",
+                "text/x-perl" to "pl",
+                "application/sql" to "sql",
+                "text/x-sql" to "sql",
+                "application/toml" to "toml",
+                "application/x-tex" to "tex",
+                "text/x-tex" to "tex",
+                "text/tab-separated-values" to "tsv",
+                "application/x-ini" to "ini",
+                "text/x-log" to "log",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.py",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "text/x-python",
+            ),
+        )
+        assertEquals(
+            "query.sql",
+            BrowserDownload.filenameFor(
+                "https://example.com/query",
+                null,
+                "application/sql",
+            ),
+        )
+        assertEquals(
+            "script.py",
+            BrowserDownload.filenameFor(
+                "https://example.com/script.py",
+                null,
+                "text/x-python",
+            ),
+        )
+    }
 }
