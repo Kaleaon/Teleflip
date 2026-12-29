@@ -6365,4 +6365,86 @@ class BrowserDownloadTest {
             ),
         )
     }
+
+    @Test
+    fun testMimeExtensionNamesTextCompanions() {
+        // The text companions beside plain text, HTML,
+        // CSS, Markdown and CSV were missing: an app
+        // cache manifest, CQL query, CSV schema, DNS
+        // zone, GFF3 feature, JCR node definition,
+        // Mizar, provenance, reStructuredText, lines
+        // tag, SGML, SHACL, ShEx or TeXmacs file, a
+        // URI list, ABC notation, ASCII art, curl,
+        // Debian copyright, DMClientScript, theme
+        // descriptor, FLT, Fly or Flexstor file
+        // served without an extension in its name —
+        // or from the site root, where the type
+        // names it — saved extensionless, and
+        // nothing opens it by extension. A name
+        // already carrying its extension, the long
+        // appcache and copyright included, gains no
+        // second.
+        val known =
+            mapOf(
+                "text/cache-manifest" to "appcache",
+                "text/cql" to "cql",
+                "text/csv-schema" to "csvs",
+                "text/dns" to "soa",
+                "text/gff3" to "gff3",
+                "text/jcr-cnd" to "cnd",
+                "text/mizar" to "miz",
+                "text/provenance-notation" to "provn",
+                "text/prs.fallenstein.rst" to "rst",
+                "text/prs.lines.tag" to "tag",
+                "text/sgml" to "sgml",
+                "text/shaclc" to "shaclc",
+                "text/shex" to "shex",
+                "text/texmacs" to "tm",
+                "text/uri-list" to "uris",
+                "text/vnd.abc" to "abc",
+                "text/vnd.ascii-art" to "ascii",
+                "text/vnd.curl" to "curl",
+                "text/vnd.debian.copyright" to "copyright",
+                "text/vnd.dmclientscript" to "dms",
+                "text/vnd.esmertec.theme-descriptor" to "jtd",
+                "text/vnd.ficlab.flt" to "flt",
+                "text/vnd.fly" to "fly",
+                "text/vnd.fmi.flexstor" to "flx",
+            )
+        for ((mime, extension) in known) {
+            assertEquals(mime, extension, BrowserDownload.mimeExtension(mime))
+        }
+        assertEquals(
+            "download.appcache",
+            BrowserDownload.filenameFor(
+                "https://example.com?get=1",
+                null,
+                "text/cache-manifest",
+            ),
+        )
+        assertEquals(
+            "cache.appcache",
+            BrowserDownload.filenameFor(
+                "https://example.com/cache",
+                null,
+                "text/cache-manifest",
+            ),
+        )
+        assertEquals(
+            "cache.appcache",
+            BrowserDownload.filenameFor(
+                "https://example.com/cache.appcache",
+                null,
+                "text/cache-manifest",
+            ),
+        )
+        assertEquals(
+            "copyright.copyright",
+            BrowserDownload.filenameFor(
+                "https://example.com/copyright.copyright",
+                null,
+                "text/vnd.debian.copyright",
+            ),
+        )
+    }
 }

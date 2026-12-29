@@ -89,6 +89,8 @@ object BrowserDownload {
             "unityweb",
             "notebook",
             "teacher",
+            "appcache",
+            "copyright",
         )
 
     /**
@@ -1763,6 +1765,45 @@ private val mimeExtensions =
         "message/global-headers" to "u8hdr",
         "multipart/vnd.bint.med-plus" to "bmed",
         "multipart/voice-message" to "vpm",
+        // The text companions beside plain text,
+        // HTML, CSS, Markdown and CSV above: an app
+        // cache manifest, CQL query, CSV schema, DNS
+        // zone, GFF3 feature, JCR node definition,
+        // Mizar, provenance, reStructuredText, lines
+        // tag, SGML, SHACL, ShEx or TeXmacs file, a
+        // URI list, ABC notation, ASCII art, curl,
+        // Debian copyright, DMClientScript, theme
+        // descriptor, FLT, Fly or Flexstor file
+        // named without an extension saved
+        // extensionless, and nothing opens it by
+        // extension. The long appcache and
+        // copyright extensions join the long real
+        // extensions above, so a name carrying one
+        // gains no second.
+        "text/cache-manifest" to "appcache",
+        "text/cql" to "cql",
+        "text/csv-schema" to "csvs",
+        "text/dns" to "soa",
+        "text/gff3" to "gff3",
+        "text/jcr-cnd" to "cnd",
+        "text/mizar" to "miz",
+        "text/provenance-notation" to "provn",
+        "text/prs.fallenstein.rst" to "rst",
+        "text/prs.lines.tag" to "tag",
+        "text/sgml" to "sgml",
+        "text/shaclc" to "shaclc",
+        "text/shex" to "shex",
+        "text/texmacs" to "tm",
+        "text/uri-list" to "uris",
+        "text/vnd.abc" to "abc",
+        "text/vnd.ascii-art" to "ascii",
+        "text/vnd.curl" to "curl",
+        "text/vnd.debian.copyright" to "copyright",
+        "text/vnd.dmclientscript" to "dms",
+        "text/vnd.esmertec.theme-descriptor" to "jtd",
+        "text/vnd.ficlab.flt" to "flt",
+        "text/vnd.fly" to "fly",
+        "text/vnd.fmi.flexstor" to "flx",
     )
 
 /**
