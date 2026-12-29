@@ -4515,11 +4515,13 @@ class BrowserDownloadTest {
         // one, or served it from the site root where the
         // type names it: a vendor CBOR or YAML document,
         // a gzip- or zstd-compressed bundle, a JWT, a
-        // SQLite database. Those suffixes now name the
-        // extension their format is opened by — gzip as
-        // the .gz its own type saves with, zstd as .zst,
-        // sqlite as the .sqlite3 its own type saves
-        // with — and the plain types for the same
+        // SQLite database, a BER or DER encoding, a Fast
+        // Infoset or WBXML document. Those suffixes now
+        // name the extension their format is opened by —
+        // gzip as the .gz its own type saves with, zstd
+        // as .zst, sqlite as the .sqlite3 its own type
+        // saves with, Fast Infoset as .finf, WBXML as
+        // .wbxml — and the plain types for the same
         // formats name theirs too, the sloppy YAML and
         // zstd spellings servers send included. A type
         // with its own extension still keeps it over its
@@ -4533,6 +4535,10 @@ class BrowserDownloadTest {
                 "application/vnd.example+zstd" to "zst",
                 "application/vnd.example+jwt" to "jwt",
                 "application/vnd.example+sqlite" to "sqlite3",
+                "application/vnd.example+ber" to "ber",
+                "application/vnd.example+der" to "der",
+                "application/vnd.example+fastinfoset" to "finf",
+                "application/vnd.example+wbxml" to "wbxml",
                 "application/cbor" to "cbor",
                 "application/yaml" to "yaml",
                 "text/yaml" to "yaml",

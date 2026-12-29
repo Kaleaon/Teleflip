@@ -527,8 +527,10 @@ object BrowserDownload {
      * inside a type nobody listed, by the extension that
      * format is opened by — a gzip bundle as the .gz its
      * own type saves with, a zstd one as .zst, a sqlite
-     * database as the .sqlite3 its own type saves with.
-     * A suffix nobody registered names nothing.
+     * database as the .sqlite3 its own type saves with,
+     * a Fast Infoset document as the .finf its own type
+     * saves with, a WBXML one as .wbxml. A suffix nobody
+     * registered names nothing.
      */
     private val structuredSuffixExtensions =
         mapOf(
@@ -541,6 +543,10 @@ object BrowserDownload {
             "zstd" to "zst",
             "jwt" to "jwt",
             "sqlite" to "sqlite3",
+            "ber" to "ber",
+            "der" to "der",
+            "fastinfoset" to "finf",
+            "wbxml" to "wbxml",
         )
 
     /**
