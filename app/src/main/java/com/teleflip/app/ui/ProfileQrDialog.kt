@@ -93,7 +93,7 @@ class ProfileQrDialog(
             }
         } else {
             qrGenerationJob?.cancel()
-            lastRenderedUrl = null
+            clearQrImage()
             layoutReady.visibility = View.GONE
             layoutEmpty.visibility = View.VISIBLE
             setupSoftkeys(
@@ -144,13 +144,22 @@ class ProfileQrDialog(
         qrGenerationJob?.cancel()
         dialogScope.cancel()
         dialogScope = newDialogScope()
+        clearQrImage()
         super.onStop()
     }
 
     override fun dismiss() {
         qrGenerationJob?.cancel()
         dialogScope.cancel()
+        clearQrImage()
         super.dismiss()
+    }
+
+    private fun clearQrImage() {
+        if (::ivQrCode.isInitialized) {
+            ivQrCode.setImageDrawable(null)
+        }
+        lastRenderedUrl = null
     }
 
     private fun newDialogScope(): CoroutineScope =
