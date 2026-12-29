@@ -77,19 +77,24 @@ class VoiceRecorderPlayerTest {
         val player = VoicePlayer(dummyContext())
         assertEquals(1.0f, player.currentSpeed, 0.001f)
 
-        // 1.0x -> 1.5x
+        // 1.0x -> 1.25x
         val speed1 = player.cyclePlaybackSpeed()
-        assertEquals(1.5f, speed1, 0.001f)
+        assertEquals(1.25f, speed1, 0.001f)
+        assertEquals(1.25f, player.currentSpeed, 0.001f)
+
+        // 1.25x -> 1.5x
+        val speed2 = player.cyclePlaybackSpeed()
+        assertEquals(1.5f, speed2, 0.001f)
         assertEquals(1.5f, player.currentSpeed, 0.001f)
 
         // 1.5x -> 2.0x
-        val speed2 = player.cyclePlaybackSpeed()
-        assertEquals(2.0f, speed2, 0.001f)
+        val speed3 = player.cyclePlaybackSpeed()
+        assertEquals(2.0f, speed3, 0.001f)
         assertEquals(2.0f, player.currentSpeed, 0.001f)
 
         // 2.0x -> 1.0x
-        val speed3 = player.cyclePlaybackSpeed()
-        assertEquals(1.0f, speed3, 0.001f)
+        val speed4 = player.cyclePlaybackSpeed()
+        assertEquals(1.0f, speed4, 0.001f)
         assertEquals(1.0f, player.currentSpeed, 0.001f)
     }
 
@@ -103,7 +108,7 @@ class VoiceRecorderPlayerTest {
         player.mediaPlayer = mockMediaPlayer
         player.setPlaybackSpeed(1.5f)
 
-        assertEquals(1.0f, player.currentSpeed, 0.001f)
+        assertEquals(1.5f, player.currentSpeed, 0.001f)
     }
 
     @Test

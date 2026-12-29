@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Build
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -50,25 +51,33 @@ class VoicePlayerTest {
         val player = VoicePlayer(dummyContext())
         assertEquals(1.0f, player.currentSpeed, 0.001f)
 
-        // 1.0x -> 1.5x
+        // 1.0x -> 1.25x
         val speed1 = player.cyclePlaybackSpeed()
-        assertEquals(1.5f, speed1, 0.001f)
+        assertEquals(1.25f, speed1, 0.001f)
+        assertEquals(1.25f, player.currentSpeed, 0.001f)
+
+        // 1.25x -> 1.5x
+        val speed2 = player.cyclePlaybackSpeed()
+        assertEquals(1.5f, speed2, 0.001f)
         assertEquals(1.5f, player.currentSpeed, 0.001f)
 
         // 1.5x -> 2.0x
-        val speed2 = player.cyclePlaybackSpeed()
-        assertEquals(2.0f, speed2, 0.001f)
+        val speed3 = player.cyclePlaybackSpeed()
+        assertEquals(2.0f, speed3, 0.001f)
         assertEquals(2.0f, player.currentSpeed, 0.001f)
 
         // 2.0x -> 1.0x
-        val speed3 = player.cyclePlaybackSpeed()
-        assertEquals(1.0f, speed3, 0.001f)
+        val speed4 = player.cyclePlaybackSpeed()
+        assertEquals(1.0f, speed4, 0.001f)
         assertEquals(1.0f, player.currentSpeed, 0.001f)
     }
 
     @Test
     fun testVoicePlayerSetPlaybackSpeed() {
         val player = VoicePlayer(dummyContext())
+        player.setPlaybackSpeed(1.25f)
+        assertEquals(1.25f, player.currentSpeed, 0.001f)
+
         player.setPlaybackSpeed(1.5f)
         assertEquals(1.5f, player.currentSpeed, 0.001f)
 
@@ -80,8 +89,52 @@ class VoicePlayerTest {
     }
 
     @Test
-    fun testVoicePlayerPlaybackParamsFallbackOnFailure() {
-        val player = VoicePlayer(dummyContext())
+    fun testVoicePlayerPersistsSpeedAcrossInstances() {
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = appContext.getSharedPreferences(VoicePlayer.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val firstPlayer = VoicePlayer(appContext)
+        assertEquals(1.0f, firstPlayer.currentSpeed, 0.001f)
+
+        assertEquals(1.25f, firstPlayer.cyclePlaybackSpeed(), 0.001f)
+        assertEquals(1.25f, prefs.getFloat(VoicePlayer.VOICE_SPEED_KEY, 0f), 0.001f)
+
+        val secondPlayer = VoicePlayer(appContext)
+        assertEquals(1.25f, secondPlayer.currentSpeed, 0.001f)
+
+        secondPlayer.setPlaybackSpeed(2.0f)
+        assertEquals(2.0f, prefs.getFloat(VoicePlayer.VOICE_SPEED_KEY, 0f), 0.001f)
+
+        val thirdPlayer = VoicePlayer(appContext)
+        assertEquals(2.0f, thirdPlayer.currentSpeed, 0.001f)
+    }
+
+    @Test
+    fun testVoicePlayerInvalidSavedSpeedFallsBackToDefault() {
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = appContext.getSharedPreferences(VoicePlayer.PREFS_NAME, Context.MODE_PRIVATE)
+
+        // Unsupported float
+        prefs.edit().putFloat(VoicePlayer.VOICE_SPEED_KEY, 3.5f).commit()
+        assertEquals(1.0f, VoicePlayer(appContext).currentSpeed, 0.001f)
+
+        // NaN float
+        prefs.edit().putFloat(VoicePlayer.VOICE_SPEED_KEY, Float.NaN).commit()
+        assertEquals(1.0f, VoicePlayer(appContext).currentSpeed, 0.001f)
+
+        // Corrupt preference type
+        prefs.edit().putString(VoicePlayer.VOICE_SPEED_KEY, "fast").commit()
+        assertEquals(1.0f, VoicePlayer(appContext).currentSpeed, 0.001f)
+    }
+
+    @Test
+    fun testVoicePlayerPlaybackParamsFailurePreservesSpeedAndPreference() {
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = appContext.getSharedPreferences(VoicePlayer.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val player = VoicePlayer(appContext)
         val mockMediaPlayer = mock(MediaPlayer::class.java)
 
         // Simulate a failure when accessing/setting playbackParams
@@ -90,8 +143,9 @@ class VoicePlayerTest {
         player.mediaPlayer = mockMediaPlayer
         player.setPlaybackSpeed(1.5f)
 
-        // Verify fallback to 1.0f without throwing exception
-        assertEquals(1.0f, player.currentSpeed, 0.001f)
+        // Preserve chosen speed and persisted preference without throwing
+        assertEquals(1.5f, player.currentSpeed, 0.001f)
+        assertEquals(1.5f, prefs.getFloat(VoicePlayer.VOICE_SPEED_KEY, 0f), 0.001f)
     }
 
     @Test

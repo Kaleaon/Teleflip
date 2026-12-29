@@ -170,6 +170,12 @@ class MessageAdapterTest {
         adapter.onBindViewHolder(viewHolder, 1, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
 
         assertEquals("🎤 [Voice Message] ⏸ Playing (1.5x)", tvMedia.text.toString())
+
+        // Verify 1.25x formats as 1.25x rather than rounding to 1.3x
+        adapter.setPlaybackSpeed(1.25f)
+        adapter.onBindViewHolder(viewHolder, 1, mutableListOf(MessageAdapter.PAYLOAD_PLAYBACK_STATE))
+
+        assertEquals("🎤 [Voice Message] ⏸ Playing (1.25x)", tvMedia.text.toString())
     }
 
     @Test
