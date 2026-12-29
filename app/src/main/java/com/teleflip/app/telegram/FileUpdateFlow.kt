@@ -15,9 +15,13 @@ import com.teleflip.app.storage.MediaStoreSaver
 import com.teleflip.app.storage.SdPublicDownloads
 import com.teleflip.app.storage.StorageLocationType
 import com.teleflip.app.storage.StorageManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -25,6 +29,7 @@ import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * File-update handling: a TDLib file state change fans out to
@@ -62,12 +67,17 @@ class FileUpdateFlow(
     private val clearPendingDownload: (Int) -> Unit,
     private val updateWallpaperFilePath: (Int, String?) -> Unit = { _, _ -> },
     private val trimTdMediaCache: () -> Unit = {},
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val autoSaveDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    private val autoSaveExecutor: ((String) -> Unit)? = null,
 ) {
     // Auto-save bookkeeping (Joe, Dec 24 2026): each file id is
     // attempted once per process, and failure notices coalesce
     // so a full card cannot toast on every completed file.
     private val autoSaveAttemptedFileIds: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     private val autoSaveFailureGate = AutoSaveDownloadsPolicy.FailureNoticeGate()
+    private val autoSaveQueue = Channel<String>(capacity = AUTO_SAVE_QUEUE_CAPACITY)
+    private val autoSaveWorkerStarted = AtomicBoolean(false)
 
     fun removeDownloadProgress(fileId: Int) {
         lastProgressEmittedAtMs.remove(fileId)
@@ -148,14 +158,29 @@ class FileUpdateFlow(
             )
         if (!shouldSave) return false
         if (!autoSaveAttemptedFileIds.add(fileId)) return true
-        scope.launch(Dispatchers.IO) {
+        if (autoSaveQueue.trySend(path).isFailure) {
+            autoSaveAttemptedFileIds.remove(fileId)
+            return false
+        }
+        ensureAutoSaveWorkerStarted()
+        return true
+    }
+
+    private fun ensureAutoSaveWorkerStarted() {
+        if (!autoSaveWorkerStarted.compareAndSet(false, true)) return
+        scope.launch(autoSaveDispatcher) {
             try {
-                autoSaveToDownloads(path)
+                for (path in autoSaveQueue) {
+                    try {
+                        autoSaveExecutor?.invoke(path) ?: autoSaveToDownloads(path)
+                    } finally {
+                        trimTdMediaCache()
+                    }
+                }
             } finally {
-                trimTdMediaCache()
+                autoSaveWorkerStarted.set(false)
             }
         }
-        return true
     }
 
     private fun autoSaveToDownloads(path: String) {
@@ -182,6 +207,8 @@ class FileUpdateFlow(
                 }
             }
             autoSaveFailureGate.reset()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(tag, "Could not save downloaded media: ${e.message}")
             notifyAutoSaveFailure(storageFull = isNoSpaceFailure(e))
@@ -359,5 +386,9 @@ class FileUpdateFlow(
                 },
             paidMediaItems = updatedPaidItems,
         )
+    }
+
+    companion object {
+        internal const val AUTO_SAVE_QUEUE_CAPACITY = 64
     }
 }
