@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.browser.MessageEntities
 import com.teleflip.app.browser.MessageEntity
@@ -25,6 +26,8 @@ import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Compose-side host seams for [MessageOptionsDialogs]. */
 @Suppress("ComplexInterface")
@@ -61,7 +64,7 @@ interface MessageAssistHost {
 
     fun summarize(msg: MessageModel)
 
-    fun hasLocalPhotoFile(msg: MessageModel): Boolean
+    suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean
 
     fun describeImage(msg: MessageModel)
 }
@@ -123,6 +126,9 @@ class MessageOptionsDialogs(
     private val openDocument: (MessageModel) -> Unit = {},
     private val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
 ) {
+    private var menuOpenJob: Job? = null
+    private var resolvedPhotoCheck: ResolvedPhotoCheck? = null
+
     private fun addVoicePlaybackOptions(
         options: MutableList<MenuOption>,
         msg: MessageModel,
@@ -151,7 +157,25 @@ class MessageOptionsDialogs(
     }
 
     fun showMessageOptionsMenu(msg: MessageModel) {
-        commitInputEngines()
+        val resolved = resolvedPhotoCheck?.takeIf { it.matches(msg) }
+        resolvedPhotoCheck = null
+        menuOpenJob?.cancel()
+        menuOpenJob = null
+        if (resolved == null) commitInputEngines()
+        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
+        val mcpConfig = McpStorage.getConfig(activity)
+        val mcpConfigured = McpConfig.isConfigured(mcpConfig)
+        if (resolved == null && needsAsyncPhotoCheck(msg, isProtectedViewOnce, mcpConfigured)) {
+            menuOpenJob =
+                activity.lifecycleScope.launch {
+                    val hasLocalPhoto = hosts.assist.hasLocalPhotoFileAsync(msg)
+                    menuOpenJob = null
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
+                    resolvedPhotoCheck = ResolvedPhotoCheck(msg.chatId, msg.id, msg.mediaFilePath, hasLocalPhoto)
+                    showMessageOptionsMenu(msg)
+                }
+            return
+        }
         val options = mutableListOf<MenuOption>()
 
         val isVoiceOrAudio = msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)
@@ -223,7 +247,6 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(
@@ -268,13 +291,7 @@ class MessageOptionsDialogs(
             )
         }
         val hasTextOrCaption = msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()
-        val mcpConfig = McpStorage.getConfig(activity)
-        val mcpConfigured = McpConfig.isConfigured(mcpConfig)
-        val canDescribePhoto =
-            !isProtectedViewOnce &&
-                msg.mediaType == MediaType.PHOTO &&
-                mcpConfigured &&
-                hosts.assist.hasLocalPhotoFile(msg)
+        val canDescribePhoto = resolved?.hasLocalPhoto == true
         val assistVisibility =
             McpMessageAssistMenuPolicy.evaluate(
                 mcpConfig = mcpConfig,
@@ -688,6 +705,24 @@ class MessageOptionsDialogs(
     }
 
     private fun canShowReadInfo(msg: MessageModel): Boolean = canShowMessageReadInfo(msg, hosts.compose.currentChat()?.chatType)
+}
+
+private data class ResolvedPhotoCheck(
+    val chatId: Long,
+    val messageId: Long,
+    val mediaFilePath: String?,
+    val hasLocalPhoto: Boolean,
+) {
+    fun matches(msg: MessageModel): Boolean = chatId == msg.chatId && messageId == msg.id && mediaFilePath == msg.mediaFilePath
+}
+
+private fun needsAsyncPhotoCheck(
+    msg: MessageModel,
+    isProtectedViewOnce: Boolean,
+    mcpConfigured: Boolean,
+): Boolean {
+    if (isProtectedViewOnce || !mcpConfigured) return false
+    return msg.mediaType == MediaType.PHOTO && !msg.mediaFilePath.isNullOrBlank()
 }
 
 private fun showPinMessageOptions(

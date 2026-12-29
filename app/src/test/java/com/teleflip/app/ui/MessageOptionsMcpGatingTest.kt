@@ -14,11 +14,15 @@ import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
+import com.teleflip.app.storage.FallbackMediaResolver
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -34,6 +38,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -53,6 +60,8 @@ class MessageOptionsMcpGatingTest {
 
     @After
     fun tearDown() {
+        FallbackMediaResolver.onResolvePathInvoked = null
+        FallbackMediaResolver.clearResolvedPathCache()
         resetMcpStorage(ApplicationProvider.getApplicationContext())
     }
 
@@ -200,12 +209,13 @@ class MessageOptionsMcpGatingTest {
                 mediaType = MediaType.PHOTO,
                 mediaFilePath = "/tmp/photo.jpg",
             )
-        `when`(assistHost.hasLocalPhotoFile(photoMsg)).thenReturn(true)
+        runBlocking {
+            `when`(assistHost.hasLocalPhotoFileAsync(photoMsg)).thenReturn(true)
+        }
         val dialogs = createDialogs(assistHost = assistHost, featureMenus = featureMenus)
 
         dialogs.showMessageOptionsMenu(photoMsg)
-        ShadowLooper.idleMainLooper()
-        val menuDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        val menuDialog = awaitLatestOptionsDialog()
         val options = allOptions(menuDialog)
 
         val readAloud = options.find { it.title == activity.getString(R.string.mcp_read_aloud) }
@@ -247,5 +257,153 @@ class MessageOptionsMcpGatingTest {
 
         menuDialog.dismiss()
         assertFalse(pickerDialog2.isShowing)
+    }
+
+    @Test
+    fun asyncPhotoCheckSkippedForNonPhotoProtectedOrBlankPath() {
+        McpStorage.saveConfig(activity, McpConfig("https://speech.example.com", "token", enabled = true))
+        val checkCalls = AtomicInteger(0)
+        val assistHost =
+            object : MessageAssistHost {
+                override fun readAloud(msg: MessageModel) = Unit
+
+                override fun translate(msg: MessageModel) = Unit
+
+                override fun summarize(msg: MessageModel) = Unit
+
+                override suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean {
+                    checkCalls.incrementAndGet()
+                    return true
+                }
+
+                override fun describeImage(msg: MessageModel) = Unit
+            }
+        val dialogs = createDialogs(assistHost = assistHost)
+
+        val candidates =
+            listOf(
+                sampleGroupTextMessage(),
+                MessageModel(
+                    id = 56L,
+                    chatId = 10L,
+                    senderName = "Alex",
+                    text = "",
+                    time = "10:06",
+                    isOutbound = false,
+                    mediaType = MediaType.PHOTO,
+                    mediaFilePath = "/tmp/view_once.jpg",
+                    isViewOnce = true,
+                ),
+                MessageModel(
+                    id = 57L,
+                    chatId = 10L,
+                    senderName = "Alex",
+                    text = "",
+                    time = "10:07",
+                    isOutbound = false,
+                    mediaType = MediaType.PHOTO,
+                    mediaFilePath = "   ",
+                ),
+            )
+
+        candidates.forEach { msg ->
+            dialogs.showMessageOptionsMenu(msg)
+            ShadowLooper.idleMainLooper()
+            val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+            assertNull(allOptions(dialog).find { it.title == activity.getString(R.string.mcp_describe_image) })
+            dialog.dismiss()
+        }
+        assertEquals(0, checkCalls.get())
+    }
+
+    @Test
+    fun supersededMenuOpenCancelsInFlightAsyncPhotoCheck() {
+        McpStorage.saveConfig(activity, McpConfig("https://speech.example.com", "token", enabled = true))
+        val firstGate = CompletableDeferred<Boolean>()
+        val assistHost =
+            object : MessageAssistHost {
+                override fun readAloud(msg: MessageModel) = Unit
+
+                override fun translate(msg: MessageModel) = Unit
+
+                override fun summarize(msg: MessageModel) = Unit
+
+                override suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean = if (msg.id == 101L) firstGate.await() else true
+
+                override fun describeImage(msg: MessageModel) = Unit
+            }
+        val dialogs = createDialogs(assistHost = assistHost)
+        val firstPhoto =
+            MessageModel(
+                id = 101L,
+                chatId = 10L,
+                senderName = "FirstSender",
+                text = "",
+                mediaCaption = "First",
+                time = "10:08",
+                isOutbound = false,
+                mediaType = MediaType.PHOTO,
+                mediaFilePath = "/tmp/first.jpg",
+            )
+        val secondText = sampleGroupTextMessage().copy(id = 102L, senderName = "SecondSender")
+
+        dialogs.showMessageOptionsMenu(firstPhoto)
+        dialogs.showMessageOptionsMenu(secondText)
+        ShadowLooper.idleMainLooper()
+
+        val dialogAfterSecond = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        firstGate.complete(true)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(dialogAfterSecond, ShadowDialog.getLatestDialog())
+        dialogAfterSecond.dismiss()
+    }
+
+    @Test
+    fun mcpAssistHasLocalPhotoFileAsyncResolvesOffMainThread(): Unit =
+        runBlocking {
+            val mainThread = Thread.currentThread().name
+            val resolveThread = AtomicReference<String?>()
+            FallbackMediaResolver.onResolvePathInvoked = {
+                resolveThread.set(Thread.currentThread().name)
+            }
+            val photoFile = File.createTempFile("mcp_async_photo_", ".jpg", activity.cacheDir).apply { writeText("jpg") }
+            val assist =
+                McpMessageAssistDialogs(
+                    activity = activity,
+                    telegramManager = mock(TelegramManager::class.java),
+                    notify = { _, _ -> },
+                    readAloud = { mock(ReadAloudDialogs::class.java) },
+                )
+            val msg =
+                MessageModel(
+                    id = 88L,
+                    chatId = 10L,
+                    senderName = "Alex",
+                    text = "",
+                    time = "10:10",
+                    isOutbound = false,
+                    mediaType = MediaType.PHOTO,
+                    mediaFilePath = photoFile.absolutePath,
+                )
+
+            try {
+                assertTrue(assist.hasLocalPhotoFileAsync(msg))
+                assertNotNull(resolveThread.get())
+                assertNotEquals(mainThread, resolveThread.get())
+            } finally {
+                photoFile.delete()
+            }
+        }
+
+    private fun awaitLatestOptionsDialog(): OptionsMenuDialog {
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            val dialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+            if (dialog != null && dialog.isShowing) return dialog
+            Thread.sleep(10)
+        }
+        error("Timed out waiting for OptionsMenuDialog")
     }
 }

@@ -2666,7 +2666,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
 
                             override fun summarize(msg: MessageModel) = mcpAssistDialogs.summarizeMessage(msg)
 
-                            override fun hasLocalPhotoFile(msg: MessageModel): Boolean = mcpAssistDialogs.hasLocalPhotoFile(msg)
+                            override suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean = mcpAssistDialogs.hasLocalPhotoFileAsync(msg)
 
                             override fun describeImage(msg: MessageModel) = mcpAssistDialogs.describeMessageImage(msg)
                         },

@@ -421,7 +421,7 @@ class MessageSelectionDialogsTest {
 
                 override fun summarize(msg: MessageModel) = Unit
 
-                override fun hasLocalPhotoFile(msg: MessageModel): Boolean = false
+                override suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean = false
 
                 override fun describeImage(msg: MessageModel) = Unit
             }
