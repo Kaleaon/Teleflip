@@ -471,6 +471,9 @@
     <string name="menu_settings_render_flow_option_3">%1$s%2$s (%3$s)</string>
     <string name="menu_settings_render_flow_custom_language_code">✏️ Custom language code...</string>
     <string name="menu_settings_render_flow_option_4">%1$s%2$s</string>
+    <string name="menu_night_mode_scheduled_option">%1$sScheduled (%2$s - %3$s)</string>
+    <string name="menu_night_mode_start_hour_option">Start Hour: %1$s</string>
+    <string name="menu_night_mode_end_hour_option">End Hour: %1$s</string>
 
     <!-- SharedMediaDialogs.kt -->
     <string name="menu_shared_media_dialogs_jump_to_message_in_chat">Jump to message in chat</string>

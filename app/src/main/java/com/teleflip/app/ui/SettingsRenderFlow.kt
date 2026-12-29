@@ -433,16 +433,26 @@ class SettingsRenderFlow(
             recreateInAppearanceCategory(R.id.btn_theme)
         }
 
-        // Night mode (parity §3.2): cycle Off / On / Auto like the
-        // theme button; stores the mode and recreates so
-        // ThemeApplier resolves the effective palette (Auto darkens
-        // a light palette 8 PM-7 AM). The manual palette choice is
-        // never rewritten, so Off restores it exactly.
-        btnNightMode?.text = str(R.string.ui_settings_night_mode, NightModePolicy.labelFor(ThemeApplier.currentNightModeId(activity)))
+        // Night mode (parity §3.2): opens a keypad menu with Off, On,
+        // System Default, Scheduled, and custom Start/End Hour pickers;
+        // stores the mode/schedule and recreates so ThemeApplier resolves
+        // the effective palette. The manual palette choice is never
+        // rewritten, so Off restores it exactly.
+        btnNightMode?.text =
+            str(
+                R.string.ui_settings_night_mode,
+                NightModePolicy.labelFor(
+                    id = ThemeApplier.currentNightModeId(activity),
+                    startHour = ThemeApplier.currentNightStartHour(activity),
+                    endHour = ThemeApplier.currentNightEndHour(activity),
+                ),
+            )
         btnNightMode?.setOnClickListener {
-            val next = NightModePolicy.next(ThemeApplier.currentNightModeId(activity))
-            ThemeApplier.storeNightMode(activity, next.id)
-            recreateInAppearanceCategory(R.id.btn_night_mode)
+            showNightModeSettingsDialog(
+                activity = activity,
+                onApplied = { recreateInAppearanceCategory(R.id.btn_night_mode) },
+                onCancel = { btnNightMode.post { btnNightMode.requestFocus() } },
+            )
         }
 
         // Font size (parity B6): cycle button like Theme — stores
