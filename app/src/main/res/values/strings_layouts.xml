@@ -666,6 +666,7 @@
     <string name="layout_view_settings_chat_cache_size_2_gb">💬 Chat Cache Size: 2 GB</string>
     <string name="layout_view_settings_save_media_to_downloads_off">📁 Save Media to Downloads: OFF</string>
     <string name="layout_view_settings_storage_usage">📊 Storage Usage</string>
+    <string name="layout_view_settings_network_usage">📶 Network Usage</string>
     <string name="layout_view_settings_clear_local_media_cache">🧹 Clear Local Media Cache</string>
     <string name="layout_view_settings_voice_model_not_downloaded">🎙️ Voice Model: Not downloaded</string>
     <string name="layout_view_settings_back_up_session">💾 Back Up Session</string>

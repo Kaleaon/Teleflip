@@ -532,6 +532,22 @@
     <string name="menu_storage_settings_dialogs_no_app_data_found">✓ No app data found</string>
     <string name="menu_storage_settings_dialogs_clear_all_media_in_chat">🧹 Clear All Media in Chat (%1$s)</string>
     <string name="menu_storage_settings_dialogs_clearing">⏳ Clearing %1$s...</string>
+    <string name="menu_network_usage_title">Network Usage</string>
+    <string name="menu_network_usage_loading">⏳ Loading network usage...</string>
+    <string name="menu_network_usage_loading_subtitle">Reading data counters...</string>
+    <string name="menu_network_usage_load_error">Unable to load network usage</string>
+    <string name="menu_network_usage_hint">D-pad or 1–%1$d to select · OK for breakdown</string>
+    <string name="menu_network_usage_open">Open</string>
+    <string name="menu_network_usage_reset_title">Reset Statistics</string>
+    <string name="menu_network_usage_reset_subtitle">Clear all network counters</string>
+    <string name="menu_network_usage_reset_softkey">Reset</string>
+    <string name="menu_network_usage_reset_confirm_title">Reset Network Statistics?</string>
+    <string name="menu_network_usage_reset_confirm_message">Clear all sent and received data counters for Wi-Fi, Mobile Data, and Roaming?</string>
+    <string name="menu_network_usage_resetting_title">Resetting Statistics</string>
+    <string name="menu_network_usage_resetting_row">⏳ Resetting network counters...</string>
+    <string name="menu_network_usage_reset_success">Network statistics reset</string>
+    <string name="menu_network_usage_reset_error">Unable to reset network statistics</string>
+    <string name="menu_network_usage_no_data">No data recorded for this network</string>
 
     <!-- StoriesDialogs.kt -->
     <string name="menu_stories_dialogs_post_a_story">➕ Post a story</string>

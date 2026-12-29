@@ -355,6 +355,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_chat_cache_size,
                     R.id.btn_save_to_gallery,
                     R.id.btn_storage_usage,
+                    R.id.btn_network_usage,
                     R.id.btn_clear_cache,
                     R.id.btn_voice_model,
                 )
