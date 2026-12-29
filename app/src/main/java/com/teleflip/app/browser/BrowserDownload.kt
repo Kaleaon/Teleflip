@@ -2578,6 +2578,37 @@ private val mimeExtensions =
         "application/vnd.olpc-sugar" to "xo",
         "application/vnd.oma.dd2+xml" to "dd2",
         "application/vnd.onepager" to "tam",
+        // The next application companions: a OnePager
+        // tamp, tamx, tat, tatp or tatx, OpenEye OEB, OSA
+        // NetDeploy, OSGeo MapGuide package, OSGi
+        // deployment package or subsystem, OXLI countgraph,
+        // Palm, Panoply, PatentDive, Pawaafile, PG format
+        // or osasli, PiAccess application licence, Picsel,
+        // PMI widget, PocketLearn, or PowerBuilder file
+        // named without an extension saved extensionless,
+        // and nothing opens it by extension.
+        "application/vnd.onepagertamp" to "tamp",
+        "application/vnd.onepagertamx" to "tamx",
+        "application/vnd.onepagertat" to "tat",
+        "application/vnd.onepagertatp" to "tatp",
+        "application/vnd.onepagertatx" to "tatx",
+        "application/vnd.openeye.oeb" to "oeb",
+        "application/vnd.osa.netdeploy" to "ndc",
+        "application/vnd.osgeo.mapguide.package" to "mgp",
+        "application/vnd.osgi.dp" to "dp",
+        "application/vnd.osgi.subsystem" to "esa",
+        "application/vnd.oxli.countgraph" to "oxlicg",
+        "application/vnd.palm" to "pdb",
+        "application/vnd.panoply" to "plp",
+        "application/vnd.patentdive" to "dive",
+        "application/vnd.pawaafile" to "paw",
+        "application/vnd.pg.format" to "str",
+        "application/vnd.pg.osasli" to "ei6",
+        "application/vnd.piaccess.application-licence" to "pil",
+        "application/vnd.picsel" to "efif",
+        "application/vnd.pmi.widget" to "wg",
+        "application/vnd.pocketlearn" to "plf",
+        "application/vnd.powerbuilder6" to "pbd",
     )
 
 /**
