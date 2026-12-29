@@ -83,6 +83,9 @@ object BrowserDownload {
             "properties",
             "webmanifest",
             "musicxml",
+            "keynote",
+            "numbers",
+            "gnumeric",
         )
 
     /**
@@ -1275,6 +1278,45 @@ private val mimeExtensions =
         "image/x-xwindowdump" to "xwd",
         "image/x-jng" to "jng",
         "image/x-jg" to "art",
+        // The rest of the office family beside the
+        // common documents above: an OpenDocument
+        // database, chart, image, master or web document
+        // or its template, an Apple Pages, Numbers or
+        // Keynote file, an XPS page, a WordPerfect,
+        // AbiWord or Gnumeric file, a compiled help,
+        // project or theme file, or a macro-enabled
+        // add-in, slide or template named without an
+        // extension saved extensionless, and nothing
+        // opens it by extension. The macro-enabled
+        // spellings are keyed lowercase because the
+        // lookup lowercases the type it is handed, and
+        // the long keynote, numbers and gnumeric
+        // extensions join the long real extensions
+        // above so a name carrying one gains no second.
+        "application/vnd.oasis.opendocument.base" to "odb",
+        "application/vnd.oasis.opendocument.chart" to "odc",
+        "application/vnd.oasis.opendocument.chart-template" to "otc",
+        "application/vnd.oasis.opendocument.image" to "odi",
+        "application/vnd.oasis.opendocument.image-template" to "oti",
+        "application/vnd.oasis.opendocument.text-master" to "odm",
+        "application/vnd.oasis.opendocument.text-master-template" to "otm",
+        "application/vnd.oasis.opendocument.text-web" to "oth",
+        "application/vnd.apple.pages" to "pages",
+        "application/vnd.apple.numbers" to "numbers",
+        "application/vnd.apple.keynote" to "keynote",
+        "application/vnd.ms-xpsdocument" to "xps",
+        "application/oxps" to "oxps",
+        "application/vnd.wordperfect" to "wpd",
+        "application/x-abiword" to "abw",
+        "application/x-gnumeric" to "gnumeric",
+        "application/vnd.ms-htmlhelp" to "chm",
+        "application/vnd.ms-project" to "mpp",
+        "application/vnd.ms-officetheme" to "thmx",
+        "application/vnd.openxmlformats-officedocument.presentationml.slide" to "sldx",
+        "application/vnd.ms-excel.addin.macroenabled.12" to "xlam",
+        "application/vnd.ms-powerpoint.addin.macroenabled.12" to "ppam",
+        "application/vnd.ms-powerpoint.slide.macroenabled.12" to "sldm",
+        "application/vnd.ms-powerpoint.template.macroenabled.12" to "potm",
     )
 
 /**
