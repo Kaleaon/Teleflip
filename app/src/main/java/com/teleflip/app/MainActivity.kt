@@ -1917,6 +1917,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     override fun updateActiveCallOverlay() {
                         this@MainActivity.updateActiveCallOverlay()
                     }
+
+                    override fun lockAppNow() {
+                        this@MainActivity.lockAppNow()
+                    }
                 },
             tabs =
                 object : ChatListRenderTabs {
@@ -2754,6 +2758,8 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             override fun openBrowser() = this@MainActivity.openBrowser()
 
                             override fun showImageBrowser() = this@MainActivity.showImageBrowser()
+
+                            override fun lockAppNow() = this@MainActivity.lockAppNow()
                         },
                     chat =
                         object : ChatListChatHost {
@@ -4255,6 +4261,13 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 }
             },
         )
+
+    internal fun lockAppNow() {
+        if (!PasscodeManager.isEnabled(this)) return
+        commitActiveInputEngines()
+        PasscodeManager.lock()
+        passcodeLockDialogs.showPasscodeUnlockScreen()
+    }
 
     private fun navigateTo(
         targetScreen: Screen,
