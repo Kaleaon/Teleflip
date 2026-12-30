@@ -790,27 +790,38 @@ object StorageManager {
 
     fun isSaveToDownloadsEnabled(context: Context): Boolean = getAutoSaveGalleryConfig(context).isAnyEnabled()
 
-    fun setSaveToDownloadsEnabled(context: Context, enabled: Boolean) =
-        setAutoSaveGalleryConfig(context, AutoSaveGalleryPolicy.migrateLegacyEnabled(enabled), markPendingSync = true)
+    fun setSaveToDownloadsEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) = setAutoSaveGalleryConfig(context, AutoSaveGalleryPolicy.migrateLegacyEnabled(enabled), markPendingSync = true)
 
     fun getAutoSaveGalleryConfig(context: Context): AutoSaveGalleryConfig =
         cachedAutoSaveGalleryConfig ?: AutoSaveGalleryPolicy.readConfig(getPrefs(context), PREF_SAVE_TO_DOWNLOADS).also {
             cachedAutoSaveGalleryConfig = it
         }
 
-    fun setAutoSaveGalleryConfig(context: Context, config: AutoSaveGalleryConfig, markPendingSync: Boolean = true) {
+    fun setAutoSaveGalleryConfig(
+        context: Context,
+        config: AutoSaveGalleryConfig,
+        markPendingSync: Boolean = true,
+    ) {
         val prefs = getPrefs(context)
         AutoSaveGalleryPolicy.writeConfig(prefs, config, PREF_SAVE_TO_DOWNLOADS)
         AutoSaveGalleryPolicy.setPendingSync(prefs, markPendingSync)
         cachedAutoSaveGalleryConfig = config
     }
 
-    fun updateAutoSaveGalleryConfig(context: Context, transform: (AutoSaveGalleryConfig) -> AutoSaveGalleryConfig): AutoSaveGalleryConfig =
-        transform(getAutoSaveGalleryConfig(context)).also { setAutoSaveGalleryConfig(context, it, true) }
+    fun updateAutoSaveGalleryConfig(
+        context: Context,
+        transform: (AutoSaveGalleryConfig) -> AutoSaveGalleryConfig,
+    ): AutoSaveGalleryConfig = transform(getAutoSaveGalleryConfig(context)).also { setAutoSaveGalleryConfig(context, it, true) }
 
     fun hasPendingAutoSaveSync(context: Context): Boolean = AutoSaveGalleryPolicy.hasPendingSync(getPrefs(context))
 
-    fun setPendingAutoSaveSync(context: Context, pending: Boolean) = AutoSaveGalleryPolicy.setPendingSync(getPrefs(context), pending)
+    fun setPendingAutoSaveSync(
+        context: Context,
+        pending: Boolean,
+    ) = AutoSaveGalleryPolicy.setPendingSync(getPrefs(context), pending)
 }
 
 private class ActiveNetworkTypeCache {
