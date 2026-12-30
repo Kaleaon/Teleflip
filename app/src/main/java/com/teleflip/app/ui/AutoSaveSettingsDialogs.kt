@@ -30,6 +30,7 @@ class AutoSaveSettingsDialogs(
     private val requestPublicDownloadsPermission: () -> Unit,
 ) {
     fun showSaveToDownloadsDialog(onChanged: () -> Unit) {
+        if (BaseDialog.isAnyShowing()) return
         if (!telegramManager.isAutoSaveSynced()) {
             telegramManager.fetchAutoSaveSettings { ok ->
                 if (ok) onChanged()
@@ -91,13 +92,17 @@ class AutoSaveSettingsDialogs(
                     showSaveToDownloadsDialog(onChanged)
                 },
             )
-        val dialog =
+        lateinit var dialog: OptionsMenuDialog
+        dialog =
             OptionsMenuDialog(
                 context = activity,
                 title = "Save to Downloads",
                 options = options,
                 leftLabel = "Sync",
                 onLeft = {
+                    // Slice 1014: dismiss before the async fetch, or
+                    // the callback re-show stacks over this dialog.
+                    dialog.dismiss()
                     telegramManager.fetchAutoSaveSettings { ok ->
                         val msg = if (ok) "Synced Save to Downloads with Telegram" else "Offline — changes saved locally"
                         notify(msg, !ok)

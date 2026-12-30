@@ -135,7 +135,13 @@ class TelegramFeatureMenus(
         options: List<MenuOption>,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        if (options.isEmpty()) notify("No items available", false) else OptionsMenuDialog(activity, title, options).show()
+        // Slice 1014: async menu callbacks must not stack over a
+        // dialog already showing; sync chains dismiss first.
+        if (options.isEmpty()) {
+            notify("No items available", false)
+        } else {
+            OptionsMenuDialog(activity, title, options).showIfNoDialogShowing()
+        }
     }
 
     private fun input(
@@ -155,7 +161,7 @@ class TelegramFeatureMenus(
             submitLabel = submitLabel,
             numeric = numeric,
             onSubmit = action,
-        ).show()
+        ).showIfNoDialogShowing()
     }
 
     private fun confirm(

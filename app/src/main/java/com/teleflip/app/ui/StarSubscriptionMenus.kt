@@ -389,7 +389,7 @@ class StarSubscriptionMenus(
         if (options.isEmpty()) {
             notify("No items available", false)
         } else {
-            OptionsMenuDialog(activity, title, options, initialPage = initialPage).show()
+            OptionsMenuDialog(activity, title, options, initialPage = initialPage).showIfNoDialogShowing()
         }
     }
 

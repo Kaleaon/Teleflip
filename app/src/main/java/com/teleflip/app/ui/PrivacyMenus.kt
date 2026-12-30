@@ -123,7 +123,7 @@ class PrivacyMenus(
                     )
                 },
             )
-        OptionsMenuDialog(context = activity, title = "Archive Settings", options = options, onCancel = { open() }).show()
+        OptionsMenuDialog(context = activity, title = "Archive Settings", options = options, onCancel = { open() }).showIfNoDialogShowing()
     }
 
     fun toggleArchiveAndMuteNonContacts(
@@ -295,7 +295,7 @@ class PrivacyMenus(
             title = category.name,
             options = options,
             onCancel = { open() },
-        ).show()
+        ).showIfNoDialogShowing()
     }
 
     internal fun buildCategoryDetailOptions(
@@ -381,7 +381,7 @@ class PrivacyMenus(
             title = "Account auto-delete (${PrivacyRulePolicy.formatTtl(currentDays)})",
             options = options,
             onCancel = onCancel,
-        ).show()
+        ).showIfNoDialogShowing()
     }
 
     private fun saveAccountTtl(
@@ -447,7 +447,7 @@ class PrivacyMenus(
         ).apply {
             secondaryHint = "Applies to all new private chats and groups you create."
             initialFocusIndex = presets.indexOfFirst { it.seconds == currentSeconds }.takeIf { it >= 0 } ?: 0
-        }.show()
+        }.showIfNoDialogShowing()
     }
 
     private fun saveDefaultAutoDeleteTimer(
@@ -641,7 +641,7 @@ class PrivacyMenus(
                     initialPage = page,
                     onCancel = { showCategoryDetail(category, config) },
                 )
-            dialog.show()
+            dialog.showIfNoDialogShowing()
         }
 
         renderPage(0)

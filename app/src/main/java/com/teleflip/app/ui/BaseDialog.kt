@@ -106,6 +106,7 @@ abstract class BaseDialog(
 
     override fun show() {
         context.findDialogHost()?.dialogFocusFlow?.captureFocusForDialog()
+        stackGuard.register(this)
         super.show()
     }
 
@@ -156,8 +157,19 @@ abstract class BaseDialog(
     }
 
     override fun dismiss() {
+        stackGuard.unregister(this)
         commitAllKeypadEngines()
         super.dismiss()
+    }
+
+    companion object {
+        // Slice 1014: every showing dialog registers here so async
+        // Settings callbacks can refuse to stack over a dialog the
+        // user is already looking at (see DialogStackGuard).
+        private val stackGuard = DialogStackGuard()
+
+        /** True while any BaseDialog is showing. */
+        fun isAnyShowing(): Boolean = stackGuard.isAnyShowing()
     }
 
     override fun setCancelable(flag: Boolean) {
@@ -342,4 +354,17 @@ abstract class BaseDialog(
     protected fun isBackOrRightSoftKey(keyCode: Int): Boolean = SoftkeyUtils.isBackOrSoftRightKey(keyCode)
 
     protected fun isCenterKey(keyCode: Int): Boolean = SoftkeyUtils.isCenterKey(keyCode)
+}
+
+/**
+ * Shows this dialog only when no dialog is already showing; returns
+ * whether it showed. Async callbacks (Settings loads, return-to-list
+ * paths) use this instead of [BaseDialog.show] so a late callback
+ * never stacks over the dialog the user opened while waiting
+ * (slice 1014). Synchronous nested dialogs keep plain show().
+ */
+fun BaseDialog.showIfNoDialogShowing(): Boolean {
+    if (BaseDialog.isAnyShowing()) return false
+    show()
+    return true
 }

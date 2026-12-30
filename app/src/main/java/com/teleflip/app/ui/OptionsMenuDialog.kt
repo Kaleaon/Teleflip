@@ -342,15 +342,17 @@ class OptionsMenuDialog(
                 }
             },
             onRight = {
-                onCancel?.invoke()
+                // Dismiss first (slice 1014): onCancel often re-shows
+                // the parent menu, which the stack guard must admit.
                 dismiss()
+                onCancel?.invoke()
             },
         )
     }
 
     override fun handleBackPress() {
-        onCancel?.invoke()
         dismiss()
+        onCancel?.invoke()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

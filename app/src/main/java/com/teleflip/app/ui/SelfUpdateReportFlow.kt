@@ -46,6 +46,10 @@ class SelfUpdateReportFlow(
     // released on dismiss; the active reference lets teardown
     // dismiss it instead of leaking a window across a recreate.
     private val updateDialogGate = UpdateDialogGate()
+
+    // Slice 1014: one bug-report send at a time; repeat Settings
+    // taps queued a mail composer + confirm dialog per tap.
+    private val bugReportSendInFlight = AtomicBoolean(false)
     private var activeUpdateDialog: UpdateDialog? = null
 
     // Bug-report auto-send (queue item 6, spec step 3): queued
@@ -246,11 +250,16 @@ class SelfUpdateReportFlow(
      * same as "Not yet" — nothing is dropped unless he taps "Yes, sent".
      */
     fun sendOldestQueuedReport(onDone: (() -> Unit)? = null) {
+        if (!bugReportSendInFlight.compareAndSet(false, true)) return
         activity.lifecycleScope.launch(Dispatchers.IO) {
             val report = AdbReporter.oldestPendingReport()
             withContext(Dispatchers.Main) {
-                if (activity.isFinishing || activity.isDestroyed) return@withContext
+                if (activity.isFinishing || activity.isDestroyed) {
+                    bugReportSendInFlight.set(false)
+                    return@withContext
+                }
                 if (report == null) {
+                    bugReportSendInFlight.set(false)
                     notify("No bug reports queued.", false)
                     onDone?.invoke()
                     return@withContext
@@ -262,29 +271,43 @@ class SelfUpdateReportFlow(
                             title = "Bug reports",
                             message = "No email app found on this phone — the report stays queued.",
                         ),
-                    ).show()
+                    ).showIfNoDialogShowing()
+                    bugReportSendInFlight.set(false)
                     onDone?.invoke()
                     return@withContext
                 }
-                PromptDialog(
-                    activity,
-                    PromptSpec(
-                        title = "Bug reports",
-                        message = "Did the email send?",
-                        positive =
-                            PromptAction("Yes, sent") {
-                                activity.lifecycleScope.launch(Dispatchers.IO) {
-                                    AdbReporter.dropReport(report.id)
-                                    withContext(Dispatchers.Main) {
-                                        notify("Bug report sent — thanks.", false)
-                                        onDone?.invoke()
+                val confirmShown =
+                    PromptDialog(
+                        activity,
+                        PromptSpec(
+                            title = "Bug reports",
+                            message = "Did the email send?",
+                            positive =
+                                PromptAction("Yes, sent") {
+                                    activity.lifecycleScope.launch(Dispatchers.IO) {
+                                        AdbReporter.dropReport(report.id)
+                                        withContext(Dispatchers.Main) {
+                                            bugReportSendInFlight.set(false)
+                                            notify("Bug report sent — thanks.", false)
+                                            onDone?.invoke()
+                                        }
                                     }
-                                }
+                                },
+                            negative =
+                                PromptAction("Not yet") {
+                                    bugReportSendInFlight.set(false)
+                                    onDone?.invoke()
+                                },
+                            onCancel = {
+                                bugReportSendInFlight.set(false)
+                                onDone?.invoke()
                             },
-                        negative = PromptAction("Not yet") { onDone?.invoke() },
-                        onCancel = { onDone?.invoke() },
-                    ),
-                ).show()
+                        ),
+                    ).showIfNoDialogShowing()
+                if (!confirmShown) {
+                    bugReportSendInFlight.set(false)
+                    onDone?.invoke()
+                }
             }
         }
     }

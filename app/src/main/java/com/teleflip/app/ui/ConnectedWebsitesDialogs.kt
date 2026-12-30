@@ -46,7 +46,7 @@ class ConnectedWebsitesDialogs(
                 negative = PromptAction("Back") { restoreSettingsButtonFocus() },
                 onCancel = { restoreSettingsButtonFocus() },
             ),
-        ).show()
+        ).showIfNoDialogShowing()
     }
 
     private fun showWebsitesListDialog(websites: List<ConnectedWebsiteModel>) {
@@ -77,7 +77,7 @@ class ConnectedWebsitesDialogs(
             title = "Connected Websites (${websites.size})",
             options = options,
             onCancel = { restoreSettingsButtonFocus() },
-        ).show()
+        ).showIfNoDialogShowing()
     }
 
     private fun confirmDisconnectWebsite(website: ConnectedWebsiteModel) {
