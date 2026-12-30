@@ -244,6 +244,48 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun mappedUserErrorsAreExpectedAndNotReported() {
+        // Slice 1007 audit: formatUserError already maps these
+        // ordinary server answers to plain guidance, but classify
+        // left them UNEXPECTED, so the generic error branch filed
+        // a bug report for a wrong login code, a too-long message,
+        // an expired invite, and the like. Popup stays; report goes.
+        val messages =
+            listOf(
+                "PHONE_CODE_INVALID",
+                "PASSWORD_HASH_INVALID",
+                "SESSION_PASSWORD_NEEDED",
+                "USER_PRIVACY_RESTRICTED",
+                "PEER_FLOOD",
+                "CHAT_SEND_PHOTOS_FORBIDDEN",
+                "CHAT_WRITE_FORBIDDEN",
+                "MESSAGE_TOO_LONG",
+                "MESSAGE_EDIT_TIME_EXPIRED",
+                "INVITE_HASH_EXPIRED",
+                "USER_ALREADY_PARTICIPANT",
+                "CHANNELS_TOO_MUCH",
+                "PREMIUM_ACCOUNT_REQUIRED",
+                "FILE_REFERENCE_EXPIRED",
+                "USERNAME_INVALID",
+            )
+        for (message in messages) {
+            val kind = TdlibErrorPolicy.classify(400, message)
+            assertEquals(message, TdlibErrorPolicy.Kind.EXPECTED_USER, kind)
+            assertFalse(message, TdlibErrorPolicy.shouldReport(kind))
+        }
+        // The same phrase on a server-fault code, and an unmapped
+        // 400, still report.
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "MESSAGE_TOO_LONG"),
+        )
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(400, "SOME_NEW_CODE"),
+        )
+    }
+
+    @Test
     fun formatUserErrorMasksUnknownProtocolTokensAndTechnicalStrings() {
         val unknownToken = TdlibErrorPolicy.formatUserError(400, "CUSTOM_TDLIB_ERROR")
         assertEquals(TdlibErrorPolicy.DEFAULT_USER_ERROR, unknownToken)
