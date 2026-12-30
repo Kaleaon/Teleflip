@@ -35,4 +35,27 @@ class ProxyFailoverReportTest {
             source.contains("reportWarning(tag, \"Proxy failover failed"),
         )
     }
+
+    @Test
+    fun savedProxyApplyFailureFilesNoBugReport() {
+        // Slice 1012: applySavedProxy runs on every client creation,
+        // so a saved proxy TDLib rejects (bad secret, dead server,
+        // parameters not set yet) filed an ERROR bug report on every
+        // startup. That is a config/network condition the proxy
+        // settings already surface, not an app fault.
+        val source =
+            listOf(
+                File("src/main/java/com/teleflip/app/telegram/ProxyFlow.kt"),
+                File("app/src/main/java/com/teleflip/app/telegram/ProxyFlow.kt"),
+                File("../app/src/main/java/com/teleflip/app/telegram/ProxyFlow.kt"),
+            ).first { it.exists() }.readText()
+        assertFalse(
+            "Saved-proxy apply failure must not file an ERROR bug report",
+            source.contains("reportError(tag, \"Failed to apply saved proxy"),
+        )
+        assertTrue(
+            "Saved-proxy apply failure should log a warning instead",
+            source.contains("reportWarning(tag, \"Failed to apply saved proxy"),
+        )
+    }
 }

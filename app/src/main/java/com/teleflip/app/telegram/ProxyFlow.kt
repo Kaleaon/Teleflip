@@ -68,7 +68,7 @@ class ProxyFlow(
                     )
                 }
             } catch (e: Exception) {
-                com.teleflip.app.report.AdbReporter.reportError(tag, "Failed to apply saved proxy: ${e.message}")
+                com.teleflip.app.report.AdbReporter.reportWarning(tag, "Failed to apply saved proxy: ${e.message}")
             }
         }
     }
