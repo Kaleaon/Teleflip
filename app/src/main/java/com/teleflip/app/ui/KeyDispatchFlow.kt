@@ -387,17 +387,7 @@ class KeyDispatchFlow(
      * non-fatally and consume the key. Any other
      * IllegalStateException is a real bug and still propagates.
      */
-    private fun dispatchToFocusedView(event: KeyEvent): Boolean =
-        try {
-            actions.superDispatch(event)
-        } catch (e: IllegalStateException) {
-            if (e.message?.contains("focus search") != true) throw e
-            com.teleflip.app.report.AdbReporter.reportWarning(
-                "KeyDispatch",
-                "Swallowed focus-search failure on key ${event.keyCode}: ${e.message}",
-            )
-            true
-        }
+    private fun dispatchToFocusedView(event: KeyEvent): Boolean = FocusSearchGuard.dispatch(event.keyCode) { actions.superDispatch(event) }
 
     /**
      * Call key while a call is live: accept an incoming call, or

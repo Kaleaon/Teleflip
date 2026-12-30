@@ -276,7 +276,7 @@ abstract class BaseDialog(
             }
             resolveKeypadEngine(event)?.handleKeyEvent(event.keyCode, event) == true -> true
             event.action == KeyEvent.ACTION_DOWN && handleDpadScrollKey(event.keyCode) -> true
-            else -> super.dispatchKeyEvent(event)
+            else -> FocusSearchGuard.dispatch(event.keyCode) { super.dispatchKeyEvent(event) }
         }
 
     override fun onKeyDown(
