@@ -11,6 +11,7 @@ import com.teleflip.app.report.ReportMailSender
 import com.teleflip.app.update.PackageManagerSignerChecker
 import com.teleflip.app.update.SystemUpdateInstaller
 import com.teleflip.app.update.UpdateCheck
+import com.teleflip.app.update.UpdateDialogGate
 import com.teleflip.app.update.UpdateManager
 import com.teleflip.app.update.UpdateState
 import com.teleflip.app.update.UpdateStore
@@ -37,6 +38,15 @@ class SelfUpdateReportFlow(
     // Self-update State (1.0.7): the daily worker's pending-update prompt
     // shows once per launch, never on every return to the chat list.
     private var pendingUpdatePromptShown = false
+
+    // Slice 1013: one update dialog at a time, whichever path asks.
+    // Neither show path checked for an already-showing dialog, so
+    // repeated triggers stacked copies down the screen (Joe's
+    // Dec 30 2026 photo). The gate is acquired before show() and
+    // released on dismiss; the active reference lets teardown
+    // dismiss it instead of leaking a window across a recreate.
+    private val updateDialogGate = UpdateDialogGate()
+    private var activeUpdateDialog: UpdateDialog? = null
 
     // Bug-report auto-send (queue item 6, spec step 3): queued
     // reports flush silently at launch and when connectivity returns
@@ -143,9 +153,28 @@ class SelfUpdateReportFlow(
         pendingUpdatePromptShown = true
         val info = UpdateStore.pendingUpdate(activity) ?: return
         if (!UpdateCheck.isUpdateAvailable(info, BuildConfig.VERSION_CODE)) return
-        val dialog = newUpdateDialog(updateManager())
-        dialog.show()
+        val dialog = showSingleUpdateDialog(updateManager()) ?: return
         dialog.render(UpdateState.UpdateAvailable(info))
+    }
+
+    /**
+     * Shows the update dialog only when none is already showing
+     * (slice 1013); returns null when one is, so the caller does
+     * nothing instead of stacking a second copy. Dismissing frees
+     * the slot, so a later manual check can show it again.
+     */
+    private fun showSingleUpdateDialog(manager: UpdateManager): UpdateDialog? {
+        if (!updateDialogGate.tryAcquire()) return null
+        val dialog = newUpdateDialog(manager)
+        activeUpdateDialog = dialog
+        dialog.setOnDismissListener {
+            if (activeUpdateDialog === dialog) {
+                activeUpdateDialog = null
+            }
+            updateDialogGate.release()
+        }
+        dialog.show()
+        return dialog
     }
 
     /**
@@ -192,6 +221,12 @@ class SelfUpdateReportFlow(
     }
 
     fun unregisterReportFlushNetworkCallback() {
+        // Slice 1013: never leak a showing update dialog across an
+        // activity recreate — a leaked window plus the recreated
+        // activity's fresh prompt is another stacked copy.
+        activeUpdateDialog?.dismiss()
+        activeUpdateDialog = null
+        updateDialogGate.release()
         try {
             reportFlushNetworkCallback?.let { reportFlushConnectivityManager?.unregisterNetworkCallback(it) }
         } catch (ignored: Throwable) {
@@ -263,8 +298,7 @@ class SelfUpdateReportFlow(
      */
     fun runManualUpdateCheck() {
         val manager = updateManager()
-        val dialog = newUpdateDialog(manager)
-        dialog.show()
+        val dialog = showSingleUpdateDialog(manager) ?: return
         dialog.render(UpdateState.Checking)
         activity.lifecycleScope.launch(Dispatchers.IO) {
             val state = manager.checkForUpdates()
