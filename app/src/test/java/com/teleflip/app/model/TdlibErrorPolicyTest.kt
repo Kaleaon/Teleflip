@@ -267,6 +267,9 @@ class TdlibErrorPolicyTest {
                 "PREMIUM_ACCOUNT_REQUIRED",
                 "FILE_REFERENCE_EXPIRED",
                 "USERNAME_INVALID",
+                // Slice 1008: blocked-by-user was the one mapped
+                // answer 1007 missed.
+                "USER_IS_BLOCKED",
             )
         for (message in messages) {
             val kind = TdlibErrorPolicy.classify(400, message)

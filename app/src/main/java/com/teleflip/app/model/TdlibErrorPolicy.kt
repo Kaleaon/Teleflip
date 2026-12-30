@@ -114,6 +114,11 @@ object TdlibErrorPolicy {
             "story_id_invalid",
             "chat_forwards_restricted",
             "story_cannot_be_forwarded",
+            // Slice 1008: the one mapped user-facing answer the
+            // 1007 audit missed — messaging someone who blocked
+            // the account is ordinary, popup only, no report.
+            // (Connection/init/lock mappings stay reportable.)
+            "user_is_blocked",
         )
 
     // Background-sweep answers: log-only, no popup either. Dec 20
