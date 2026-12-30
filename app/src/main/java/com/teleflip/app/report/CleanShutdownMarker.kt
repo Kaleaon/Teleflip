@@ -29,8 +29,12 @@ import kotlin.math.abs
  * background LMK reclaim). A marker last seen in the background
  * long before the next launch points at reclaim/force-stop; one
  * last seen in the foreground points at a foreground death. The
- * state is diagnostics only — it never changes whether a report
- * is owed. Legacy empty markers (pre-state builds) read as
+ * state never changes whether a report is owed, but since
+ * Dec 29, 2026 it sets the report's kind ([reportKindFor]):
+ * background / activity-destroyed endings are the expected
+ * Android Go reclaim / normal-exit shape and file as ERROR, so
+ * CRASH keeps meaning a foreground or startup death. Legacy
+ * empty markers (pre-state builds) read as
  * [STATE_UNKNOWN].
  *
  * Pure file operations, no Android classes, so the off-Gradle
@@ -117,7 +121,7 @@ object CleanShutdownMarker {
 
     /** What a found marker recorded about the previous run. */
     data class Finding(
-        /** True when a marker CRASH report is owed. */
+        /** True when a marker report is owed (kind per [reportKindFor]). */
         val reportOwed: Boolean,
         /** Last recorded lifecycle state, or [STATE_UNKNOWN]. */
         val lastState: String,
@@ -258,6 +262,23 @@ object CleanShutdownMarker {
         filesDir: File,
         coveringExitTimestamps: List<Long>,
     ): Boolean = inspect(filesDir, coveringExitTimestamps)?.reportOwed ?: false
+
+    /**
+     * The report kind for [finding] (Dec 29, 2026): a run last
+     * seen in the background or with its activity destroyed ended
+     * the way Android Go reclaim and normal exits end — dozens of
+     * identical CRASH reports on Joe's Schok proved that shape is
+     * noise, not a foreground death — so it files as
+     * [ReportKind.ERROR], still recorded and fingerprinted, just
+     * not a crash. Foreground, started (a startup death must stay
+     * loud), and unknown (legacy markers carry no state) stay
+     * [ReportKind.CRASH].
+     */
+    fun reportKindFor(finding: Finding): ReportKind =
+        when (finding.lastState) {
+            STATE_BACKGROUND, STATE_ACTIVITY_DESTROYED -> ReportKind.ERROR
+            else -> ReportKind.CRASH
+        }
 
     /**
      * Registers a cold-startup inspection gate synchronously before
