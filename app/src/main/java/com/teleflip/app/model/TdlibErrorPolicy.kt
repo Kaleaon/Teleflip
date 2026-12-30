@@ -66,6 +66,14 @@ object TdlibErrorPolicy {
     private val silentPhrases =
         listOf(
             "supergroup not found",
+            // Dec 10 2026, 1.1.5 on the Schok (issue #155): a
+            // query issued in the startup window before
+            // setTdlibParameters landed answered 400
+            // "Initialization parameters are needed" and filed an
+            // ERROR report. The client is still starting; the
+            // parameters call is already on its way, so this is
+            // log-only, never a report or a popup.
+            "initialization parameters are needed",
         )
 
     // Dec 24 2026, 1.2.3 on the Schok: code-500 "Request aborted"

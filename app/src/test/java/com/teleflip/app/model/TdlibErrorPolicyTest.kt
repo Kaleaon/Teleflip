@@ -99,6 +99,28 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun initializationParametersNeededIsSilent() {
+        // Dec 10 2026, 1.1.5 on the Schok (issue #155): a query
+        // issued in the startup window before setTdlibParameters
+        // landed filed an ERROR report. It is the client still
+        // starting, not a server fault — log only, no report, no
+        // popup. A familiar phrase on a server-fault code still
+        // reports.
+        val kind =
+            TdlibErrorPolicy.classify(
+                400,
+                "Initialization parameters are needed: call setTdlibParameters first",
+            )
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_SILENT, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertFalse(TdlibErrorPolicy.shouldPopup(kind))
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "Initialization parameters are needed"),
+        )
+    }
+
+    @Test
     fun anotherAuthorizationQueryIsExpectedAndNotReported() {
         // Dec 26 2026 login wedge: each retry after the auth
         // timeout filed an ERROR report for this 400. Expected
