@@ -149,6 +149,7 @@ abstract class BaseDialog(
     }
 
     override fun onStop() {
+        stackGuard.unregister(this)
         commitAllKeypadEngines()
         if (lifecycle.currentState != Lifecycle.State.INITIALIZED) {
             super.onStop()
@@ -162,14 +163,26 @@ abstract class BaseDialog(
         super.dismiss()
     }
 
+    override fun cancel() {
+        // Slice 1015: cancel() (back press, outside touch) bypasses
+        // the dismiss() override, so unregister here too or the
+        // stack guard stays wedged shut after the first cancel.
+        stackGuard.unregister(this)
+        super.cancel()
+    }
+
     companion object {
         // Slice 1014: every showing dialog registers here so async
         // Settings callbacks can refuse to stack over a dialog the
         // user is already looking at (see DialogStackGuard).
         private val stackGuard = DialogStackGuard()
 
-        /** True while any BaseDialog is showing. */
-        fun isAnyShowing(): Boolean = stackGuard.isAnyShowing()
+        /**
+         * True while any BaseDialog is showing. Entries whose
+         * dialog is no longer showing (cancelled, torn down with
+         * its activity) are pruned on read — see DialogStackGuard.
+         */
+        fun isAnyShowing(): Boolean = stackGuard.isAnyShowing { (it as? BaseDialog)?.isShowing == true }
     }
 
     override fun setCancelable(flag: Boolean) {

@@ -37,6 +37,22 @@ class DialogStackGuardTest {
     }
 
     @Test
+    fun staleEntriesArePrunedOnRead() {
+        // Slice 1015 regression (CI #3226): a dialog that left via
+        // cancel()/teardown never unregistered, wedging the guard
+        // shut for every later async show. Reading with a liveness
+        // check drops the stale entry and keeps the live one.
+        val guard = DialogStackGuard()
+        val cancelled = Any()
+        val live = Any()
+        guard.register(cancelled)
+        guard.register(live)
+        assertTrue(guard.isAnyShowing { it === live })
+        assertFalse(guard.isAnyShowing { false })
+        assertTrue(guard.canShowFromAsyncCallback())
+    }
+
+    @Test
     fun registerAndUnregisterAreIdempotent() {
         val guard = DialogStackGuard()
         val dialog = Any()

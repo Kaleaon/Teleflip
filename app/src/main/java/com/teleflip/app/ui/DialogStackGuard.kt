@@ -40,6 +40,21 @@ class DialogStackGuard {
     fun isAnyShowing(): Boolean = showing.isNotEmpty()
 
     /**
+     * True while at least one registered dialog is still showing,
+     * dropping entries [isStillShowing] reports gone. Slice 1015:
+     * dialogs leave by more paths than dismiss() — cancel() (back
+     * press, outside touch) and activity teardown never ran the
+     * dismiss unregister, so one cancelled dialog wedged the guard
+     * shut and every later async show dropped (CI #3226, 70 unit
+     * tests). Pruning on read makes the registry self-healing
+     * whichever exit path a dialog took.
+     */
+    fun isAnyShowing(isStillShowing: (Any) -> Boolean): Boolean {
+        showing.removeAll { !isStillShowing(it) }
+        return showing.isNotEmpty()
+    }
+
+    /**
      * True only when no dialog is up: an async callback may show
      * its dialog then, and must do nothing otherwise (the user is
      * already looking at a dialog; stacking is the bug).
