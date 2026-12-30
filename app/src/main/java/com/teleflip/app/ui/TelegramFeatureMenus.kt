@@ -135,12 +135,13 @@ class TelegramFeatureMenus(
         options: List<MenuOption>,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        // Slice 1014: async menu callbacks must not stack over a
-        // dialog already showing; sync chains dismiss first.
+        // Slice 1016: keyed by title — a repeat async menu replaces
+        // its earlier copy instead of stacking, while a nested menu
+        // with a different title stacks over its parent.
         if (options.isEmpty()) {
             notify("No items available", false)
         } else {
-            OptionsMenuDialog(activity, title, options).showIfNoDialogShowing()
+            OptionsMenuDialog(activity, title, options).showSingleInstance("feature-menu:$title")
         }
     }
 
@@ -161,7 +162,7 @@ class TelegramFeatureMenus(
             submitLabel = submitLabel,
             numeric = numeric,
             onSubmit = action,
-        ).showIfNoDialogShowing()
+        ).showIfKeyNotShowing("feature-input:$title")
     }
 
     private fun confirm(

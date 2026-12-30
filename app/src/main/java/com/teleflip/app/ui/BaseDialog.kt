@@ -172,17 +172,23 @@ abstract class BaseDialog(
     }
 
     companion object {
-        // Slice 1014: every showing dialog registers here so async
-        // Settings callbacks can refuse to stack over a dialog the
-        // user is already looking at (see DialogStackGuard).
+        // Slices 1014-1016: every showing dialog registers here so
+        // keyed async shows can replace their own earlier copy
+        // instead of stacking duplicates (see DialogStackGuard).
         private val stackGuard = DialogStackGuard()
 
-        /**
-         * True while any BaseDialog is showing. Entries whose
-         * dialog is no longer showing (cancelled, torn down with
-         * its activity) are pruned on read — see DialogStackGuard.
-         */
-        fun isAnyShowing(): Boolean = stackGuard.isAnyShowing { (it as? BaseDialog)?.isShowing == true }
+        /** Live dialog registered under [key], stale entries pruned. */
+        internal fun dialogForKey(key: String): BaseDialog? {
+            val live = stackGuard.dialogForKey(key) { (it as? BaseDialog)?.isShowing == true }
+            return live as? BaseDialog
+        }
+
+        internal fun registerKey(
+            key: String,
+            dialog: BaseDialog,
+        ) {
+            stackGuard.register(key, dialog)
+        }
     }
 
     override fun setCancelable(flag: Boolean) {
@@ -370,14 +376,35 @@ abstract class BaseDialog(
 }
 
 /**
- * Shows this dialog only when no dialog is already showing; returns
- * whether it showed. Async callbacks (Settings loads, return-to-list
- * paths) use this instead of [BaseDialog.show] so a late callback
- * never stacks over the dialog the user opened while waiting
- * (slice 1014). Synchronous nested dialogs keep plain show().
+ * Shows this dialog as the single instance for [key]: a live dialog
+ * already registered under the same key is dismissed first, so
+ * repeat taps / async callbacks can never pile copies of the same
+ * dialog, and a refresh re-show replaces its stale predecessor.
+ * A different key stacks legitimately over its parent (slice 1016;
+ * slice 1014's drop-while-any-dialog-showing broke those flows).
+ * Returns whether it showed.
  */
-fun BaseDialog.showIfNoDialogShowing(): Boolean {
-    if (BaseDialog.isAnyShowing()) return false
+fun BaseDialog.showSingleInstance(key: String): Boolean {
+    val existing = BaseDialog.dialogForKey(key)
+    if (existing === this) {
+        if (!isShowing) show()
+        return true
+    }
+    existing?.dismiss()
+    BaseDialog.registerKey(key, this)
+    show()
+    return true
+}
+
+/**
+ * Shows this dialog only when no live dialog is registered under
+ * [key]; returns whether it showed. For text inputs, whose
+ * dismiss() reports a cancel: a duplicate async input is dropped
+ * instead of replacing the one the user may already be typing in.
+ */
+fun BaseDialog.showIfKeyNotShowing(key: String): Boolean {
+    if (BaseDialog.dialogForKey(key) != null) return false
+    BaseDialog.registerKey(key, this)
     show()
     return true
 }

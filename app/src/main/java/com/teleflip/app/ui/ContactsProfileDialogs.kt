@@ -55,7 +55,6 @@ class ContactsProfileDialogs(
     private val host: ContactsProfileHost,
 ) {
     fun showContactsMenu() {
-        if (BaseDialog.isAnyShowing()) return
         commitInputEngines()
         showOutcomeMenuDialog(
             activity = activity,
@@ -464,7 +463,7 @@ class ContactsProfileDialogs(
                     }
                 }
             }
-        }.showIfNoDialogShowing()
+        }.showIfKeyNotShowing("change-phone-code")
     }
 
     private fun showChangePhoneCodeRetry(
@@ -498,7 +497,7 @@ class ContactsProfileDialogs(
             activity,
             UserErrorFormatter.formatCallbackError(error, "That code did not work."),
             options,
-        ).showIfNoDialogShowing()
+        ).showSingleInstance("change-phone-retry")
     }
 
     fun showEditProfileMenu() {
@@ -524,7 +523,6 @@ class ContactsProfileDialogs(
     }
 
     fun showActiveSessionsMenu() {
-        if (BaseDialog.isAnyShowing()) return
         commitInputEngines()
         showOutcomeMenuDialog(
             activity = activity,

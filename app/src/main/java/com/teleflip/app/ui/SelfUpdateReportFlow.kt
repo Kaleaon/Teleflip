@@ -271,7 +271,7 @@ class SelfUpdateReportFlow(
                             title = "Bug reports",
                             message = "No email app found on this phone — the report stays queued.",
                         ),
-                    ).showIfNoDialogShowing()
+                    ).showSingleInstance("bug-report-prompt")
                     bugReportSendInFlight.set(false)
                     onDone?.invoke()
                     return@withContext
@@ -303,7 +303,7 @@ class SelfUpdateReportFlow(
                                 onDone?.invoke()
                             },
                         ),
-                    ).showIfNoDialogShowing()
+                    ).showSingleInstance("bug-report-prompt")
                 if (!confirmShown) {
                     bugReportSendInFlight.set(false)
                     onDone?.invoke()

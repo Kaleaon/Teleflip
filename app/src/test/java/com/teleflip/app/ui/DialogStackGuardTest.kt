@@ -2,54 +2,64 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Slice 1014 regression: Settings async loads (Connected Websites,
- * Two-Step, privacy pickers) stacked a dialog per repeat tap, and
- * async return callbacks stacked over dialogs opened meanwhile.
- * An async show is admitted only while no dialog is showing.
+ * Slice 1016 regression: slice 1014 admitted an async dialog only
+ * while no dialog was showing, which dropped legitimate result /
+ * refresh dialogs shown over a still-open parent (CI #3226/#3227,
+ * 70 unit tests). The guard is keyed by dialog identity instead:
+ * same key = single instance, different key = stacks over parent.
  */
 class DialogStackGuardTest {
     @Test
-    fun asyncShowAdmittedOnlyWhileNothingShowing() {
+    fun sameKeyResolvesToTheShowingInstance() {
         val guard = DialogStackGuard()
-        val dialog = Any()
-        assertTrue(guard.canShowFromAsyncCallback())
-        guard.register(dialog)
-        assertTrue(guard.isAnyShowing())
-        assertFalse(guard.canShowFromAsyncCallback())
+        val first = Any()
+        guard.register("connected-websites", first)
+        assertEquals(first, guard.dialogForKey("connected-websites") { true })
+        // A nested dialog under a different key is not blocked by it.
+        assertNull(guard.dialogForKey("feature-menu:Seen by (2)") { true })
     }
 
     @Test
-    fun dismissReopensTheAsyncSlot() {
+    fun reregisteringAKeyReplacesTheInstance() {
         val guard = DialogStackGuard()
-        val first = Any()
-        val second = Any()
-        guard.register(first)
-        guard.register(second)
-        guard.unregister(first)
-        assertFalse(guard.canShowFromAsyncCallback())
-        guard.unregister(second)
-        assertTrue(guard.canShowFromAsyncCallback())
+        val stale = Any()
+        val fresh = Any()
+        guard.register("privacy-archive", stale)
+        guard.register("privacy-archive", fresh)
+        assertEquals(fresh, guard.dialogForKey("privacy-archive") { true })
+    }
+
+    @Test
+    fun unregisterClearsTheKey() {
+        val guard = DialogStackGuard()
+        val dialog = Any()
+        guard.register("notifications-sounds", dialog)
+        guard.unregister(dialog)
+        assertNull(guard.dialogForKey("notifications-sounds") { true })
+        assertFalse(guard.isAnyShowing())
     }
 
     @Test
     fun staleEntriesArePrunedOnRead() {
-        // Slice 1015 regression (CI #3226): a dialog that left via
-        // cancel()/teardown never unregistered, wedging the guard
-        // shut for every later async show. Reading with a liveness
-        // check drops the stale entry and keeps the live one.
+        // A dialog that left via cancel()/teardown never
+        // unregistered; reading with a liveness check drops the
+        // stale entry and keeps the live one.
         val guard = DialogStackGuard()
         val cancelled = Any()
         val live = Any()
-        guard.register(cancelled)
-        guard.register(live)
+        guard.register("cancelled", cancelled)
+        guard.register("live", live)
+        assertNull(guard.dialogForKey("cancelled") { it === live })
+        assertEquals(live, guard.dialogForKey("live") { it === live })
         assertTrue(guard.isAnyShowing { it === live })
         assertFalse(guard.isAnyShowing { false })
-        assertTrue(guard.canShowFromAsyncCallback())
     }
 
     @Test
@@ -62,6 +72,6 @@ class DialogStackGuardTest {
         guard.unregister(dialog)
         assertFalse(guard.isAnyShowing())
         guard.unregister(dialog)
-        assertTrue(guard.canShowFromAsyncCallback())
+        assertNull(guard.dialogForKey("anything") { true })
     }
 }

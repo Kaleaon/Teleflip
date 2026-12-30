@@ -347,7 +347,7 @@ class TwoStepMenus(
             initialMode = initialMode,
             autofillPurpose = autofillPurpose,
             onSubmit = action,
-        ).showIfNoDialogShowing()
+        ).showIfKeyNotShowing("twostep-input:$title")
     }
 
     companion object {

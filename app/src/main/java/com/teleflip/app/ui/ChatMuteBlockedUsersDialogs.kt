@@ -88,7 +88,7 @@ class ChatMuteBlockedUsersDialogs(
                         confirmResetAllNotifications()
                     },
                 )
-        OptionsMenuDialog(activity, "Notifications & Sounds", options).showIfNoDialogShowing()
+        OptionsMenuDialog(activity, "Notifications & Sounds", options).showSingleInstance("notifications-sounds")
     }
 
     private fun buildBadgeCounterOptions(): List<MenuOption> {
@@ -274,7 +274,6 @@ class ChatMuteBlockedUsersDialogs(
     }
 
     private fun showScopeExceptionsMenu(entry: NotificationScopeEntry) {
-        if (BaseDialog.isAnyShowing()) return
         AsyncOptionsMenu.show(
             activity = activity,
             config =
@@ -402,7 +401,6 @@ class ChatMuteBlockedUsersDialogs(
     }
 
     fun showBlockedUsersDialog() {
-        if (BaseDialog.isAnyShowing()) return
         commitInputEngines()
         showOutcomeMenuDialog(
             activity = activity,

@@ -30,7 +30,6 @@ class AutoSaveSettingsDialogs(
     private val requestPublicDownloadsPermission: () -> Unit,
 ) {
     fun showSaveToDownloadsDialog(onChanged: () -> Unit) {
-        if (BaseDialog.isAnyShowing()) return
         if (!telegramManager.isAutoSaveSynced()) {
             telegramManager.fetchAutoSaveSettings { ok ->
                 if (ok) onChanged()
@@ -113,7 +112,7 @@ class AutoSaveSettingsDialogs(
             )
         dialog.subtitleBanner = syncStatusBanner()
         dialog.secondaryHint = "Avatars and thumbnails are never auto-saved."
-        dialog.show()
+        dialog.showSingleInstance("auto-save-downloads")
     }
 
     fun showScopeDialog(

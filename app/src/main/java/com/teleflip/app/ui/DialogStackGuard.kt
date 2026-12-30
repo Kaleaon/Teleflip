@@ -6,34 +6,53 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /*
- * Stack guard for Settings dialogs (slice 1014).
+ * Stack guard for async-shown dialogs (slices 1014-1016).
  *
  * Pure Kotlin: no Android imports, so this file is plain-JUnit
  * testable off-Gradle. Slice 1013 gated the update dialog after
  * Joe's photo showed it stacked down the Schok screen; his follow-up
  * ("check in settings") found the same shape across Settings: an
- * async load with no loading modal (Connected Websites, Two-Step,
- * privacy pickers, account TTL, star subscriptions) lets repeat
- * D-pad OK taps queue a dialog per tap, and async "return to list"
- * callbacks stack their dialog over whatever the user opened while
- * waiting. BaseDialog registers every showing dialog here; async
- * show paths ask [canShowFromAsyncCallback] first and drop their
- * show when a dialog is already up. Synchronous nested dialogs
- * (symbols over a form, confirm over a menu) never ask, so they
- * still stack legitimately.
+ * async load with no loading modal lets repeat D-pad OK taps queue
+ * a dialog per tap.
+ *
+ * Slice 1014 admitted an async show only while NO dialog was
+ * showing. CI #3226/#3227 proved that too broad (70 unit tests):
+ * legitimate flows show their result dialog over a parent that is
+ * still up (toggle menus that stay open, confirm prompts awaiting
+ * an async result, refresh re-shows of the same menu), and every
+ * one of those shows was silently dropped.
+ *
+ * Slice 1016 keys the guard instead: each guarded show carries a
+ * stable key for its dialog's identity. A second show under the
+ * same key replaces (or, for text inputs, is dropped in favour of)
+ * the one already up, so repeat taps can never pile copies of the
+ * same dialog; a different key stacks legitimately over its parent.
+ * BaseDialog registers every showing dialog here; keyed shows ask
+ * [dialogForKey] first.
  */
 class DialogStackGuard {
     private val showing: MutableSet<Any> =
         Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
+    private val byKey: MutableMap<String, Any> = HashMap()
 
     /** Records a dialog as showing; safe to repeat for one dialog. */
     fun register(dialog: Any) {
         showing.add(dialog)
     }
 
+    /** Records [dialog] as the showing instance for [key]. */
+    fun register(
+        key: String,
+        dialog: Any,
+    ) {
+        showing.add(dialog)
+        byKey[key] = dialog
+    }
+
     /** Drops a dialog on dismiss; safe to repeat. */
     fun unregister(dialog: Any) {
         showing.remove(dialog)
+        byKey.entries.removeAll { it.value === dialog }
     }
 
     /** True while at least one dialog is showing. */
@@ -41,23 +60,31 @@ class DialogStackGuard {
 
     /**
      * True while at least one registered dialog is still showing,
-     * dropping entries [isStillShowing] reports gone. Slice 1015:
-     * dialogs leave by more paths than dismiss() — cancel() (back
-     * press, outside touch) and activity teardown never ran the
-     * dismiss unregister, so one cancelled dialog wedged the guard
-     * shut and every later async show dropped (CI #3226, 70 unit
-     * tests). Pruning on read makes the registry self-healing
-     * whichever exit path a dialog took.
+     * dropping entries [isStillShowing] reports gone. Dialogs leave
+     * by more paths than dismiss() — cancel() (back press, outside
+     * touch) and activity teardown — so pruning on read makes the
+     * registry self-healing whichever exit path a dialog took.
      */
     fun isAnyShowing(isStillShowing: (Any) -> Boolean): Boolean {
-        showing.removeAll { !isStillShowing(it) }
+        prune(isStillShowing)
         return showing.isNotEmpty()
     }
 
     /**
-     * True only when no dialog is up: an async callback may show
-     * its dialog then, and must do nothing otherwise (the user is
-     * already looking at a dialog; stacking is the bug).
+     * The live dialog registered under [key], or null when none is
+     * up. Stale entries (cancelled, torn down with their activity)
+     * are pruned on read via [isStillShowing].
      */
-    fun canShowFromAsyncCallback(): Boolean = showing.isEmpty()
+    fun dialogForKey(
+        key: String,
+        isStillShowing: (Any) -> Boolean,
+    ): Any? {
+        prune(isStillShowing)
+        return byKey[key]
+    }
+
+    private fun prune(isStillShowing: (Any) -> Boolean) {
+        showing.removeAll { !isStillShowing(it) }
+        byKey.entries.removeAll { !isStillShowing(it.value) }
+    }
 }
