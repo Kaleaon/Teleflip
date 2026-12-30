@@ -39,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -419,11 +420,20 @@ class ContactsDialogAndProfileQrTest {
             scrollChild.height > dialog.scrollView.height,
         )
 
+        // Two rapid presses + advancing the paused looper past the
+        // smooth-scroll animation: a single press only starts the
+        // ScrollView scroller, and idle() alone does not run its
+        // animation frames under Robolectric (scrollY stayed 0 in
+        // CI #3188). Same pattern as DiagnosticsDialogTest.
         dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
         val scrolledDownY = dialog.scrollView.scrollY
         assertTrue("Expected D-pad Down to scroll content down, scrollY=$scrolledDownY", scrolledDownY > 0)
 
         dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_UP)
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_UP)
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
         assertTrue(
             "Expected D-pad Up to scroll content back up from $scrolledDownY, got ${dialog.scrollView.scrollY}",
             dialog.scrollView.scrollY < scrolledDownY,
@@ -482,7 +492,11 @@ class ContactsDialogAndProfileQrTest {
         assertTrue("Expected scroll_profile_qr to gain focus on ready transition", dialog.scrollView.isFocused)
         assertEquals(0, dialog.scrollView.scrollY)
 
+        // Same smooth-scroll animation advance as the narrow-viewport
+        // test above; a single press + idle() can leave scrollY at 0.
         dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        dispatchKey(dialog, KeyEvent.KEYCODE_DPAD_DOWN)
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
         val scrolledReadyY = dialog.scrollView.scrollY
         assertTrue("Expected D-pad Down to scroll in ready state", scrolledReadyY > 0)
 
