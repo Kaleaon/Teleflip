@@ -337,7 +337,11 @@ class ProxyFlow(
                 }
             } else {
                 setFailoverStatus("🔴 Proxy failover: All stored proxies unreachable")
-                com.teleflip.app.report.AdbReporter.reportError(tag, "Proxy failover failed: no working proxy found")
+                // Unreachable proxies are a network condition, not
+                // an app fault: the status above tells the user and
+                // each benchmark is already logged, so warn only
+                // instead of filing a bug report per attempt.
+                com.teleflip.app.report.AdbReporter.reportWarning(tag, "Proxy failover failed: no working proxy found")
                 callback?.invoke(null, null)
             }
         }
