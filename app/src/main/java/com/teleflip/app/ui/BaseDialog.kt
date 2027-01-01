@@ -189,6 +189,10 @@ abstract class BaseDialog(
         ) {
             stackGuard.register(key, dialog)
         }
+
+        internal fun unregisterDialog(dialog: BaseDialog) {
+            stackGuard.unregister(dialog)
+        }
     }
 
     override fun setCancelable(flag: Boolean) {
@@ -387,12 +391,14 @@ abstract class BaseDialog(
 fun BaseDialog.showSingleInstance(key: String): Boolean {
     val existing = BaseDialog.dialogForKey(key)
     if (existing === this) {
-        if (!isShowing) show()
+        if (!isShowing) {
+            showOrUnregister()
+        }
         return true
     }
     existing?.dismiss()
     BaseDialog.registerKey(key, this)
-    show()
+    showOrUnregister()
     return true
 }
 
@@ -405,6 +411,15 @@ fun BaseDialog.showSingleInstance(key: String): Boolean {
 fun BaseDialog.showIfKeyNotShowing(key: String): Boolean {
     if (BaseDialog.dialogForKey(key) != null) return false
     BaseDialog.registerKey(key, this)
-    show()
+    showOrUnregister()
     return true
+}
+
+private fun BaseDialog.showOrUnregister() {
+    try {
+        show()
+    } catch (t: Throwable) {
+        BaseDialog.unregisterDialog(this)
+        throw t
+    }
 }

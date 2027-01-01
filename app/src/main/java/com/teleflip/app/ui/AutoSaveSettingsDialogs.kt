@@ -30,6 +30,7 @@ class AutoSaveSettingsDialogs(
     private val requestPublicDownloadsPermission: () -> Unit,
 ) {
     fun showSaveToDownloadsDialog(onChanged: () -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed) return
         if (!telegramManager.isAutoSaveSynced()) {
             telegramManager.fetchAutoSaveSettings { ok ->
                 if (ok) onChanged()

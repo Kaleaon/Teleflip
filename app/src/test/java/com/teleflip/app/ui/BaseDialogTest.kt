@@ -441,4 +441,88 @@ class BaseDialogTest {
         assertTrue("D-pad Down at bottom should return focus to entry button", button.isFocused)
         dialog.dismiss()
     }
+
+    @Test
+    fun testShowSingleInstanceUnregistersDialogWhenShowThrows() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val key = "test-single-instance-failure"
+        val dialog =
+            object : BaseDialog(context) {
+                override fun show() {
+                    throw IllegalStateException("Simulated BadTokenException")
+                }
+
+                override fun isShowing(): Boolean = true
+            }
+
+        var caught: IllegalStateException? = null
+        try {
+            dialog.showSingleInstance(key)
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull("Expected show() exception to be rethrown", caught)
+        assertNull("Failed showSingleInstance must unregister dialog", BaseDialog.dialogForKey(key))
+    }
+
+    @Test
+    fun testShowSingleInstanceReshowUnregistersDialogWhenShowThrows() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val key = "test-single-instance-reshow-failure"
+        var isShowingChecks = 0
+        val dialog =
+            object : BaseDialog(context) {
+                override fun show() {
+                    throw IllegalStateException("Simulated BadTokenException on reshow")
+                }
+
+                override fun isShowing(): Boolean {
+                    isShowingChecks++
+                    // First call inside dialogForKey returns true (matching existing === this),
+                    // second call inside showSingleInstance returns false (triggering reshow),
+                    // subsequent calls return true so dialogForKey would return it if still registered.
+                    return isShowingChecks != 2
+                }
+            }
+
+        BaseDialog.registerKey(key, dialog)
+
+        var caught: IllegalStateException? = null
+        try {
+            dialog.showSingleInstance(key)
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull("Expected reshow exception to be rethrown", caught)
+        assertNull("Failed reshow must unregister dialog", BaseDialog.dialogForKey(key))
+    }
+
+    @Test
+    fun testShowIfKeyNotShowingUnregistersDialogWhenShowThrows() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.setTheme(R.style.Theme_TeleFlip)
+        val key = "test-if-key-not-showing-failure"
+        val dialog =
+            object : BaseDialog(context) {
+                override fun show() {
+                    throw IllegalStateException("Simulated BadTokenException")
+                }
+
+                override fun isShowing(): Boolean = true
+            }
+
+        var caught: IllegalStateException? = null
+        try {
+            dialog.showIfKeyNotShowing(key)
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+
+        assertNotNull("Expected show() exception to be rethrown", caught)
+        assertNull("Failed showIfKeyNotShowing must unregister dialog", BaseDialog.dialogForKey(key))
+    }
 }
