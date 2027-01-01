@@ -89,7 +89,7 @@ class SearchDialog(
     internal var lastChatTotalCount: Int = 0
     private var isMessageLoading: Boolean = false
     internal var isOpeningDirectChat: Boolean = false
-    internal val maxResultsLimit = 50
+    internal val maxResultsLimit = InChatSearchSession.MAX_RESULTS
 
     private var searchJob: Job? = null
     private var dialogScope: CoroutineScope =
@@ -925,8 +925,19 @@ private fun restoreChatSearchSessionState(
     dialog.currentSenderUserId = session.senderUserId
     dialog.currentSenderName = session.senderName
     dialog.currentQuery = session.query
-    dialog.chatNextFromMessageId = session.nextFromMessageId
-    dialog.lastChatTotalCount = session.totalCount
+    val cappedResults =
+        if (session.results.size > dialog.maxResultsLimit) {
+            session.results.take(dialog.maxResultsLimit)
+        } else {
+            session.results
+        }
+    dialog.chatNextFromMessageId =
+        if (cappedResults.size >= dialog.maxResultsLimit) {
+            0L
+        } else {
+            session.nextFromMessageId
+        }
+    dialog.lastChatTotalCount = maxOf(session.totalCount, cappedResults.size)
     onUpdateFilterChips()
     dialog.etSearchInput.setText(session.query)
     dialog.etSearchInput.setSelection(session.query.length)
@@ -934,9 +945,9 @@ private fun restoreChatSearchSessionState(
     dialog.recentsHelper.hideAll()
     dialog.errorHelper.hideAllStatus()
     progressBar.visibility = View.GONE
-    messageSearchAdapter?.submitList(session.results)
-    if (session.results.isNotEmpty()) {
-        val targetIdx = session.currentIndex.coerceIn(0, session.results.lastIndex)
+    messageSearchAdapter?.submitList(cappedResults)
+    if (cappedResults.isNotEmpty()) {
+        val targetIdx = session.currentIndex.coerceIn(0, cappedResults.lastIndex)
         dialog.rvResults.scrollToPosition(targetIdx)
         dialog.rvResults.post {
             dialog.rvResults.findViewHolderForAdapterPosition(targetIdx)?.itemView?.requestFocus()
@@ -954,13 +965,26 @@ private fun buildInChatSearchSession(
     selectedResult: MessageSearchResult,
     selectedIndex: Int,
 ): InChatSearchSession {
-    val items = loadedItems.ifEmpty { listOf(selectedResult) }
+    val rawItems = loadedItems.ifEmpty { listOf(selectedResult) }
+    val items =
+        if (rawItems.size > dialog.maxResultsLimit) {
+            rawItems.take(dialog.maxResultsLimit)
+        } else {
+            rawItems
+        }
     val resolvedIndex =
         if (selectedIndex in items.indices && items[selectedIndex].messageId == selectedResult.messageId) {
             selectedIndex
         } else {
             items.indexOfFirst { it.messageId == selectedResult.messageId }.coerceAtLeast(0)
         }
+    val nextCursor =
+        if (items.size >= dialog.maxResultsLimit) {
+            0L
+        } else {
+            dialog.chatNextFromMessageId
+        }
+    dialog.chatNextFromMessageId = nextCursor
     return InChatSearchSession(
         chatId = chatId,
         query = dialog.currentQuery.trim(),
@@ -970,8 +994,9 @@ private fun buildInChatSearchSession(
         senderName = dialog.currentSenderName,
         results = items,
         currentIndex = resolvedIndex,
-        nextFromMessageId = dialog.chatNextFromMessageId,
+        nextFromMessageId = nextCursor,
         totalCount = maxOf(dialog.lastChatTotalCount, items.size),
+        maxResults = dialog.maxResultsLimit,
     )
 }
 
