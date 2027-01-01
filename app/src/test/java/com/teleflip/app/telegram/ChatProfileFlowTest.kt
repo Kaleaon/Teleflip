@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
@@ -531,5 +532,51 @@ class ChatProfileFlowTest {
 
             assertTrue(resultChats.orEmpty().isEmpty())
             assertEquals("USER_ID_INVALID", resultError)
+        }
+
+    @Test
+    fun loadChatProfile_populatesBlockListStateFromTdChat() =
+        runTest(testDispatcher) {
+            val blockedMainId = 801L
+            val blockedStoriesId = 802L
+            val unblockedId = 803L
+            val chatMap =
+                mutableMapOf(
+                    blockedMainId to testChatModel(id = blockedMainId, title = "Blocked User", chatType = ChatType.DIRECT),
+                    blockedStoriesId to testChatModel(id = blockedStoriesId, title = "Stories User", chatType = ChatType.DIRECT),
+                    unblockedId to testChatModel(id = unblockedId, title = "Normal User", chatType = ChatType.DIRECT),
+                )
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = fn.chatId
+                                title = chatMap[fn.chatId]?.title ?: "User"
+                                type = TdApi.ChatTypePrivate(fn.chatId)
+                                blockList =
+                                    when (fn.chatId) {
+                                        blockedMainId -> TdApi.BlockListMain()
+                                        blockedStoriesId -> TdApi.BlockListStories()
+                                        else -> null
+                                    }
+                            }
+                        is TdApi.GetUser -> TdApi.User().apply { id = fn.userId }
+                        is TdApi.GetUserFullInfo -> TdApi.UserFullInfo()
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var mainProfile: ChatProfile? = null
+            var storiesProfile: ChatProfile? = null
+            var normalProfile: ChatProfile? = null
+            flow.loadChatProfile(blockedMainId) { mainProfile = it }
+            flow.loadChatProfile(blockedStoriesId) { storiesProfile = it }
+            flow.loadChatProfile(unblockedId) { normalProfile = it }
+            advanceUntilIdle()
+
+            assertEquals(BlockedChatLabel.MAIN, mainProfile?.blockListState)
+            assertEquals(BlockedChatLabel.STORIES, storiesProfile?.blockListState)
+            assertEquals(BlockedChatLabel.NONE, normalProfile?.blockListState)
         }
 }

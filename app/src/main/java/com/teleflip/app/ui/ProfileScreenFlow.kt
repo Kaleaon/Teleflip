@@ -15,6 +15,7 @@ import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.browser.BioLinkExtractor
 import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BotPrivacyPolicyLabel
 import com.teleflip.app.model.ChatMetadataPolicy
 import com.teleflip.app.model.ChatModel
@@ -144,6 +145,7 @@ class ProfileScreenFlow(
         }
 
         var currentProfile: ChatProfile? = null
+        var isMainBlocked = chat.blockListState == BlockedChatLabel.MAIN
 
         layoutAvatarContainer?.setOnClickListener {
             openProfilePhotoGallery(chat, currentProfile)
@@ -166,14 +168,18 @@ class ProfileScreenFlow(
         rowPhone?.setOnClickListener(dialAction)
         btnCellCall?.setOnClickListener(dialAction)
 
-        rowUsername?.setOnClickListener {
-            val uname = tvUsername.text.toString().trim()
-            if (uname.isNotEmpty()) {
-                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                clipboard?.setPrimaryClip(ClipData.newPlainText("Username", uname))
-                actions.notify("Copied $uname to clipboard", false)
-            }
+        val activateUsername: () -> Unit = {
+            val displayName = currentProfile?.title?.takeIf { it.isNotBlank() } ?: chat.title
+            activateProfileUsername(
+                activity = activity,
+                telegramManager = state.telegramManager(),
+                displayName = displayName,
+                rawUsername = tvUsername.text.toString().trim(),
+                actions = actions,
+            )
         }
+
+        rowUsername?.setOnClickListener { activateUsername() }
 
         val activateBio: () -> Unit = {
             activateProfileBio(activity, tvBio.text.toString().trim(), actions)
@@ -234,14 +240,6 @@ class ProfileScreenFlow(
         }
 
         fun updateProfileSoftkeysForView(focusedView: View?) {
-            val copyUsername = {
-                val uname = tvUsername.text.toString().trim()
-                if (uname.isNotEmpty()) {
-                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    clipboard?.setPrimaryClip(ClipData.newPlainText("Username", uname))
-                    actions.notify("Copied $uname to clipboard", false)
-                }
-            }
             val bioSoftkeyLabel =
                 if (BioLinkExtractor.extract(tvBio.text.toString()).isNotEmpty()) "Options" else "Copy"
 
@@ -251,7 +249,7 @@ class ProfileScreenFlow(
                         ProfileSoftkeyAction("View", "View", { openProfilePhotoGallery(chat, currentProfile) })
                     R.id.layout_profile_phone_row -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(rowPhone) })
                     R.id.btn_profile_cell_call -> ProfileSoftkeyAction("Dial", "Dial", { dialAction.onClick(btnCellCall) })
-                    R.id.layout_profile_username_row -> ProfileSoftkeyAction("Copy", "Copy", copyUsername)
+                    R.id.layout_profile_username_row -> ProfileSoftkeyAction("Options", "Options", activateUsername)
                     R.id.layout_profile_bio_row -> ProfileSoftkeyAction(bioSoftkeyLabel, bioSoftkeyLabel, activateBio)
                     R.id.btn_profile_tg_call -> {
                         val callAction: () -> Unit = {
@@ -275,7 +273,10 @@ class ProfileScreenFlow(
                     R.id.btn_profile_add_contact -> ProfileSoftkeyAction("Add", "Add", { btnAddContact.performClick() })
                     R.id.btn_profile_edit_contact -> ProfileSoftkeyAction("Edit", "Edit", { btnEditContact.performClick() })
                     R.id.btn_profile_delete_contact -> ProfileSoftkeyAction("Delete", "Delete", { btnDeleteContact.performClick() })
-                    R.id.btn_profile_block_user -> ProfileSoftkeyAction("Block", "Block", { btnBlock.performClick() })
+                    R.id.btn_profile_block_user -> {
+                        val label = if (isMainBlocked) "Unblock" else "Block"
+                        ProfileSoftkeyAction(label, label, { btnBlock.performClick() })
+                    }
                     R.id.btn_profile_posted_stories -> ProfileSoftkeyAction("Open", "Select", { btnPostedStories.performClick() })
                     R.id.btn_profile_groups_in_common -> ProfileSoftkeyAction("Open", "Open", { btnGroupsInCommon?.performClick() })
                     R.id.btn_profile_media_photos_videos,
@@ -347,12 +348,44 @@ class ProfileScreenFlow(
             }
         }
 
-        if (chat.chatType == ChatType.DIRECT || chat.chatType == ChatType.BOT) {
+        fun syncBlockButton() {
+            if (chat.chatType != ChatType.DIRECT && chat.chatType != ChatType.BOT) {
+                btnBlock?.visibility = View.GONE
+                return
+            }
+            btnBlock?.visibility = View.VISIBLE
+            btnBlock?.setText(resolveBlockButtonTextRes(chat.chatType, isMainBlocked))
             btnBlock?.setOnClickListener {
-                val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
-                dialogs.chatMuteBlockedUsersDialogs().confirmBlockUser(targetUserId, chat.title)
+                val targetUserId =
+                    currentProfile?.userId?.takeIf { it > 0L }
+                        ?: state.telegramManager().getDirectChatUserId(chat.id)
+                        ?: chat.id
+                val targetName = currentProfile?.title?.takeIf { it.isNotBlank() } ?: chat.title
+                val onToggled: (Boolean) -> Unit = { nowBlocked ->
+                    if (!binding.isUnbound) {
+                        isMainBlocked = nowBlocked
+                        val newState = if (nowBlocked) BlockedChatLabel.MAIN else BlockedChatLabel.NONE
+                        currentProfile = currentProfile?.copy(blockListState = newState)
+                        syncBlockButton()
+                        bindProfileHighlights(chat.copy(blockListState = newState), tvHighlights)
+                        if (canMutateScreenFocus()) {
+                            updateProfileSoftkeysForView(btnBlock)
+                        }
+                    }
+                }
+                if (isMainBlocked) {
+                    dialogs.chatMuteBlockedUsersDialogs().confirmUnblockUser(targetUserId, targetName) {
+                        onToggled(false)
+                    }
+                } else {
+                    dialogs.chatMuteBlockedUsersDialogs().confirmBlockUser(targetUserId, targetName) {
+                        onToggled(true)
+                    }
+                }
             }
         }
+
+        syncBlockButton()
         btnSelfDestruct?.visibility = View.VISIBLE
         val ttlLabel = actions.formatAutoDeleteTimer(chat.selfDestructTimerSec)
         btnSelfDestruct?.let { it.text = it.context.getString(R.string.ui_profilescreenflow_auto_delete_timer, ttlLabel) }
@@ -545,22 +578,9 @@ class ProfileScreenFlow(
                 }
             }
 
-            if (chat.chatType == ChatType.DIRECT || chat.chatType == ChatType.BOT) {
-                btnBlock?.visibility = View.VISIBLE
-                btnBlock?.setText(
-                    if (chat.chatType == ChatType.BOT) {
-                        R.string.ui_profilescreenflow_block_bot
-                    } else {
-                        R.string.layout_view_profile_block_user
-                    },
-                )
-                btnBlock?.setOnClickListener {
-                    val targetUserId = state.telegramManager().getDirectChatUserId(chat.id) ?: chat.id
-                    dialogs.chatMuteBlockedUsersDialogs().confirmBlockUser(targetUserId, chat.title)
-                }
-            } else {
-                btnBlock?.visibility = View.GONE
-            }
+            isMainBlocked = profile.blockListState == BlockedChatLabel.MAIN
+            bindProfileHighlights(chat.copy(blockListState = profile.blockListState), tvHighlights)
+            syncBlockButton()
 
             btnTgCall.setOnClickListener {
                 val userId = state.telegramManager().getDirectChatUserId(profile.chatId) ?: profile.chatId
@@ -999,6 +1019,57 @@ private fun bindProfileHighlights(
     tvHighlights?.visibility = View.VISIBLE
     tvHighlights?.text = highlights.joinToString(separator = " · ")
     tvHighlights?.contentDescription = highlights.joinToString(separator = ", ")
+}
+
+private fun resolveBlockButtonTextRes(
+    chatType: ChatType,
+    isMainBlocked: Boolean,
+): Int =
+    when {
+        chatType == ChatType.BOT && isMainBlocked -> R.string.ui_profilescreenflow_unblock_bot
+        chatType == ChatType.BOT -> R.string.ui_profilescreenflow_block_bot
+        isMainBlocked -> R.string.ui_profilescreenflow_unblock_user
+        else -> R.string.layout_view_profile_block_user
+    }
+
+private fun activateProfileUsername(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    displayName: String,
+    rawUsername: String,
+    actions: ProfileScreenActions,
+) {
+    if (rawUsername.isEmpty()) return
+    val shareUrl = ContactsFilterPolicy.profileQrUrl(rawUsername)
+    if (shareUrl == null) {
+        copyProfileText(activity, actions.notify, "Username", rawUsername, "Copied $rawUsername to clipboard")
+        return
+    }
+    val options =
+        listOf(
+            MenuOption(1, activity.getString(R.string.ui_profilescreenflow_show_qr_code)) {
+                actions.commitActiveInputEngines()
+                ProfileQrDialog(
+                    context = activity,
+                    telegramManager = telegramManager,
+                    targetProfile = ProfileQrDialog.Target(displayName = displayName, shareUrl = shareUrl),
+                    onCopyLink = { copiedUrl ->
+                        actions.notify("Copied $copiedUrl to clipboard", false)
+                    },
+                ).show()
+            },
+            MenuOption(2, activity.getString(R.string.ui_profilescreenflow_copy_share_link)) {
+                copyProfileText(activity, actions.notify, "Share Link", shareUrl, "Copied $shareUrl to clipboard")
+            },
+            MenuOption(3, activity.getString(R.string.ui_profilescreenflow_copy_username)) {
+                copyProfileText(activity, actions.notify, "Username", rawUsername, "Copied $rawUsername to clipboard")
+            },
+        )
+    OptionsMenuDialog(
+        activity,
+        activity.getString(R.string.ui_profilescreenflow_username_actions_title),
+        options,
+    ).show()
 }
 
 private fun activateProfileBio(
