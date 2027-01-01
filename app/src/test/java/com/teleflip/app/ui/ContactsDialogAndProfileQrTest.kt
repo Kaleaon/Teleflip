@@ -3,6 +3,8 @@
 package com.teleflip.app.ui
 
 import android.app.Application
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -30,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -309,6 +312,57 @@ class ContactsDialogAndProfileQrTest {
     }
 
     @Test
+    fun profileQrUrlNormalizesHandlesAndTmeLinks() {
+        assertEquals("https://t.me/alexrivera", ContactsFilterPolicy.profileQrUrl("@alexrivera"))
+        assertEquals("https://t.me/alexrivera", ContactsFilterPolicy.profileQrUrl("  alexrivera  "))
+        assertEquals("https://t.me/mychannel", ContactsFilterPolicy.profileQrUrl("https://t.me/mychannel"))
+        assertEquals("https://t.me/+AbCdEf123", ContactsFilterPolicy.profileQrUrl("https://t.me/+AbCdEf123"))
+        assertEquals("https://t.me/mygroup", ContactsFilterPolicy.profileQrUrl("http://t.me/mygroup"))
+        assertEquals("https://t.me/mybot", ContactsFilterPolicy.profileQrUrl("t.me/mybot"))
+        assertEquals("https://t.me/MyChannel", ContactsFilterPolicy.profileQrUrl("HTTPS://T.ME/MyChannel"))
+        assertNull(ContactsFilterPolicy.profileQrUrl(null))
+        assertNull(ContactsFilterPolicy.profileQrUrl(""))
+        assertNull(ContactsFilterPolicy.profileQrUrl("   "))
+        assertNull(ContactsFilterPolicy.profileQrUrl("@"))
+        assertNull(ContactsFilterPolicy.profileQrUrl("https://t.me/"))
+        assertNull(ContactsFilterPolicy.profileQrUrl("t.me/"))
+    }
+
+    @Test
+    fun profileQrDialogTargetProfileRendersQrAndCopyLinkWithoutObservingCurrentUser() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val copiedUrls = mutableListOf<String>()
+        val dialog =
+            ProfileQrDialog(
+                context = activity,
+                telegramManager = manager,
+                targetProfile = ProfileQrDialog.Target("Alex Rivera", "t.me/alexrivera"),
+                onCopyLink = { copiedUrls.add(it) },
+            )
+        dialog.show()
+        waitForQrBitmap(dialog)
+
+        verifyNoInteractions(manager)
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.layout_profile_qr_ready).visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.layout_profile_qr_empty).visibility)
+        assertEquals("Profile QR Code", dialog.findViewById<TextView>(R.id.tv_profile_qr_title).text.toString())
+        assertEquals("Alex Rivera", dialog.findViewById<TextView>(R.id.tv_profile_qr_name).text.toString())
+        assertEquals("https://t.me/alexrivera", dialog.findViewById<TextView>(R.id.tv_profile_qr_link).text.toString())
+        assertNotNull((dialog.ivQrCode.drawable as? BitmapDrawable)?.bitmap)
+
+        val leftSoftkey = dialog.findViewById<TextView>(R.id.tv_softkey_left)
+        assertEquals("Copy Link", leftSoftkey.text.toString())
+        leftSoftkey.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals("https://t.me/alexrivera", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        assertEquals(listOf("https://t.me/alexrivera"), copiedUrls)
+        dialog.dismiss()
+    }
+
+    @Test
     fun profileQrDialogClearsImageOnDismissAndBlankUsernameTransition() {
         val activity = createActivity()
         val manager = mock(TelegramManager::class.java)
@@ -570,6 +624,23 @@ class ContactsDialogAndProfileQrTest {
             renderViewToPng(qrRoot, File("/tmp/profile_qr_verification.png"))
         }
         qrDialog.dismiss()
+
+        val targetQrDialog =
+            ProfileQrDialog(
+                context = activity,
+                telegramManager = manager,
+                targetProfile = ProfileQrDialog.Target("Alex Rivera", "https://t.me/alexrivera"),
+            )
+        targetQrDialog.show()
+        waitForQrBitmap(targetQrDialog)
+        val targetQrRoot = targetQrDialog.window!!.decorView
+        targetQrRoot.measure(widthSpec, heightSpec)
+        targetQrRoot.layout(0, 0, 480, 800)
+        assertTrue(targetQrDialog.ivQrCode.height > 0)
+        if (System.getenv("TELEFLIP_CAPTURE_SCREENSHOTS") == "true") {
+            renderViewToPng(targetQrRoot, File("/tmp/profile_qr_target_verification.png"))
+        }
+        targetQrDialog.dismiss()
     }
 
     @Test

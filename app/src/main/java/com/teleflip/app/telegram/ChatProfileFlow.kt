@@ -1,6 +1,7 @@
 package com.teleflip.app.telegram
 
 import android.util.Log
+import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
@@ -76,6 +77,12 @@ class ChatProfileFlow(
                     chatObj?.notificationSettings?.let {
                         isNotificationSettingsMuted(it, chatType)
                     } ?: isChatMuted(chatId)
+                val blockListState =
+                    if (chatObj != null) {
+                        blockListStateOf(chatObj.blockList)
+                    } else {
+                        chatModel?.blockListState ?: BlockedChatLabel.NONE
+                    }
 
                 var username = ""
                 var phone = ""
@@ -202,6 +209,7 @@ class ChatProfileFlow(
                         isContact = isContact,
                         profilePhotos = profilePhotos,
                         groupInCommonCount = groupInCommonCount,
+                        blockListState = blockListState,
                     )
 
                 try {
@@ -233,6 +241,7 @@ class ChatProfileFlow(
                         isSecretChat = chatModel?.isSecretChat ?: false,
                         selfDestructTimerSec = chatModel?.selfDestructTimerSec ?: 0,
                         members = fallbackMembers,
+                        blockListState = chatModel?.blockListState ?: BlockedChatLabel.NONE,
                     )
                 try {
                     withContext(Dispatchers.Main) {

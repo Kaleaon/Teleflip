@@ -5,8 +5,10 @@ package com.teleflip.app.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.ref.WeakReference
 
 /**
  * Slice 1016 regression: slice 1014 admitted an async dialog only
@@ -73,5 +75,65 @@ class DialogStackGuardTest {
         assertFalse(guard.isAnyShowing())
         guard.unregister(dialog)
         assertNull(guard.dialogForKey("anything") { true })
+    }
+
+    @Test
+    fun keyedDialogIsEligibleForGarbageCollectionAndPrunedByDialogForKey() {
+        val guard = DialogStackGuard()
+        val ref = registerEphemeralDialog(guard, "auto-save-downloads")
+
+        awaitGarbageCollection(ref)
+
+        assertNull("Keyed dialog should be eligible for garbage collection", ref.get())
+        assertNull(guard.dialogForKey("auto-save-downloads") { true })
+        assertEquals(0, guard.keyedEntryCount())
+    }
+
+    @Test
+    fun clearedKeyedReferenceIsPrunedByIsAnyShowing() {
+        val guard = DialogStackGuard()
+        val ref = registerEphemeralDialog(guard, "change-phone-code")
+
+        awaitGarbageCollection(ref)
+
+        assertNull("Keyed dialog should be eligible for garbage collection", ref.get())
+        assertFalse(guard.isAnyShowing { true })
+        assertEquals(0, guard.keyedEntryCount())
+    }
+
+    @Test
+    fun clearedKeyedReferenceIsPrunedByUnregisterWhileLiveRemains() {
+        val guard = DialogStackGuard()
+        val staleRef = registerEphemeralDialog(guard, "stale-key")
+        val live = Any()
+        val other = Any()
+        guard.register("live-key", live)
+        guard.register("other-key", other)
+
+        awaitGarbageCollection(staleRef)
+
+        assertNull("Stale keyed dialog should be eligible for garbage collection", staleRef.get())
+        guard.unregister(other)
+
+        assertEquals(1, guard.keyedEntryCount())
+        assertSame(live, guard.dialogForKey("live-key") { true })
+    }
+
+    private fun registerEphemeralDialog(
+        guard: DialogStackGuard,
+        key: String,
+    ): WeakReference<Any> {
+        val dialog = Any()
+        guard.register(key, dialog)
+        return WeakReference(dialog)
+    }
+
+    @Suppress("ExplicitGarbageCollectionCall")
+    private fun awaitGarbageCollection(ref: WeakReference<*>) {
+        repeat(50) {
+            if (ref.get() == null) return
+            System.gc()
+            Thread.sleep(10)
+        }
     }
 }

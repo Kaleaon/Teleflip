@@ -39,6 +39,7 @@ class TelegramFeatureMenus(
     var customEmojiInserterProvider: () -> ((StickerItem) -> Unit)? = { null }
     var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
     var forwardSaveDialogsProvider: (() -> ForwardSaveDialogs)? = null
+    var shareMessagesHandler: ((List<MessageModel>, () -> Unit) -> Unit)? = null
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
@@ -105,6 +106,14 @@ class TelegramFeatureMenus(
     }
 
     // Multi-message modal picker and Left Softkey batch Actions submenu.
+    private val fallbackShareLauncher by lazy {
+        MessageShareLauncher(
+            activity = activity,
+            notify = notify,
+            withDownloadedMedia = { msg, onReady, _ -> onReady(msg) },
+        )
+    }
+
     private val messageSelectionDialogs by lazy {
         MessageSelectionDialogs(
             activity = activity,
@@ -116,6 +125,14 @@ class TelegramFeatureMenus(
             forwardDialogsProvider = {
                 forwardSaveDialogsProvider?.invoke()
                     ?: createFallbackForwardSaveDialogs(activity, manager, notify) { currentChatProvider()?.title.orEmpty() }
+            },
+            shareMessages = { selected, onLaunched ->
+                val handler = shareMessagesHandler
+                if (handler != null) {
+                    handler(selected, onLaunched)
+                } else {
+                    fallbackShareLauncher.shareMessages(selected, onLaunched)
+                }
             },
         )
     }
@@ -153,6 +170,7 @@ class TelegramFeatureMenus(
         submitLabel: String = "OK",
         action: (String) -> Unit,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             activity,
             title,

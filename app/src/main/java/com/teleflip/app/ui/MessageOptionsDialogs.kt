@@ -22,6 +22,7 @@ import com.teleflip.app.model.ForwardNavigationPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageOptionsTitlePolicy
+import com.teleflip.app.model.MessageSharePolicy
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.QuoteReplyPolicy
@@ -134,6 +135,7 @@ class MessageOptionsDialogs(
     private val hosts: MessageOptionsHosts,
     private val openDocument: (MessageModel) -> Unit = {},
     private val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
+    private val shareMessage: (MessageModel) -> Unit = {},
 ) {
     private var menuOpenJob: Job? = null
     private var resolvedPhotoCheck: ResolvedPhotoCheck? = null
@@ -330,6 +332,13 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_forward_message)) {
                     forwardSaveDialogs.showForwardDialog(msg)
+                },
+            )
+        }
+        if (MessageSharePolicy.canShare(msg)) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_share_message)) {
+                    shareMessage(msg)
                 },
             )
         }
@@ -707,6 +716,7 @@ class MessageOptionsDialogs(
                 saveMediaToDevice = forwardSaveDialogs::saveMessageToDevice,
                 deleteMessage = featureMenus::delete,
                 copyCaption = { caption -> MediaViewerActionsMenu.copyToClipboard(activity, caption, notify) },
+                shareMessage = shareMessage,
             )
         MediaViewerActionsMenu.show(activity, msg, dismissViewer, host, isButtonMode, onToggleButtonMode)
     }
