@@ -47,4 +47,17 @@
         android:textStyle="bold"
         android:maxLines="1" />
 
+    <TextView
+        android:id="@+id/tv_audio_mini_route"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/bg_voice_route_badge"
+        android:text="@string/voice_route_speaker"
+        android:textColor="?attr/tfFocus"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:maxLines="1"
+        android:visibility="gone" />
+
 </LinearLayout>

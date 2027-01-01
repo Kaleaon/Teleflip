@@ -360,6 +360,7 @@ internal class SettingsHubNavigator(
                     R.id.btn_network_usage,
                     R.id.btn_clear_cache,
                     R.id.btn_voice_model,
+                    R.id.btn_raise_to_listen,
                 )
             SettingsCategory.BACKUP_SUPPORT ->
                 viewsByIds(

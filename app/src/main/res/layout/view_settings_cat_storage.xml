@@ -167,6 +167,21 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_clear_cache"
-        android:nextFocusDown="@id/btn_voice_model"
+        android:nextFocusDown="@id/btn_raise_to_listen"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Raise to Listen Toggle: automatic proximity-sensor earpiece routing -->
+    <Button
+        android:id="@+id/btn_raise_to_listen"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_cat_storage_raise_to_listen_on"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_voice_model"
+        android:nextFocusDown="@id/btn_raise_to_listen"
         android:layout_marginBottom="16dp" />
 </LinearLayout>
