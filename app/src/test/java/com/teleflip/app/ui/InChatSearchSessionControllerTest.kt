@@ -20,8 +20,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.Mockito.clearInvocations
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
@@ -46,6 +49,8 @@ class InChatSearchSessionControllerTest {
     private var reopenedSession: InChatSearchSession? = null
     private var restoreFocusCount = 0
     private var stateChangeCount = 0
+    private var currentFocusView: View? = null
+    private val buttonEnabledState = mutableMapOf<Button, Boolean>()
 
     private lateinit var controller: InChatSearchSessionController
 
@@ -58,6 +63,8 @@ class InChatSearchSessionControllerTest {
         btnNext = mock(Button::class.java)
         btnList = mock(Button::class.java)
         btnClose = mock(Button::class.java)
+        `when`(layoutBanner.visibility).thenReturn(View.VISIBLE)
+        listOf(btnPrev, btnNext, btnList, btnClose).forEach { wireMockButton(it) }
         // renderBanner resolves the query label through the banner's
         // context (string resource), so the mock TextView needs one.
         val context = mock(Context::class.java)
@@ -81,7 +88,7 @@ class InChatSearchSessionControllerTest {
                     InChatSearchSessionHost(
                         activeChatId = { activeChatId },
                         isConversationVisible = { conversationVisible },
-                        currentFocus = { null },
+                        currentFocus = { currentFocusView },
                         searchChatMessagesFiltered = { params, callback ->
                             searchRequests.add(params)
                             pendingSearchCallback = callback
@@ -276,6 +283,100 @@ class InChatSearchSessionControllerTest {
     }
 
     @Test
+    fun focusFirstButtonSkipsDisabledPrevOnFirstMatch() {
+        val session =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = listOf(result(101L), result(102L), result(103L)),
+                currentIndex = 0,
+                nextFromMessageId = 0L,
+            )
+        controller.startSession(session)
+
+        assertTrue(controller.focusFirstButton())
+        verify(btnPrev, never()).requestFocus()
+        verify(btnNext).requestFocus()
+    }
+
+    @Test
+    fun focusFirstButtonFallsThroughToListOnSingleMatch() {
+        val session =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = listOf(result(101L)),
+                currentIndex = 0,
+                nextFromMessageId = 0L,
+            )
+        controller.startSession(session)
+
+        assertTrue(controller.focusFirstButton())
+        verify(btnPrev, never()).requestFocus()
+        verify(btnNext, never()).requestFocus()
+        verify(btnList).requestFocus()
+    }
+
+    @Test
+    fun focusFirstButtonFallsThroughToListWhileLoadingMoreOnFirstMatch() {
+        val session =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = listOf(result(101L)),
+                currentIndex = 0,
+                nextFromMessageId = 101L,
+            )
+        controller.startSession(session)
+        assertTrue(controller.stepNext())
+        assertTrue(controller.isLoadingMore)
+
+        assertTrue(controller.focusFirstButton())
+        verify(btnPrev, never()).requestFocus()
+        verify(btnNext, never()).requestFocus()
+        verify(btnList).requestFocus()
+    }
+
+    @Test
+    fun renderBannerMovesFocusWhenFocusedPrevOrNextBecomesDisabled() {
+        val twoMatchSession =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = listOf(result(101L), result(102L)),
+                currentIndex = 1,
+                nextFromMessageId = 0L,
+            )
+        controller.startSession(twoMatchSession, navigateToCurrent = false)
+
+        // Focus btnPrev on match 2 of 2, then step to match 1 of 2 where btnPrev becomes disabled.
+        currentFocusView = btnPrev
+        assertTrue(controller.stepPrevious())
+        verify(btnNext).requestFocus()
+        assertEquals(btnNext, currentFocusView)
+
+        // Step forward to match 2 of 2 while btnNext holds focus; btnNext becomes disabled.
+        assertTrue(controller.stepNext())
+        verify(btnPrev).requestFocus()
+        assertEquals(btnPrev, currentFocusView)
+
+        // Start a 1-of-1+ session, focus btnNext, and trigger pagination load so both Prev and Next disable.
+        val pagedSession =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = listOf(result(101L)),
+                currentIndex = 0,
+                nextFromMessageId = 101L,
+            )
+        controller.startSession(pagedSession, navigateToCurrent = false)
+        currentFocusView = btnNext
+        assertTrue(controller.stepNext())
+        verify(btnList).requestFocus()
+        assertEquals(btnList, currentFocusView)
+    }
+
+    @Test
     fun stepNextStopsAtFiftyResultCapAndClampsFinalPageLimit() {
         val page1 = (1L..20L).map { result(it) }
         val session =
@@ -457,5 +558,25 @@ class InChatSearchSessionControllerTest {
         assertEquals(50, cleared.results.size)
         assertEquals(0L, cleared.nextFromMessageId)
         assertEquals(60, cleared.totalCount)
+    }
+
+    private fun wireMockButton(button: Button) {
+        buttonEnabledState[button] = true
+        `when`(button.visibility).thenReturn(View.VISIBLE)
+        `when`(button.isEnabled).thenAnswer { buttonEnabledState[button] == true }
+        doAnswer { invocation ->
+            buttonEnabledState[button] = invocation.getArgument(0)
+            null
+        }.`when`(button).isEnabled = anyBoolean()
+        `when`(button.isFocused).thenAnswer { currentFocusView === button }
+        `when`(button.hasFocus()).thenAnswer { currentFocusView === button }
+        `when`(button.requestFocus()).thenAnswer {
+            if (buttonEnabledState[button] == true) {
+                currentFocusView = button
+                true
+            } else {
+                false
+            }
+        }
     }
 }

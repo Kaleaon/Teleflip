@@ -118,7 +118,7 @@ class ConversationDpadFlow(
     ): Boolean =
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                val buttons = views.inChatSearchButtons().filter { isViewVisible(it) }
+                val buttons = views.inChatSearchButtons().filter { isViewVisible(it) && it.isEnabled }
                 if (buttons.isNotEmpty()) {
                     val idx = buttons.indexOfFirst { it === focused }
                     val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1

@@ -161,7 +161,7 @@ class InChatSearchSessionController(
 
     fun focusFirstButton(): Boolean {
         if (activeSession == null || views.layoutBanner()?.visibility != View.VISIBLE) return false
-        val target = views.buttons().firstOrNull { it.visibility == View.VISIBLE } ?: return false
+        val target = views.buttons().firstOrNull { it.visibility == View.VISIBLE && it.isEnabled } ?: return false
         return if (target.requestFocus()) true else target.requestFocusFromTouch()
     }
 
@@ -244,10 +244,22 @@ class InChatSearchSessionController(
         }
         views.tvCounter()?.text = counterLabel
         views.tvCounter()?.contentDescription = session.accessibilityAnnouncement()
-        views.btnPrev()?.isEnabled = session.canStepPrev
-        views.btnNext()?.isEnabled = session.canStepNext && !isLoadingMore
+        val btnPrev = views.btnPrev()
+        val btnNext = views.btnNext()
+        val prevEnabled = session.canStepPrev
+        val nextEnabled = session.canStepNext && !isLoadingMore
+        val focusedButtonDisabled =
+            (!prevEnabled && isButtonFocused(btnPrev)) ||
+                (!nextEnabled && isButtonFocused(btnNext))
+        btnPrev?.isEnabled = prevEnabled
+        btnNext?.isEnabled = nextEnabled
         banner.visibility = View.VISIBLE
+        if (focusedButtonDisabled) {
+            focusFirstButton()
+        }
     }
+
+    private fun isButtonFocused(button: View?): Boolean = button != null && (button.isFocused || button.hasFocus() || host.currentFocus() === button)
 
     private fun isFocusInsideBanner(): Boolean {
         val banner = views.layoutBanner() ?: return false
