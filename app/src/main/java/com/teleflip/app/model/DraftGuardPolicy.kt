@@ -9,7 +9,6 @@ package com.teleflip.app.model
  * testable without Android views.
  */
 object DraftGuardPolicy {
-
     /**
      * True for the FIRST send attempt after opening while the compose
      * text is still exactly the restored draft. Deliberately not
