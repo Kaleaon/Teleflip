@@ -2,4 +2,8 @@
 <resources>
     <!-- Bounds tv_chat_time on 240dp-wide screens so tv_chat_title keeps >= 60% of the 136dp detail column. -->
     <dimen name="chat_time_max_width">48dp</dimen>
+    <!-- Fits the QR code and white quiet zone cleanly inside 240dp-wide screens (160 + 2*10 + 2*10 = 200dp). -->
+    <dimen name="profile_qr_content_padding">10dp</dimen>
+    <dimen name="profile_qr_frame_padding">10dp</dimen>
+    <dimen name="profile_qr_image_size">160dp</dimen>
 </resources>

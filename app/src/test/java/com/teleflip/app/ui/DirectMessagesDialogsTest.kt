@@ -1,15 +1,19 @@
 package com.teleflip.app.ui
 
+import android.text.InputType
+import android.view.KeyEvent
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.InputMode
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DirectMessagesLabels
 import com.teleflip.app.model.DirectMessagesTopicModel
 import com.teleflip.app.model.GroupSettingsPolicy
+import com.teleflip.app.model.PaidMessageSettingsPolicy
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -26,6 +30,7 @@ import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
@@ -312,18 +317,117 @@ class DirectMessagesDialogsTest {
         val customOpt = subOptions.find { it.title == "Custom Stars Amount..." }
         assertNotNull(customOpt)
 
-        // Open custom Stars KeypadTextDialog and submit 75
+        // Open custom Stars KeypadTextDialog and submit 75 via hardware digit keys
         customOpt!!.action.invoke()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         val keypadDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
         assertTrue(keypadDialog.isShowing)
+        assertIntegerKeypadMode(keypadDialog)
+
         val input = keypadDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
-        input.setText("75")
+        input.setText("")
+        pressKey(keypadDialog, KeyEvent.KEYCODE_POUND)
+        assertEquals(InputMode.NUMERIC, keypadDialog.engine?.currentMode)
+        pressKey(keypadDialog, KeyEvent.KEYCODE_7)
+        pressKey(keypadDialog, KeyEvent.KEYCODE_5)
+        assertEquals("75", input.text.toString())
+
         keypadDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         assertEquals(true, capturedEnabled)
         assertEquals(75L, capturedStars)
+    }
+
+    @Test
+    fun customStarsDialogKeepsIntegerModeWhenReopenedAfterInvalidInput() {
+        val settings =
+            GroupSettingsPolicy.Settings(
+                chatId = -1001L,
+                supergroupId = 501L,
+                title = "Tech Daily",
+                isChannel = true,
+                capabilities =
+                    GroupSettingsPolicy.Capabilities(
+                        canManageDirectMessages = true,
+                    ),
+                directMessages =
+                    GroupSettingsPolicy.DirectMessagesSettings(
+                        isEnabled = true,
+                        directMessagesChatId = -2002L,
+                        paidMessageStarCount = 25L,
+                    ),
+            )
+
+        doAnswer { inv ->
+            val cb = inv.getArgument<(GroupSettingsPolicy.Settings?, String?) -> Unit>(1)
+            cb(settings, null)
+            null
+        }.`when`(telegramManager).loadGroupSettings(eq(-1001L), anyKotlin())
+
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val dialogs =
+            GroupSettingsDialogs(
+                activity = activity,
+                telegramManager = telegramManager,
+                notify = { msg, isError -> notifications.add(msg to isError) },
+                commitInputEngines = {},
+            )
+
+        dialogs.showGroupSettingsMenu(channelChat)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val rootMenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        extractOptions(rootMenu).first { it.title.startsWith("Direct Messages:") }.action.invoke()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        val dmSubmenu = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        extractOptions(dmSubmenu).first { it.title == "Custom Stars Amount..." }.action.invoke()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val initialDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertIntegerKeypadMode(initialDialog)
+        val tooHigh = (PaidMessageSettingsPolicy.MAX_STAR_COUNT + 1L).toString()
+        val initialInput = initialDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
+        initialInput.setText(tooHigh)
+        initialDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertTrue(notifications.any { (msg, isError) -> isError && msg.contains("0 to ${PaidMessageSettingsPolicy.MAX_STAR_COUNT}") })
+        verify(telegramManager, never()).setChannelDirectMessagesGroup(anyLong(), anyBoolean(), anyLong(), anyKotlin())
+
+        val reopenedDialog = ShadowDialog.getLatestDialog() as KeypadTextDialog
+        assertTrue(reopenedDialog !== initialDialog)
+        assertTrue(reopenedDialog.isShowing)
+        assertIntegerKeypadMode(reopenedDialog)
+        val reopenedInput = reopenedDialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
+        assertEquals(tooHigh, reopenedInput.text.toString())
+
+        reopenedInput.setText("")
+        pressKey(reopenedDialog, KeyEvent.KEYCODE_4)
+        pressKey(reopenedDialog, KeyEvent.KEYCODE_2)
+        assertEquals("42", reopenedInput.text.toString())
+
+        reopenedDialog.findViewById<Button>(R.id.btn_keypad_text_submit).performClick()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        verify(telegramManager).setChannelDirectMessagesGroup(eq(-1001L), eq(true), eq(42L), anyKotlin())
+    }
+
+    private fun assertIntegerKeypadMode(dialog: KeypadTextDialog) {
+        val engine = dialog.engine
+        assertNotNull(engine)
+        assertEquals(InputMode.NUMERIC, engine?.currentMode)
+        assertFalse(engine?.isModeSwitchingEnabled ?: true)
+        assertFalse(engine?.isSymbolPickerEnabled ?: true)
+        val input = dialog.findViewById<LabeledInputView>(R.id.liv_keypad_text_input).editText
+        assertEquals(InputType.TYPE_CLASS_NUMBER, input.inputType)
+    }
+
+    private fun pressKey(
+        dialog: KeypadTextDialog,
+        keyCode: Int,
+    ) {
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        ShadowLooper.idleMainLooper()
     }
 
     private fun titleOf(dialog: OptionsMenuDialog): String = dialog.findViewById<TextView>(R.id.tv_menu_title).text.toString()

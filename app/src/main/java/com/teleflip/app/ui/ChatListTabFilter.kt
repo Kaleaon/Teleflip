@@ -38,6 +38,11 @@ class ChatListTabFilter(
     var isArchivedTabSelected: Boolean = false
     var isFoldersTabSelected: Boolean = false
     var activeFolderId: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            telegramManager().setActiveFolderId(value)
+        }
     var activeFolderFilter: String? = null
 
     fun activeTabDisplayName(): String =

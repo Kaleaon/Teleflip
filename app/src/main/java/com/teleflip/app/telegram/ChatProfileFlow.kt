@@ -43,6 +43,9 @@ class ChatProfileFlow(
 ) {
     companion object {
         private const val PROFILE_PHOTOS_LIMIT = 100
+        private const val GROUPS_IN_COMMON_LIMIT = 100
+        private const val GROUPS_IN_COMMON_TIMEOUT_MS = 4000L
+        private const val CHAT_FALLBACK_TIMEOUT_MS = 3000L
         private const val BIG_AVATAR_DIMENSION_PX = 640
 
         private fun defaultLocalFilePath(file: TdApi.File): String? {
@@ -84,6 +87,7 @@ class ChatProfileFlow(
                 var lastName = ""
                 var isContact = false
                 var profilePhotos: List<ProfilePhotoItem> = emptyList()
+                var groupInCommonCount = 0
 
                 val directUserId =
                     when (val type = chatObj?.type) {
@@ -112,6 +116,7 @@ class ChatProfileFlow(
                         statusText = userStatusText(userObj.status, is24Hour = is24HourClock())
                     }
                     bio = fullInfo?.bio?.text ?: ""
+                    groupInCommonCount = fullInfo?.groupInCommonCount ?: 0
                     if (fullInfo != null) {
                         updateOutgoingPaidMessageStarCount(chatId, fullInfo.outgoingPaidMessageStarCount)
                     }
@@ -196,6 +201,7 @@ class ChatProfileFlow(
                         lastName = lastName,
                         isContact = isContact,
                         profilePhotos = profilePhotos,
+                        groupInCommonCount = groupInCommonCount,
                     )
 
                 try {
@@ -236,6 +242,113 @@ class ChatProfileFlow(
                     onResult(fallback)
                 }
             }
+        }
+    }
+
+    fun loadGroupsInCommon(
+        userId: Long,
+        offsetChatId: Long = 0L,
+        limit: Int = GROUPS_IN_COMMON_LIMIT,
+        onResult: (List<ChatModel>, String?) -> Unit,
+    ) {
+        if (userId <= 0L) {
+            scope.launch {
+                deliverGroupsInCommon(emptyList(), "Unable to load groups in common", onResult)
+            }
+            return
+        }
+
+        scope.launch {
+            try {
+                val response =
+                    withTimeoutOrNull(GROUPS_IN_COMMON_TIMEOUT_MS) {
+                        sendQuery(TdApi.GetGroupsInCommon(userId, offsetChatId, limit))
+                    }
+                when (response) {
+                    is TdApi.Chats -> {
+                        val groups = resolveCommonGroupChats(response.chatIds)
+                        deliverGroupsInCommon(groups, null, onResult)
+                    }
+                    is TdApi.Error -> {
+                        deliverGroupsInCommon(emptyList(), response.message.ifBlank { "Unable to load groups in common" }, onResult)
+                    }
+                    else -> {
+                        deliverGroupsInCommon(emptyList(), "Unable to load groups in common", onResult)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(tag, "Failed to load groups in common: ${e.message}")
+                deliverGroupsInCommon(emptyList(), e.message ?: "Unable to load groups in common", onResult)
+            }
+        }
+    }
+
+    private suspend fun resolveCommonGroupChats(chatIds: LongArray?): List<ChatModel> {
+        if (chatIds == null || chatIds.isEmpty()) return emptyList()
+        val resolved = ArrayList<ChatModel>(chatIds.size)
+        for (chatId in chatIds) {
+            val cached = chatMap[chatId]
+            if (cached != null) {
+                resolved.add(cached)
+                continue
+            }
+            val chatObj =
+                withTimeoutOrNull(CHAT_FALLBACK_TIMEOUT_MS) {
+                    sendQuery(TdApi.GetChat(chatId))
+                } as? TdApi.Chat
+            if (chatObj != null) {
+                resolved.add(buildFallbackGroupChatModel(chatObj))
+            }
+        }
+        return resolved
+    }
+
+    private fun buildFallbackGroupChatModel(chatObj: TdApi.Chat): ChatModel {
+        val title = chatObj.title?.takeIf { it.isNotBlank() } ?: "Group #${chatObj.id}"
+        val chatType =
+            if ((chatObj.type as? TdApi.ChatTypeSupergroup)?.isChannel == true) {
+                ChatType.CHANNEL
+            } else {
+                ChatType.GROUP
+            }
+        val avatarLetters =
+            title
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .map { it.first().uppercaseChar() }
+                .joinToString("")
+                .ifEmpty { "GR" }
+        val smallPhoto = chatObj.photo?.small
+        val isMuted =
+            chatObj.notificationSettings?.let {
+                isNotificationSettingsMuted(it, chatType)
+            } ?: isChatMuted(chatObj.id)
+        return ChatModel(
+            id = chatObj.id,
+            title = title,
+            lastMessage = "",
+            time = "",
+            unreadCount = chatObj.unreadCount,
+            chatType = chatType,
+            avatarLetters = avatarLetters,
+            avatarPath = smallPhoto?.let { localFilePath(it) },
+            avatarFileId = smallPhoto?.id ?: 0,
+            isMuted = isMuted,
+        )
+    }
+
+    private suspend fun deliverGroupsInCommon(
+        groups: List<ChatModel>,
+        error: String?,
+        onResult: (List<ChatModel>, String?) -> Unit,
+    ) {
+        try {
+            withContext(Dispatchers.Main) {
+                onResult(groups, error)
+            }
+        } catch (_: Throwable) {
+            onResult(groups, error)
         }
     }
 

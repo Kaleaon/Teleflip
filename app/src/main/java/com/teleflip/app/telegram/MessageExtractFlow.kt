@@ -209,30 +209,36 @@ class MessageExtractFlow(
     ): MessageModel =
         when (content) {
             is TdApi.MessageLocation ->
-                model.copy(
-                    latitude = extractLatitude(content),
-                    longitude = extractLongitude(content),
-                    locationAccuracyMeters = extractLocationAccuracy(content),
-                )
+                model.withSecondaryMetadata {
+                    it.copy(
+                        latitude = extractLatitude(content),
+                        longitude = extractLongitude(content),
+                        locationAccuracyMeters = extractLocationAccuracy(content),
+                    )
+                }
             is TdApi.MessageVenue ->
-                model.copy(
-                    latitude = extractLatitude(content),
-                    longitude = extractLongitude(content),
-                    locationAccuracyMeters = extractLocationAccuracy(content),
-                    venueTitle = content.venue?.title ?: model.venueTitle,
-                    venueAddress = content.venue?.address ?: model.venueAddress,
-                    venueType = content.venue?.type ?: model.venueType,
-                )
+                model.withSecondaryMetadata {
+                    it.copy(
+                        latitude = extractLatitude(content),
+                        longitude = extractLongitude(content),
+                        locationAccuracyMeters = extractLocationAccuracy(content),
+                        venueTitle = content.venue?.title ?: model.venueTitle,
+                        venueAddress = content.venue?.address ?: model.venueAddress,
+                        venueType = content.venue?.type ?: model.venueType,
+                    )
+                }
             is TdApi.MessageLiveLocation ->
-                model.copy(
-                    latitude = extractLatitude(content),
-                    longitude = extractLongitude(content),
-                    locationAccuracyMeters = extractLocationAccuracy(content),
-                    livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
-                    liveExpiresInSeconds = content.expiresIn,
-                    liveHeadingDegrees = content.location?.heading ?: model.liveHeadingDegrees,
-                    liveProximityRadiusMeters = content.location?.proximityAlertRadius ?: model.liveProximityRadiusMeters,
-                )
+                model.withSecondaryMetadata {
+                    it.copy(
+                        latitude = extractLatitude(content),
+                        longitude = extractLongitude(content),
+                        locationAccuracyMeters = extractLocationAccuracy(content),
+                        livePeriodSeconds = content.location?.livePeriod ?: model.livePeriodSeconds,
+                        liveExpiresInSeconds = content.expiresIn,
+                        liveHeadingDegrees = content.location?.heading ?: model.liveHeadingDegrees,
+                        liveProximityRadiusMeters = content.location?.proximityAlertRadius ?: model.liveProximityRadiusMeters,
+                    )
+                }
             else -> model
         }
 
@@ -270,32 +276,38 @@ class MessageExtractFlow(
     ): MessageModel =
         when (content) {
             is TdApi.MessageInvoice ->
-                model.copy(
-                    invoiceTitle = content.productInfo?.title.orEmpty(),
-                    invoiceDescription = content.productInfo?.description?.text.orEmpty(),
-                    invoiceCurrency = content.currency.orEmpty(),
-                    invoiceTotalAmount = content.totalAmount,
-                    invoiceIsTest = content.isTest,
-                    invoiceNeedShippingAddress = content.needShippingAddress,
-                    invoiceReceiptMessageId = content.receiptMessageId,
-                )
+                model.withSecondaryMetadata {
+                    it.copy(
+                        invoiceTitle = content.productInfo?.title.orEmpty(),
+                        invoiceDescription = content.productInfo?.description?.text.orEmpty(),
+                        invoiceCurrency = content.currency.orEmpty(),
+                        invoiceTotalAmount = content.totalAmount,
+                        invoiceIsTest = content.isTest,
+                        invoiceNeedShippingAddress = content.needShippingAddress,
+                        invoiceReceiptMessageId = content.receiptMessageId,
+                    )
+                }
             is TdApi.MessagePaymentSuccessful ->
-                model.copy(
-                    invoiceTitle = content.invoiceName.orEmpty(),
-                    invoiceCurrency = content.currency.orEmpty(),
-                    invoiceTotalAmount = content.totalAmount,
-                    paymentReceiptInvoiceChatId = content.invoiceChatId,
-                    paymentReceiptInvoiceMessageId = content.invoiceMessageId,
-                    paymentReceiptIsRecurring = content.isRecurring,
-                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
-                )
+                model.withSecondaryMetadata {
+                    it.copy(
+                        invoiceTitle = content.invoiceName.orEmpty(),
+                        invoiceCurrency = content.currency.orEmpty(),
+                        invoiceTotalAmount = content.totalAmount,
+                        paymentReceiptInvoiceChatId = content.invoiceChatId,
+                        paymentReceiptInvoiceMessageId = content.invoiceMessageId,
+                        paymentReceiptIsRecurring = content.isRecurring,
+                        paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                    )
+                }
             is TdApi.MessagePaymentSuccessfulBot ->
-                model.copy(
-                    invoiceCurrency = content.currency.orEmpty(),
-                    invoiceTotalAmount = content.totalAmount,
-                    paymentReceiptIsRecurring = content.isRecurring,
-                    paymentReceiptIsFirstRecurring = content.isFirstRecurring,
-                )
+                model.withSecondaryMetadata {
+                    it.copy(
+                        invoiceCurrency = content.currency.orEmpty(),
+                        invoiceTotalAmount = content.totalAmount,
+                        paymentReceiptIsRecurring = content.isRecurring,
+                        paymentReceiptIsFirstRecurring = content.isFirstRecurring,
+                    )
+                }
             else -> model
         }
 
@@ -313,14 +325,16 @@ class MessageExtractFlow(
                     completionDateSeconds = if (task.completedBy != null) task.completionDate else 0,
                 )
             }
-        return model.copy(
-            checklistTitle = list.title?.text.orEmpty(),
-            checklistTasks = tasks,
-            checklistOthersCanAddTasks = list.othersCanAddTasks,
-            checklistCanAddTasks = list.canAddTasks,
-            checklistOthersCanMarkTasksAsDone = list.othersCanMarkTasksAsDone,
-            checklistCanMarkTasksAsDone = list.canMarkTasksAsDone,
-        )
+        return model.withSecondaryMetadata {
+            it.copy(
+                checklistTitle = list.title?.text.orEmpty(),
+                checklistTasks = tasks,
+                checklistOthersCanAddTasks = list.othersCanAddTasks,
+                checklistCanAddTasks = list.canAddTasks,
+                checklistOthersCanMarkTasksAsDone = list.othersCanMarkTasksAsDone,
+                checklistCanMarkTasksAsDone = list.canMarkTasksAsDone,
+            )
+        }
     }
 
     fun isExpiredMediaContent(content: TdApi.MessageContent?): Boolean =

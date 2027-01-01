@@ -146,10 +146,28 @@ class SearchFlow(
         }
     }
 
+    fun getRecentlyFoundChats(
+        limit: Int = SEARCH_PAGE_LIMIT,
+        onResult: (List<ChatModel>) -> Unit,
+    ) = fetchRecentlyFoundChats(
+        limit = limit.coerceIn(1, MAX_SEARCH_RESULTS),
+        client = tdClient(),
+        scope = scope,
+        resolveIds = { ids, cb -> resolveChatsById(ids, emptyList(), null) { cb(it.items) } },
+        onResult = onResult,
+    )
+
     fun addRecentlyFoundChat(chatId: Long) {
         if (chatId == 0L) return
         tdClient()?.send(TdApi.AddRecentlyFoundChat(chatId)) { }
     }
+
+    fun removeRecentlyFoundChat(
+        chatId: Long,
+        onResult: ((Boolean) -> Unit)? = null,
+    ) = sendOkTdRequest(tdClient(), scope, if (chatId == 0L) null else TdApi.RemoveRecentlyFoundChat(chatId), onResult)
+
+    fun clearRecentlyFoundChats(onResult: ((Boolean) -> Unit)? = null) = sendOkTdRequest(tdClient(), scope, TdApi.ClearRecentlyFoundChats(), onResult)
 
     private fun resolveChatsById(
         ids: List<Long>,
@@ -677,6 +695,44 @@ class SearchFlow(
 
 private const val MAX_CONCURRENT_SEARCH_RPCS = 6
 private const val BATCH_RESOLVE_TIMEOUT_MS = 2000L
+
+private fun fetchRecentlyFoundChats(
+    limit: Int,
+    client: Client?,
+    scope: CoroutineScope,
+    resolveIds: (List<Long>, (List<ChatModel>) -> Unit) -> Unit,
+    onResult: (List<ChatModel>) -> Unit,
+) {
+    if (client == null) {
+        onResult(emptyList())
+        return
+    }
+    client.send(TdApi.SearchChats("", null, limit)) { obj ->
+        if (obj !is TdApi.Chats || obj.chatIds.isEmpty()) {
+            scope.launch(Dispatchers.Main) { onResult(emptyList()) }
+            return@send
+        }
+        resolveIds(obj.chatIds.distinct().take(limit), onResult)
+    }
+}
+
+private fun sendOkTdRequest(
+    client: Client?,
+    scope: CoroutineScope,
+    request: TdApi.Function<TdApi.Ok>?,
+    onResult: ((Boolean) -> Unit)?,
+) {
+    if (client == null || request == null) {
+        onResult?.invoke(false)
+        return
+    }
+    client.send(request) { obj ->
+        val ok = obj is TdApi.Ok
+        if (onResult != null) {
+            scope.launch(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+}
 
 private fun runBoundedSearchBatch(
     scope: CoroutineScope,

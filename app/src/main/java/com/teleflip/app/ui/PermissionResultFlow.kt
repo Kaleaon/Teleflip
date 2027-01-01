@@ -39,6 +39,7 @@ class PermissionResultActions(
     val sendLocation: (ChatModel) -> Unit,
     val showLoginScreen: (AuthState) -> Unit,
     val onQrCameraPermissionResult: (Boolean) -> Unit = {},
+    val onGroupVoiceChatPermissionResult: (Boolean) -> Boolean = { false },
 )
 
 /**
@@ -91,6 +92,10 @@ class PermissionResultFlow(
                 }
         if (btGranted) {
             state.telegramManager().refreshCallAudioRoutes()
+            state.telegramManager().groupCalls.refreshAudioRoutes()
+        }
+        if (actions.onGroupVoiceChatPermissionResult(micGranted)) {
+            return
         }
         if (micGranted) {
             action?.invoke()

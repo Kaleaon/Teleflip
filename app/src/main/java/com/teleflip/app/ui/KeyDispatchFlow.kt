@@ -47,9 +47,11 @@ class KeyDispatchState(
     val softkeyManager: () -> SoftkeyManager,
 )
 
+@Suppress("LongParameterList")
 class KeyDispatchFlows(
     val telegramManager: () -> TelegramManager,
     val inCallScreen: () -> InCallScreen,
+    val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
     val focusNavigationFlow: () -> FocusNavigationFlow,
     val conversationDpadFlow: () -> ConversationDpadFlow,
     val conversationKeypadSoftkeyFlow: () -> ConversationKeypadSoftkeyFlow,
@@ -172,7 +174,9 @@ class KeyDispatchFlow(
             }
         }
 
-        // D-Pad Center / Enter Key
+        // D-Pad Center / Enter Key: consume matching ACTION_UP releases for
+        // presses handled here so they never leak to a newly focused view
+        // (e.g., auto-clicking Send on a chat opened with a restored draft).
         if (handleCenterKeyEvent(keyCode, event)) {
             return true
         }
@@ -287,16 +291,14 @@ class KeyDispatchFlow(
                     }
                     return true
                 }
-                if (keyCode == KeyEvent.KEYCODE_DPAD_UP &&
-                    (
-                        flows.overlaySoftkeySync().focusConnectionStatusIfVisible() ||
-                            flows.overlaySoftkeySync().focusTopOverlayIfVisible()
-                    )
-                ) {
+                if (keyCode == KeyEvent.KEYCODE_DPAD_UP && focusChatListHeaderOrOverlay()) {
                     return true
                 }
-            } else if ((views.currentFocus() ?: views.decorFindFocus())?.id == R.id.tv_connection_status) {
-                if (handleConnectionStatusKeyDown(keyCode)) return true
+            } else if ((views.currentFocus() ?: views.decorFindFocus())?.id in
+                listOf(R.id.btn_quick_lock, R.id.tv_connection_status)
+            ) {
+                val focusedId = (views.currentFocus() ?: views.decorFindFocus())?.id
+                if (handleChatListHeaderKeyDown(focusedId, keyCode)) return true
             } else {
                 // Left/Right D-pad keys cycle filter tabs when list is focused
                 if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -410,17 +412,7 @@ class KeyDispatchFlow(
      * non-fatally and consume the key. Any other
      * IllegalStateException is a real bug and still propagates.
      */
-    private fun dispatchToFocusedView(event: KeyEvent): Boolean =
-        try {
-            actions.superDispatch(event)
-        } catch (e: IllegalStateException) {
-            if (e.message?.contains("focus search") != true) throw e
-            com.teleflip.app.report.AdbReporter.reportWarning(
-                "KeyDispatch",
-                "Swallowed focus-search failure on key ${event.keyCode}: ${e.message}",
-            )
-            true
-        }
+    private fun dispatchToFocusedView(event: KeyEvent): Boolean = FocusSearchGuard.dispatch(event.keyCode) { actions.superDispatch(event) }
 
     /**
      * Call key while a call is live: accept an incoming call, or
@@ -428,14 +420,23 @@ class KeyDispatchFlow(
      * key, so no tap/hold classification starts.
      */
     private fun handleLiveCallKey(): Boolean {
-        val call = flows.telegramManager().activeCall.value ?: return false
-        if (call.state == CallState.DISCARDED || call.state == CallState.ERROR) return false
-        if (!call.isOutgoing && call.state == CallState.PENDING) {
-            flows.inCallScreen().acceptAudioCall(call.callId)
-        } else if (state.currentScreen() != Screen.IN_CALL) {
-            flows.inCallScreen().returnToCall()
+        val call = flows.telegramManager().activeCall.value
+        if (call != null && call.state != CallState.DISCARDED && call.state != CallState.ERROR) {
+            if (!call.isOutgoing && call.state == CallState.PENDING) {
+                flows.inCallScreen().acceptAudioCall(call.callId)
+            } else if (state.currentScreen() != Screen.IN_CALL) {
+                flows.inCallScreen().returnToCall()
+            }
+            return true
         }
-        return true
+        val groupCall = flows.telegramManager().activeGroupCall.value
+        if (groupCall != null && groupCall.isOngoing) {
+            if (state.currentScreen() != Screen.GROUP_VOICE_CHAT) {
+                flows.groupVoiceChatScreen?.invoke()?.returnToGroupCall()
+            }
+            return true
+        }
+        return false
     }
 
     /**
@@ -486,11 +487,28 @@ class KeyDispatchFlow(
         }
     }
 
-    private fun handleConnectionStatusKeyDown(keyCode: Int): Boolean =
+    private fun focusChatListHeaderOrOverlay(): Boolean =
+        flows.overlaySoftkeySync().focusQuickLockIfVisible() ||
+            flows.overlaySoftkeySync().focusConnectionStatusIfVisible() ||
+            flows.overlaySoftkeySync().focusTopOverlayIfVisible()
+
+    private fun handleChatListHeaderKeyDown(
+        focusedId: Int?,
+        keyCode: Int,
+    ): Boolean =
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            -> true
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (focusedId == R.id.tv_connection_status) {
+                    flows.overlaySoftkeySync().focusQuickLockIfVisible()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (focusedId == R.id.btn_quick_lock) {
+                    flows.overlaySoftkeySync().focusConnectionStatusIfVisible()
+                }
+                true
+            }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 flows.focusNavigationFlow().focusSelectedTabView()
                 if (!flows.chatListTabFilter().isTabViewFocused() && (state.chatListAdapter()?.itemCount ?: 0) > 0) {

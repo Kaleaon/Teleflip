@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.share.ShareIntentParser
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.telegram.TelegramManager
 import java.io.File
 
@@ -37,9 +38,10 @@ internal class ShareContentSender(
         targetChats: List<ChatModel>,
     ) {
         if (targetChats.isEmpty() || parsed is ShareIntentParser.ParsedShare.NothingToShare) {
-            files.forEach { it.delete() }
+            deleteShareFilesAsync(files)
             return
         }
+        files.forEach(StagedUploadCachePruner::markActive)
         val deleteAfterAll =
             parsed is ShareIntentParser.ParsedShare.MultiFileShare &&
                 parsed.kind == ShareIntentParser.ShareFileKind.Image &&
@@ -53,7 +55,7 @@ internal class ShareContentSender(
         index: Int,
     ) {
         if (activity.isDestroyed || activity.isFinishing) {
-            state.files.forEach { it.delete() }
+            deleteShareFilesAsync(state.files)
             return
         }
         if (index >= state.targets.size) {
@@ -170,7 +172,7 @@ internal class ShareContentSender(
         ) { result ->
             activity.runOnUiThread {
                 if (activity.isDestroyed || activity.isFinishing) {
-                    state.files.forEach { it.delete() }
+                    deleteShareFilesAsync(state.files)
                     return@runOnUiThread
                 }
                 if (result.isSuccess) {
@@ -197,8 +199,9 @@ internal class ShareContentSender(
     }
 
     private fun finishDelivery(state: DeliveryState) {
+        state.files.forEach(StagedUploadCachePruner::unmarkActive)
         if (state.deleteFilesOnComplete || state.succeededChats.isEmpty()) {
-            state.files.forEach { it.delete() }
+            deleteShareFilesAsync(state.files)
         }
         val firstSucceeded = state.succeededChats.firstOrNull()
         when {

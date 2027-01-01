@@ -16,6 +16,7 @@ import com.teleflip.app.input.KeypadInputEngine
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.media.VoiceRecording
 import com.teleflip.app.model.ActiveCall
+import com.teleflip.app.model.ActiveGroupCall
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
@@ -120,6 +121,7 @@ class AudioCaptureModeFlowTest {
 
         val telegramManager = mock(TelegramManager::class.java)
         `when`(telegramManager.activeCall).thenReturn(MutableStateFlow<ActiveCall?>(null))
+        `when`(telegramManager.activeGroupCall).thenReturn(MutableStateFlow<ActiveGroupCall?>(null))
         val dpadFlow = mock(ConversationDpadFlow::class.java)
         val focusNavFlow = mock(FocusNavigationFlow::class.java)
         val keypadFlow = mock(ConversationKeypadSoftkeyFlow::class.java)

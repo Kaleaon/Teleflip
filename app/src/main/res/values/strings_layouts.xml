@@ -333,7 +333,9 @@
     <string name="layout_dialog_search_date_any">Date: Any</string>
     <string name="layout_dialog_search_sender_any">Sender: Any</string>
     <string name="layout_dialog_search_recent_searches">Recent Searches</string>
+    <string name="layout_dialog_search_clear_recent_searches">Clear</string>
     <string name="layout_dialog_search_recent_chats">Recent Chats</string>
+    <string name="layout_dialog_search_clear_all_recent_chats">Clear All</string>
     <string name="layout_dialog_search_showing_local_matches_server_search">Showing local matches. Server search failed — Retry</string>
     <string name="layout_dialog_search_type_a_keyword_to_search">Type a keyword to search</string>
     <string name="layout_dialog_search_null">\@null</string>
@@ -471,6 +473,7 @@
 
     <!-- view_chat_list.xml -->
     <string name="layout_view_chat_list_teleflip">TeleFlip</string>
+    <string name="cd_view_chat_list_lock_app">Lock app</string>
     <string name="layout_view_chat_list_online">Online</string>
     <string name="layout_view_chat_list_all">All</string>
     <string name="layout_view_chat_list_unread">Unread</string>
@@ -495,7 +498,7 @@
     <string name="layout_dialog_schedule_datetime_time_hint">0830</string>
     <string name="layout_dialog_schedule_datetime_ok">OK</string>
     <string name="layout_dialog_schedule_datetime_cancel">Cancel</string>
-    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • RSK: Back</string>
+    <string name="layout_dialog_schedule_datetime_hint">0–9: Enter digits • ▲/▼: Move • LSK: Clear • RSK: Cancel</string>
 
     <!-- view_in_call.xml -->
     <string name="layout_view_in_call_caller_avatar">Caller Avatar</string>
@@ -642,6 +645,9 @@
     <string name="layout_view_settings_sync_contacts_on">👥 Sync Contacts: ON</string>
     <string name="layout_view_settings_telegram_privacy">🛡️ Telegram Privacy</string>
     <string name="layout_view_settings_archive_mute_non_contacts">📥 Archive &amp; Mute Non-Contacts</string>
+    <string name="layout_view_settings_keep_unmuted_archived">📌 Keep Unmuted Archived</string>
+    <string name="layout_view_settings_keep_folder_chats_archived">🗂️ Keep Folder Chats Archived</string>
+    <string name="layout_view_settings_default_auto_delete">⏱ Auto-Delete Messages</string>
     <string name="layout_view_settings_account_auto_delete">⏳ Account Auto-Delete</string>
     <string name="layout_view_settings_two_step_verification">🔑 Two-Step Verification</string>
     <string name="layout_view_settings_active_sessions_devices">📱 Active Sessions &amp; Devices</string>
@@ -663,6 +669,7 @@
     <string name="layout_view_settings_chat_cache_size_2_gb">💬 Chat Cache Size: 2 GB</string>
     <string name="layout_view_settings_save_media_to_downloads_off">📁 Save Media to Downloads: OFF</string>
     <string name="layout_view_settings_storage_usage">📊 Storage Usage</string>
+    <string name="layout_view_settings_network_usage">📶 Network Usage</string>
     <string name="layout_view_settings_clear_local_media_cache">🧹 Clear Local Media Cache</string>
     <string name="layout_view_settings_voice_model_not_downloaded">🎙️ Voice Model: Not downloaded</string>
     <string name="layout_view_settings_back_up_session">💾 Back Up Session</string>
@@ -729,6 +736,7 @@
     <string name="layout_view_chat_conversation_search_close">✕</string>
     <string name="cd_view_chat_conversation_search_close">Close search, key 9</string>
     <string name="layout_view_profile_posted_stories">📖 Posted Stories</string>
+    <string name="layout_view_profile_groups_in_common">Groups in Common</string>
     <string name="layout_view_settings_cat_account_my_qr_code">📱 My QR Code</string>
     <string name="layout_view_settings_cat_appearance_reduce_motion_off">🎞️ Reduce Motion: OFF</string>
     <string name="layout_view_settings_cat_appearance_single_key_shortcuts_on">⌨️ Single-Key Shortcuts: On</string>
@@ -742,4 +750,17 @@
     <string name="layout_view_profile_more_chat_details">More Chat Details</string>
     <string name="layout_dialog_chat_details_title">More Chat Details</string>
     <string name="layout_dialog_chat_details_empty">No additional details available for this chat.</string>
+
+    <!-- dialog_forward_compose.xml -->
+    <string name="layout_dialog_forward_compose_title">Forward</string>
+    <string name="layout_dialog_forward_compose_comment">Comment</string>
+    <string name="layout_dialog_forward_compose_write_comment">Write a comment...</string>
+    <string name="layout_dialog_forward_compose_keypad_hint">#: Case • *: Symbols</string>
+    <string name="layout_dialog_forward_compose_hide_sender">Hide Sender Name</string>
+    <string name="layout_dialog_forward_compose_hide_sender_checked">✓ Hide Sender Name</string>
+    <string name="layout_dialog_forward_compose_remove_caption">Remove Caption</string>
+    <string name="layout_dialog_forward_compose_remove_caption_checked">✓ Remove Caption</string>
+    <string name="layout_dialog_forward_compose_check_mark">✓</string>
+    <string name="softkey_send">Send</string>
+    <string name="softkey_edit">Edit</string>
 </resources>

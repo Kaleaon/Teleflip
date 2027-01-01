@@ -32,6 +32,7 @@ class RegistrationFlow(
     private val telegramManager: TelegramManager,
     private val notify: (String, Boolean) -> Unit,
     private val views: RegistrationViews,
+    private val updateLoginFocusChain: () -> Unit = {},
 ) {
     var pendingFirstName: String = ""
 
@@ -177,6 +178,7 @@ class RegistrationFlow(
             return
         }
         btnSubmit.isEnabled = false
+        updateLoginFocusChain()
         btnSubmit.setText(R.string.ui_registrationflow_registering)
         tvStatus.setText(R.string.ui_registrationflow_creating_your_telegram_account)
         tvStatus.setTextColor(ThemeApplier.resolveColor(activity, R.attr.tfFocusGold))

@@ -118,6 +118,7 @@ class ConversationRenderActions(
     val onConversationScrolledForTranslation: (ChatModel) -> Unit = {},
     val syncActivePlaybackToAdapter: (Long, MessageAdapter) -> Unit = { _, _ -> },
     val showEmojiPicker: (ChatModel) -> Unit = {},
+    val jumpToForwardedSource: (MessageModel) -> Unit = {},
 )
 
 /** Sibling flows the conversation render reaches (first group). */
@@ -149,6 +150,7 @@ class ConversationRenderSiblingsB(
     val savedMessagesDialogs: () -> SavedMessagesDialogs? = { null },
     val bannerCoordinator: () -> ConversationBannerCoordinator? = { null },
     val inChatSearchController: () -> InChatSearchSessionController? = { null },
+    val updateVoiceChatBanner: (ChatModel) -> Unit = {},
 )
 
 /**
@@ -189,6 +191,7 @@ class ConversationRenderFlow(
         binding.tvTopBannerCounter?.setOnClickListener {
             siblingsB.bannerCoordinator()?.cycleTopBanner(1)
         }
+        siblingsB.updateVoiceChatBanner(chat)
         state.setActiveChat(chat)
         state.setPendingTargetMessageId(targetMessageId)
         state.setCurrentScreen(Screen.CONVERSATION)
@@ -301,6 +304,9 @@ class ConversationRenderFlow(
                     state.setFocusedMessageId(focusedMsg.id)
                     siblingsB.conversationKeypadSoftkeyFlow().updateSoftkeysForInlineControl(focusedMsg, controlId)
                     siblingsA.conversationPresenceReadFlow().markVisibleConversationRead()
+                },
+                onForwardHeaderClick = { forwardedMsg ->
+                    actions.jumpToForwardedSource(forwardedMsg)
                 },
             )
         adapter.translationResolver = actions.translationResolver
@@ -426,6 +432,9 @@ class ConversationRenderFlow(
 
         val savedDraftState = state.telegramManager().getChatDraftState(chat.id)
         val savedDraft = savedDraftState?.text ?: state.telegramManager().getChatDraft(chat.id)
+        binding.restoredDraftText = savedDraft
+        binding.openedAtMs = System.currentTimeMillis()
+        binding.composeEditedSinceRestore = false
         if (savedDraft.isNotBlank()) {
             viewsC.etComposeInput()?.setText(savedDraft)
             viewsC.etComposeInput()?.setSelection(savedDraft.length)
@@ -466,14 +475,20 @@ class ConversationRenderFlow(
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
+                    binding.composeEditedSinceRestore = true
                     siblingsB.inlineBotDrawerController().onComposeTextChanged(s?.toString().orEmpty())
                     composeState.draftSyncJob()?.cancel()
                     if (composeState.activeEditMessage() == null) {
+                        // Capture the text now: s is the live Editable,
+                        // and reading it after the delay could see a
+                        // cleared/replaced compose box and overwrite
+                        // the saved draft with the wrong text.
+                        val capturedText = s?.toString()?.trim().orEmpty()
                         composeState.setDraftSyncJob(
                             activity.lifecycleScope.launch {
                                 delay(500L)
                                 if (composeState.activeEditMessage() != null) return@launch
-                                val text = s?.toString()?.trim().orEmpty()
+                                val text = capturedText
                                 val replyMsg = composeState.activeReplyMessage()
                                 val replyQuote = if (replyMsg != null) composeState.activeReplyQuote() else null
                                 state.telegramManager().saveChatDraft(
@@ -673,6 +688,7 @@ class ConversationRenderFlow(
             state.setInitialConversationScrollDone(true)
             state.telegramManager().jumpToMessage(chat.id, targetMessageId) { found ->
                 if (!found && state.activeChat()?.id == chat.id && state.currentScreen() == Screen.CONVERSATION) {
+                    actions.showToast("Original message is unavailable")
                     state.telegramManager().loadMessages(chat.id)
                 }
             }

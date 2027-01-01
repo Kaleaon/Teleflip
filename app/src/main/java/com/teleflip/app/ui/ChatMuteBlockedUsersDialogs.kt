@@ -88,7 +88,7 @@ class ChatMuteBlockedUsersDialogs(
                         confirmResetAllNotifications()
                     },
                 )
-        OptionsMenuDialog(activity, "Notifications & Sounds", options).show()
+        OptionsMenuDialog(activity, "Notifications & Sounds", options).showSingleInstance("notifications-sounds")
     }
 
     private fun buildBadgeCounterOptions(): List<MenuOption> {

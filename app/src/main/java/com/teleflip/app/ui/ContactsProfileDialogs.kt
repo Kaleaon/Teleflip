@@ -463,7 +463,7 @@ class ContactsProfileDialogs(
                     }
                 }
             }
-        }.show()
+        }.showIfKeyNotShowing("change-phone-code")
     }
 
     private fun showChangePhoneCodeRetry(
@@ -497,7 +497,7 @@ class ContactsProfileDialogs(
             activity,
             UserErrorFormatter.formatCallbackError(error, "That code did not work."),
             options,
-        ).show()
+        ).showSingleInstance("change-phone-retry")
     }
 
     fun showEditProfileMenu() {

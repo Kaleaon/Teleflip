@@ -394,10 +394,22 @@ internal fun showForwardStoryDialog(
         ChatPickerConfig(
             title = "Forward Story To...",
             chats = targetChats,
-            confirmLabel = "Send",
+            confirmLabel = "Next",
             excludeSecretChats = true,
             onChatsChosen = { selected ->
-                fanOutForwardStory(host, storyPosterChatId, storyId, selected)
+                ForwardComposeDialog(
+                    context = host.activity,
+                    config =
+                        ForwardComposeConfig(
+                            targetChats = selected,
+                            payloadSummary = "Story",
+                            showSenderToggle = false,
+                            showCaptionToggle = false,
+                            onSend = { result ->
+                                fanOutForwardStory(host, storyPosterChatId, storyId, selected, result.comment)
+                            },
+                        ),
+                ).show()
             },
         ),
     )
@@ -408,50 +420,73 @@ private fun fanOutForwardStory(
     storyPosterChatId: Long,
     storyId: Int,
     targetChats: List<ChatModel>,
+    comment: String = "",
 ) {
     if (targetChats.isEmpty()) return
+    val trimmedComment = ForwardComposeDialog.normalizeComment(comment)
     val remaining = AtomicInteger(targetChats.size)
     val succeeded = AtomicInteger(0)
     val failed = AtomicInteger(0)
+    val commentFailed = AtomicInteger(0)
     val lastError = AtomicReference<String?>(null)
     targetChats.forEach { targetChat ->
-        host.telegramManager.forwardStory(targetChat.id, storyPosterChatId, storyId) { ok, error ->
-            if (ok) {
-                succeeded.incrementAndGet()
-            } else {
-                failed.incrementAndGet()
-                if (!error.isNullOrBlank()) lastError.set(error)
-            }
-            if (remaining.decrementAndGet() == 0) {
-                host.activity.runOnUiThread {
-                    if (host.activity.isFinishing || host.activity.isDestroyed) return@runOnUiThread
-                    val (label, isError) =
-                        formatStoryForwardSummary(targetChats, succeeded.get(), failed.get(), lastError.get())
-                    host.notify(label, isError)
+        val dispatchForward = {
+            host.telegramManager.forwardStory(targetChat.id, storyPosterChatId, storyId) { ok, error ->
+                if (ok) {
+                    succeeded.incrementAndGet()
+                } else {
+                    failed.incrementAndGet()
+                    if (!error.isNullOrBlank()) lastError.set(error)
+                }
+                if (remaining.decrementAndGet() == 0) {
+                    host.activity.runOnUiThread {
+                        if (host.activity.isFinishing || host.activity.isDestroyed) return@runOnUiThread
+                        val (label, isError) =
+                            formatStoryForwardSummary(
+                                targetChats = targetChats,
+                                succeeded = succeeded.get(),
+                                failed = failed.get(),
+                                lastError = lastError.get(),
+                                commentFailed = commentFailed.get(),
+                            )
+                        host.notify(label, isError)
+                    }
                 }
             }
+        }
+        if (trimmedComment.isNotEmpty()) {
+            host.telegramManager.sendForwardComment(targetChat.id, trimmedComment) { commentOk, _ ->
+                if (!commentOk) commentFailed.incrementAndGet()
+                dispatchForward()
+            }
+        } else {
+            dispatchForward()
         }
     }
 }
 
-private fun formatStoryForwardSummary(
+internal fun formatStoryForwardSummary(
     targetChats: List<ChatModel>,
     succeeded: Int,
     failed: Int,
     lastError: String?,
-): Pair<String, Boolean> =
-    when {
-        targetChats.size == 1 && failed == 0 ->
-            "Story forwarded to ${targetChats.first().title}" to false
-        targetChats.size == 1 ->
-            UserErrorFormatter.formatCallbackError(lastError, "Could not forward story.") to true
-        failed == 0 ->
-            "Story forwarded to $succeeded chats" to false
-        succeeded == 0 ->
-            UserErrorFormatter.formatCallbackError(lastError, "Could not forward story to $failed chats.") to true
-        else ->
-            "Story forwarded to $succeeded chats, $failed failed" to true
-    }
+    commentFailed: Int = 0,
+): Pair<String, Boolean> {
+    val (baseLabel, baseIsError) =
+        when {
+            targetChats.size == 1 && failed == 0 ->
+                "Story forwarded to ${targetChats.first().title}" to false
+            targetChats.size == 1 ->
+                UserErrorFormatter.formatCallbackError(lastError, "Could not forward story.") to true
+            failed == 0 ->
+                "Story forwarded to $succeeded chats" to false
+            succeeded == 0 ->
+                UserErrorFormatter.formatCallbackError(lastError, "Could not forward story to $failed chats.") to true
+            else ->
+                "Story forwarded to $succeeded chats, $failed failed" to true
+        }
+    return appendForwardCommentFailureNote(baseLabel, baseIsError, targetChats.size, failed, commentFailed)
+}
 
 /** Paged profile posted-stories browser backed by [TdApi.GetChatPostedToChatPageStories]. */
 internal fun showPostedStoriesPage(

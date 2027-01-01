@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -138,6 +139,7 @@ class TelegramStateActionsC(
 )
 
 /** Sibling flows the Telegram-state collectors reach. */
+@Suppress("LongParameterList")
 class TelegramStateSiblings(
     val sessionBackupDialogs: () -> SessionBackupDialogs,
     val selfUpdateReportFlow: () -> SelfUpdateReportFlow,
@@ -147,6 +149,8 @@ class TelegramStateSiblings(
     val undoFlow: () -> UndoFlow,
     val pendingUndoController: () -> PendingActionUndoController,
     val inCallScreen: () -> InCallScreen,
+    val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
+    val updateVoiceChatBanner: ((ChatModel) -> Unit)? = null,
 )
 
 /**
@@ -172,7 +176,7 @@ class TelegramStateFlow(
     private var lastAnnouncedConnectionStatus: String? = null
     private var lastObservedChatListLoadState: LoadState? = null
     private var lastRenderedFolderTabsView: View? = null
-    private var lastRenderedVisibleFolders: List<ChatFolderModel>? = null
+    private var lastRenderedFolderTabSignatures: List<FolderTabSignature>? = null
     private var lastRenderedMessageChatId: Long? = null
     private var lastRenderedMessageTopicId: Long = 0L
     private var lastRenderedSavedFilter: SavedMessagesFilter = SavedMessagesFilter()
@@ -185,6 +189,7 @@ class TelegramStateFlow(
     private var lastAppliedPaidMessageChatId: Long? = null
     private var lastAppliedPaidMessageStarCount: Long? = null
     private var notificationPermissionRequested: Boolean = false
+    private var lastHandledGroupCallId: Int? = null
 
     fun observeTelegramState() {
         siblings.undoFlow().startCollecting()
@@ -198,6 +203,7 @@ class TelegramStateFlow(
                 launchSavedMessagesCollectors()
                 launchDownloadProgressCollector()
                 launchActiveCallCollector()
+                launchGroupVoiceChatCollectors()
                 launchPaidMessageCollectors()
             }
         }
@@ -441,17 +447,19 @@ class TelegramStateFlow(
         actionsB.startSlowModeTicker(chat.id)
     }
 
-    private fun handleChatFolders(folders: List<ChatFolderModel>) {
+    @VisibleForTesting
+    internal fun handleChatFolders(folders: List<ChatFolderModel>) {
         if (stateA.currentScreen() != Screen.CHAT_LIST) {
             lastRenderedFolderTabsView = null
-            lastRenderedVisibleFolders = null
+            lastRenderedFolderTabSignatures = null
             return
         }
         val visible = actionsA.visibleFolders(folders)
+        val tabSignatures = visible.map { it.toTabSignature() }
         val view = stateA.mainContainer().getChildAt(0)
-        if (view != null && (view !== lastRenderedFolderTabsView || visible != lastRenderedVisibleFolders)) {
+        if (view != null && (view !== lastRenderedFolderTabsView || tabSignatures != lastRenderedFolderTabSignatures)) {
             lastRenderedFolderTabsView = view
-            lastRenderedVisibleFolders = visible
+            lastRenderedFolderTabSignatures = tabSignatures
             actionsB.renderChatFolderTabs(view, visible)
         }
         if (stateB.isFoldersTabSelected() && stateB.activeFolderId() != null) {
@@ -1006,6 +1014,50 @@ class TelegramStateFlow(
             }
         }
     }
+
+    private fun CoroutineScope.launchGroupVoiceChatCollectors() {
+        launch {
+            stateA.telegramManager().activeGroupCall.collectLatest { call ->
+                handleActiveGroupCall(call)
+            }
+        }
+        launch {
+            stateA.telegramManager().groupCallSummaries.collectLatest {
+                val chat = stateB.activeChat()
+                if (stateA.currentScreen() == Screen.CONVERSATION && chat != null) {
+                    siblings.updateVoiceChatBanner?.invoke(chat)
+                }
+            }
+        }
+    }
+
+    private fun handleActiveGroupCall(call: com.teleflip.app.model.ActiveGroupCall?) {
+        val screen = siblings.groupVoiceChatScreen?.invoke() ?: return
+        if (call != null && call.isOngoing) {
+            if (stateA.currentScreen() == Screen.GROUP_VOICE_CHAT) {
+                screen.updateGroupVoiceChatUI(call)
+            } else if (lastHandledGroupCallId != call.groupCallId) {
+                lastHandledGroupCallId = call.groupCallId
+                screen.showGroupVoiceChatScreen(call)
+            } else {
+                actionsC.updateActiveCallOverlay()
+            }
+        } else {
+            lastHandledGroupCallId = null
+            screen.cleanup()
+            actionsC.updateActiveCallOverlay()
+            if (stateA.currentScreen() == Screen.GROUP_VOICE_CHAT) {
+                val chat = stateB.activeChat()
+                if (chat != null) {
+                    actionsA.openConversation(chat)
+                } else {
+                    actionsA.showChatListScreen()
+                }
+            } else {
+                actionsC.restoreCurrentScreenSoftkeys()
+            }
+        }
+    }
 }
 
 @Suppress("LongParameterList")
@@ -1039,3 +1091,20 @@ private fun maybeAnchorFirstUnreadAfterSubmit(
     }
     return true
 }
+
+internal data class FolderTabSignature(
+    val id: Int,
+    val title: String,
+    val colorId: Int,
+    val iconName: String,
+    val isShareable: Boolean,
+)
+
+internal fun ChatFolderModel.toTabSignature(): FolderTabSignature =
+    FolderTabSignature(
+        id = id,
+        title = title,
+        colorId = colorId,
+        iconName = iconName,
+        isShareable = isShareable,
+    )

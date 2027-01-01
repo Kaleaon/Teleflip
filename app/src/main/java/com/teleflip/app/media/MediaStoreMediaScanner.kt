@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.media.ImageBrowserHelper.ImageEntry
 import com.teleflip.app.report.CoroutineFailureHandler
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -168,7 +169,7 @@ object MediaStoreMediaScanner {
     }
 
     /**
-     * Copies a `content://` URI into [StorageManager.getCacheDirectory] on [ioDispatcher]
+     * Copies a `content://` URI into `cache/staged_uploads` on [ioDispatcher]
      * so TDLib receives a readable local file path without blocking the main thread.
      */
     suspend fun stageUriToCache(
@@ -182,7 +183,7 @@ object MediaStoreMediaScanner {
             val sanitizedExt = ext.filter { it.isLetterOrDigit() }.take(10)
             val suffix = if (sanitizedExt.isNotEmpty()) ".$sanitizedExt" else ""
             val fileName = "upload_${System.currentTimeMillis()}_${stageCounter.incrementAndGet()}$suffix"
-            val target = File(StorageManager.getCacheDirectory(context), fileName)
+            val target = File(StorageManager.getCacheSubdirectory(context, StagedUploadCachePruner.SUBDIR_NAME), fileName)
             try {
                 val opened =
                     context.contentResolver.openInputStream(uri)?.use { input ->

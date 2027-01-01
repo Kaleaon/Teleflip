@@ -201,9 +201,19 @@ class StoryPublishForwardProfileTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         assertNotNull(lastChatPickerConfig)
+        assertEquals("Next", lastChatPickerConfig!!.confirmLabel)
         assertTrue(lastChatPickerConfig!!.excludeSecretChats)
         assertFalse(lastChatPickerConfig!!.chats.any { it.isSecretChat })
         lastChatPickerConfig!!.onChatsChosen(listOf(chat(200L, "Field Channel", ChatType.CHANNEL)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val composeDialog = ShadowDialog.getLatestDialog() as? ForwardComposeDialog
+        assertNotNull("Expected ForwardComposeDialog for story forward", composeDialog)
+        assertEquals(View.GONE, composeDialog!!.rowHideSender.visibility)
+        assertEquals(View.GONE, composeDialog.rowRemoveCaption.visibility)
+        composeDialog.dispatchKeyEvent(
+            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_SOFT_LEFT),
+        )
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         assertEquals(Triple(200L, 100L, 7), forwardedCall)

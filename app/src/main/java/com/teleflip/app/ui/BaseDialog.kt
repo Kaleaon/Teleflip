@@ -106,6 +106,7 @@ abstract class BaseDialog(
 
     override fun show() {
         context.findDialogHost()?.dialogFocusFlow?.captureFocusForDialog()
+        stackGuard.register(this)
         super.show()
     }
 
@@ -148,6 +149,7 @@ abstract class BaseDialog(
     }
 
     override fun onStop() {
+        stackGuard.unregister(this)
         commitAllKeypadEngines()
         if (lifecycle.currentState != Lifecycle.State.INITIALIZED) {
             super.onStop()
@@ -156,8 +158,37 @@ abstract class BaseDialog(
     }
 
     override fun dismiss() {
+        stackGuard.unregister(this)
         commitAllKeypadEngines()
         super.dismiss()
+    }
+
+    override fun cancel() {
+        // Slice 1015: cancel() (back press, outside touch) bypasses
+        // the dismiss() override, so unregister here too or the
+        // stack guard stays wedged shut after the first cancel.
+        stackGuard.unregister(this)
+        super.cancel()
+    }
+
+    companion object {
+        // Slices 1014-1016: every showing dialog registers here so
+        // keyed async shows can replace their own earlier copy
+        // instead of stacking duplicates (see DialogStackGuard).
+        private val stackGuard = DialogStackGuard()
+
+        /** Live dialog registered under [key], stale entries pruned. */
+        internal fun dialogForKey(key: String): BaseDialog? {
+            val live = stackGuard.dialogForKey(key) { (it as? BaseDialog)?.isShowing == true }
+            return live as? BaseDialog
+        }
+
+        internal fun registerKey(
+            key: String,
+            dialog: BaseDialog,
+        ) {
+            stackGuard.register(key, dialog)
+        }
     }
 
     override fun setCancelable(flag: Boolean) {
@@ -276,7 +307,7 @@ abstract class BaseDialog(
             }
             resolveKeypadEngine(event)?.handleKeyEvent(event.keyCode, event) == true -> true
             event.action == KeyEvent.ACTION_DOWN && handleDpadScrollKey(event.keyCode) -> true
-            else -> super.dispatchKeyEvent(event)
+            else -> FocusSearchGuard.dispatch(event.keyCode) { super.dispatchKeyEvent(event) }
         }
 
     override fun onKeyDown(
@@ -342,4 +373,38 @@ abstract class BaseDialog(
     protected fun isBackOrRightSoftKey(keyCode: Int): Boolean = SoftkeyUtils.isBackOrSoftRightKey(keyCode)
 
     protected fun isCenterKey(keyCode: Int): Boolean = SoftkeyUtils.isCenterKey(keyCode)
+}
+
+/**
+ * Shows this dialog as the single instance for [key]: a live dialog
+ * already registered under the same key is dismissed first, so
+ * repeat taps / async callbacks can never pile copies of the same
+ * dialog, and a refresh re-show replaces its stale predecessor.
+ * A different key stacks legitimately over its parent (slice 1016;
+ * slice 1014's drop-while-any-dialog-showing broke those flows).
+ * Returns whether it showed.
+ */
+fun BaseDialog.showSingleInstance(key: String): Boolean {
+    val existing = BaseDialog.dialogForKey(key)
+    if (existing === this) {
+        if (!isShowing) show()
+        return true
+    }
+    existing?.dismiss()
+    BaseDialog.registerKey(key, this)
+    show()
+    return true
+}
+
+/**
+ * Shows this dialog only when no live dialog is registered under
+ * [key]; returns whether it showed. For text inputs, whose
+ * dismiss() reports a cancel: a duplicate async input is dropped
+ * instead of replacing the one the user may already be typing in.
+ */
+fun BaseDialog.showIfKeyNotShowing(key: String): Boolean {
+    if (BaseDialog.dialogForKey(key) != null) return false
+    BaseDialog.registerKey(key, this)
+    show()
+    return true
 }
