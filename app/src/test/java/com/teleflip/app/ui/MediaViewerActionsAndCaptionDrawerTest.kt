@@ -124,6 +124,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
                 saveMediaToDevice = { events.add("save:${it.id}") },
                 deleteMessage = { events.add("delete:${it.id}") },
                 copyCaption = { events.add("copy:$it") },
+                shareMessage = { events.add("share:${it.id}") },
             )
 
         val outboundWithCaption = photoMessage(id = 42L, caption = "Mountain trail", isOutbound = true)
@@ -133,6 +134,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
             listOf(
                 "↩ Reply",
                 "↪ Forward",
+                "📤 Share…",
                 "😊 React with Emoji",
                 "📋 Copy Caption",
                 "✏️ Edit Caption",
@@ -144,12 +146,13 @@ class MediaViewerActionsAndCaptionDrawerTest {
 
         // Non-navigating actions keep viewer open.
         options.first { it.resolveTitle(context).contains("Forward") }.action()
+        options.first { it.resolveTitle(context).contains("Share") }.action()
         options.first { it.resolveTitle(context).contains("React") }.action()
         options.first { it.resolveTitle(context).contains("Copy Caption") }.action()
         options.first { it.resolveTitle(context).contains("Save Media") }.action()
         assertEquals(0, dismissedCount)
         assertEquals(
-            listOf("forward:42", "react:42", "copy:Mountain trail", "save:42"),
+            listOf("forward:42", "share:42", "react:42", "copy:Mountain trail", "save:42"),
             events,
         )
 
@@ -171,7 +174,7 @@ class MediaViewerActionsAndCaptionDrawerTest {
         val inboundLabels = MediaViewerActionsMenu.buildOptions(inboundNoCaption, dismissViewer, host).map { it.resolveTitle(context) }
         assertFalse(inboundLabels.any { it.contains("Copy Caption") })
         assertFalse(inboundLabels.any { it.contains("Edit Caption") })
-        assertEquals(5, inboundLabels.size)
+        assertEquals(6, inboundLabels.size)
     }
 
     @Test

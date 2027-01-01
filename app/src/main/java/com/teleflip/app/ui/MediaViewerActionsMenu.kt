@@ -6,6 +6,7 @@ import android.content.Context
 import com.teleflip.app.R
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageOptionsTitlePolicy
+import com.teleflip.app.model.MessageSharePolicy
 import com.teleflip.app.model.UiText
 
 /**
@@ -22,6 +23,7 @@ internal class MediaViewerChatActionsHost(
     val saveMediaToDevice: (MessageModel) -> Unit,
     val deleteMessage: (MessageModel) -> Unit,
     val copyCaption: (String) -> Unit,
+    val shareMessage: (MessageModel) -> Unit = {},
 )
 
 internal object MediaViewerActionsMenu {
@@ -57,6 +59,13 @@ internal object MediaViewerActionsMenu {
                 host.showForwardDialog(msg)
             },
         )
+        if (MessageSharePolicy.canShare(msg)) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_share)) {
+                    host.shareMessage(msg)
+                },
+            )
+        }
         options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_media_viewer_actions_menu_react_with_emoji)) {
                 host.showReactionPicker(msg)
