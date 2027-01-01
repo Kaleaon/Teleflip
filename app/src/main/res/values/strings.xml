@@ -382,4 +382,19 @@
     <string name="group_voice_chat_audio_output_title">Audio Output</string>
     <string name="group_voice_chat_hand_raised_toast">Hand raised — waiting for host</string>
     <string name="group_voice_chat_hand_lowered_toast">Hand lowered</string>
+    <string name="voice_route_earpiece">Earpiece</string>
+    <string name="voice_route_speaker">Speaker</string>
+    <string name="menu_message_options_dialogs_switch_to_earpiece">Switch to Earpiece</string>
+    <string name="menu_message_options_dialogs_switch_to_speaker">Switch to Speaker</string>
+    <string name="voice_route_announced_earpiece">Audio output switched to Earpiece</string>
+    <string name="voice_route_announced_speaker">Audio output switched to Speaker</string>
+    <string name="voice_route_external_headset_active">Headphones connected — using external audio</string>
+    <string name="voice_raise_to_ear_auto_for_speaker">Raise to ear: Auto · Press # for Speaker</string>
+    <string name="voice_raise_to_ear_auto_for_earpiece">Raise to ear: Auto · Press # for Earpiece</string>
+    <string name="voice_raise_to_ear_off_for_speaker">Raise to ear: Off · Press # for Speaker</string>
+    <string name="voice_raise_to_ear_off_for_earpiece">Raise to ear: Off · Press # for Earpiece</string>
+    <string name="voice_raise_to_ear_auto_only">Raise to ear: Auto</string>
+    <string name="voice_raise_to_ear_off_only">Raise to ear: Off</string>
+    <string name="voice_raise_to_listen_enabled_toast">Raise to Listen enabled</string>
+    <string name="voice_raise_to_listen_disabled_toast">Raise to Listen disabled</string>
 </resources>

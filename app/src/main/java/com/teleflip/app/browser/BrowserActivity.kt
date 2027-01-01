@@ -36,6 +36,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
+import com.teleflip.app.MainActivity
 import com.teleflip.app.R
 import com.teleflip.app.input.InputMode
 import com.teleflip.app.input.KeypadInputEngine
@@ -153,6 +154,29 @@ internal fun openExternally(
 ) {
     if (!NativeAppHandoffCoordinator.openExternally(context, url)) {
         StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
+    }
+}
+
+/**
+ * Hands a Telegram deep link (t.me, telegram.me, or supported tg://) directly
+ * to [MainActivity] across the `:browser` process boundary. Never throws:
+ * launch failures surface as a plain-language status message.
+ * Top-level, like [openExternally]: BrowserActivity sits at detekt's
+ * LargeClass threshold.
+ */
+internal fun openInTeleFlip(
+    context: Context,
+    url: String,
+) {
+    try {
+        val intent =
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                setClass(context, MainActivity::class.java)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        StatusMessageDispatcher.showStatus(context, "Could not open link in TeleFlip", isError = true)
     }
 }
 
@@ -420,13 +444,17 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     view: WebView,
                     request: WebResourceRequest,
                 ): Boolean {
-                    // WEB-02: only http/https load in-page; tel:/mailto:/sms:/tg: go to the OS.
+                    // WEB-02: http/https load in-page; Telegram links go to MainActivity; tel:/mailto:/sms: go to the OS.
                     val url = request.url.toString()
                     return when (BrowserUrlPolicy.actionFor(url)) {
                         BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> {
                             if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(this@BrowserActivity, url)) {
                                 view.loadUrl(url)
                             }
+                            true
+                        }
+                        BrowserUrlPolicy.UrlAction.OPEN_IN_TELEFLIP -> {
+                            openInTeleFlip(this@BrowserActivity, url)
                             true
                         }
                         BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> {

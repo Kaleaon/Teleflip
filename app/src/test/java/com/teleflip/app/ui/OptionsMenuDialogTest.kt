@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
@@ -338,5 +339,72 @@ class OptionsMenuDialogTest {
         assertEquals(1, destructiveRuns)
         assertFalse(clickConfirm.isShowing)
         assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    @Config(qualifiers = "w240dp-h320dp-mdpi")
+    fun compactScreenOffscreenInitialFocusScrollsActivatesCenterAndPreservesFocus() {
+        var triggeredOption = -1
+        val options =
+            (1..7).map { idx ->
+                MenuOption(id = idx, title = "Option $idx", subtitle = "Detail $idx") {
+                    triggeredOption = idx
+                }
+            }
+
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Compact Menu",
+                options = options,
+                dismissOnSelect = false,
+            )
+        dialog.subtitleBanner = "Current: Option 6"
+        dialog.initialFocusIndex = 5
+        dialog.show()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_menu_options)
+        val layoutManager = rv.layoutManager as LinearLayoutManager
+        val targetView = rv.findViewHolderForAdapterPosition(5)?.itemView
+        assertNotNull("Off-screen initialFocusIndex row must be scrolled into view and bound", targetView)
+        assertTrue("Off-screen initialFocusIndex row must receive focus", targetView!!.isFocused)
+        assertTrue(
+            "Target row 5 should be visible in layout manager",
+            5 in layoutManager.findFirstVisibleItemPosition()..layoutManager.findLastVisibleItemPosition(),
+        )
+        assertTrue(
+            "Row 0 should be scrolled off-screen when focusing row 5 on 240x320",
+            layoutManager.findFirstVisibleItemPosition() > 0,
+        )
+
+        // Pressing Center softkey must activate the focused off-screen option
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(6, triggeredOption)
+
+        // Updating options with preserveFocus = true keeps focus and scroll position when row is completely visible
+        val firstVisibleBefore = layoutManager.findFirstVisibleItemPosition()
+        val scrollOffsetBefore = rv.computeVerticalScrollOffset()
+        val refreshedOptions =
+            (1..7).map { idx ->
+                MenuOption(id = idx, title = "Updated Option $idx", subtitle = "Detail $idx") {
+                    triggeredOption = idx * 10
+                }
+            }
+        dialog.updateOptions(refreshedOptions, preserveFocus = true)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val refreshedTargetView = rv.findViewHolderForAdapterPosition(5)?.itemView
+        assertNotNull(refreshedTargetView)
+        assertTrue("preserveFocus must keep focus on row 5", refreshedTargetView!!.isFocused)
+        assertEquals(firstVisibleBefore, layoutManager.findFirstVisibleItemPosition())
+        assertEquals(scrollOffsetBefore, rv.computeVerticalScrollOffset())
+
+        // Center softkey invokes the updated action on row 5
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        assertEquals(60, triggeredOption)
+        dialog.dismiss()
     }
 }

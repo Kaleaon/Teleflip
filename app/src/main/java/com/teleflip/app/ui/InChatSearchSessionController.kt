@@ -79,11 +79,11 @@ class InChatSearchSessionController(
         session: InChatSearchSession,
         navigateToCurrent: Boolean = true,
     ) {
-        if (session.results.isEmpty()) {
+        val normalized = session.normalized()
+        if (normalized.results.isEmpty()) {
             clearSession(restoreFocus = false, announce = false)
             return
         }
-        val normalized = session.withIndex(session.currentIndex)
         activeSession = normalized
         isLoadingMore = false
         requestToken++
@@ -167,6 +167,13 @@ class InChatSearchSessionController(
 
     private fun loadNextPageAndStep(session: InChatSearchSession) {
         if (isLoadingMore) return
+        val remaining = session.remainingCapacity
+        if (remaining <= 0) {
+            activeSession = session.normalized()
+            renderBanner()
+            host.announce("Last match")
+            return
+        }
         isLoadingMore = true
         val token = ++requestToken
         renderBanner()
@@ -180,7 +187,7 @@ class InChatSearchSessionController(
                 minDate = session.dateBounds.minDateSec,
                 maxDate = session.dateBounds.maxDateSec,
                 fromMessageId = session.nextFromMessageId,
-                limit = PAGE_SIZE,
+                limit = minOf(PAGE_SIZE, remaining),
             )
         host.searchChatMessagesFiltered(params) { outcome ->
             if (token != requestToken || activeSession?.chatId != session.chatId) return@searchChatMessagesFiltered

@@ -102,6 +102,10 @@ class DeepLinkRouterTest {
             DeepLinkDestination.TelegramInternal,
             DeepLinkRouter.classify("tg://resolve?domain=linkpoint_releases"),
         )
+        assertEquals(
+            DeepLinkDestination.TelegramInternal,
+            DeepLinkRouter.classify("TG://RESOLVE?domain=linkpoint_releases"),
+        )
     }
 
     @Test

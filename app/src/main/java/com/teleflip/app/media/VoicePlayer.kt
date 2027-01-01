@@ -2,7 +2,6 @@ package com.teleflip.app.media
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -27,6 +26,7 @@ class VoicePlayer(context: Context) {
         internal const val VOICE_SPEED_KEY = "voice_playback_speed"
         internal val PLAYBACK_SPEED_STEPS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
         private const val DEFAULT_SPEED = 1.0f
+        internal const val ROUTE_SWITCH_REWIND_MS = 1000
         private val sharedReleaseExecutor: ExecutorService =
             IdleTimeoutExecutors.newSingleThreadExecutor("VoicePlayerReleaseWorker")
     }
@@ -43,14 +43,23 @@ class VoicePlayer(context: Context) {
     internal var mediaPlayerFactory: () -> MediaPlayer = { MediaPlayer() }
     internal var releaseExecutor: Executor = sharedReleaseExecutor
     private var currentPlayingPath: String? = null
+    private var currentResolvedPath: String? = null
+    private var currentFileExists: Boolean = false
+    private var pendingInitialRoute: VoiceOutputRoute? = null
 
     var currentState: PlayerState = PlayerState.IDLE
+        private set
+
+    var currentOutputRoute: VoiceOutputRoute = VoiceOutputRoute.SPEAKER
         private set
 
     private var progressHandler: Handler? = null
     private var progressRunnable: Runnable? = null
     private var currentOnStateChanged: ((PlayerState) -> Unit)? = null
     private var currentOnProgress: ((currentMs: Int, totalMs: Int) -> Unit)? = null
+    private var currentOnError: (() -> Unit)? = null
+    private var currentOnCompletion: (() -> Unit)? = null
+    private var onOutputRouteChanged: ((VoiceOutputRoute) -> Unit)? = null
 
     internal var audioManager: AudioManager? = null
     private val activeAudioManager: AudioManager?
@@ -58,6 +67,110 @@ class VoicePlayer(context: Context) {
 
     internal var audioFocusRequest: AudioFocusRequest? = null
     internal var sdkVersion: Int = Build.VERSION.SDK_INT
+
+    internal val routeController: VoiceAudioRouteController =
+        VoiceAudioRouteController(
+            context = appContext,
+            audioManagerProvider = { activeAudioManager },
+            sdkVersionProvider = { sdkVersion },
+        )
+
+    fun setOnOutputRouteChangedListener(listener: ((VoiceOutputRoute) -> Unit)?) {
+        onOutputRouteChanged = listener
+    }
+
+    fun isExternalAudioDeviceConnected(): Boolean = routeController.isExternalAudioDeviceConnected()
+
+    fun refreshProximitySensorState() {
+        if (currentState == PlayerState.PLAYING) {
+            routeController.startProximityMonitoring { isNear -> handleProximityChange(isNear) }
+        } else {
+            routeController.stopProximityMonitoring(releaseWakeLock = true)
+        }
+    }
+
+    fun toggleOutputRoute(): Boolean {
+        val next =
+            if (currentOutputRoute == VoiceOutputRoute.EARPIECE) {
+                VoiceOutputRoute.SPEAKER
+            } else {
+                VoiceOutputRoute.EARPIECE
+            }
+        return setOutputRoute(next, fromProximity = false)
+    }
+
+    fun setOutputRoute(
+        route: VoiceOutputRoute,
+        fromProximity: Boolean = false,
+    ): Boolean {
+        if (route == VoiceOutputRoute.EARPIECE && routeController.isExternalAudioDeviceConnected()) {
+            return false
+        }
+        if (route == currentOutputRoute) {
+            if (route == VoiceOutputRoute.EARPIECE && !fromProximity) {
+                routeController.markProximityEarpieceState(false)
+            }
+            return true
+        }
+        currentOutputRoute = route
+        routeController.markProximityEarpieceState(route == VoiceOutputRoute.EARPIECE && fromProximity)
+        if (route == VoiceOutputRoute.SPEAKER) {
+            routeController.releaseProximityWakeLock()
+        }
+        onOutputRouteChanged?.invoke(route)
+
+        val player = mediaPlayer
+        val resolvedPath = currentResolvedPath
+        val canSwitchActive = currentState == PlayerState.PLAYING || currentState == PlayerState.PAUSED
+        if (player != null && resolvedPath != null && canSwitchActive) {
+            switchActivePlayerRoute(player, resolvedPath, currentFileExists, route)
+        } else if (currentState == PlayerState.PLAYING) {
+            routeController.applyAudioRoute(route)
+        }
+        return true
+    }
+
+    private fun handleProximityChange(isNear: Boolean) {
+        if (currentState != PlayerState.PLAYING) return
+        if (isNear) {
+            if (currentOutputRoute != VoiceOutputRoute.EARPIECE) {
+                setOutputRoute(VoiceOutputRoute.EARPIECE, fromProximity = true)
+            }
+        } else if (currentOutputRoute == VoiceOutputRoute.EARPIECE && routeController.earpieceActivatedByProximity) {
+            setOutputRoute(VoiceOutputRoute.SPEAKER, fromProximity = false)
+        }
+    }
+
+    private fun switchActivePlayerRoute(
+        oldPlayer: MediaPlayer,
+        resolvedPath: String,
+        fileExists: Boolean,
+        targetRoute: VoiceOutputRoute,
+    ) {
+        val wasPlaying = currentState == PlayerState.PLAYING
+        val savedPosition = runCatching { oldPlayer.currentPosition }.getOrDefault(0)
+        val rewindPosition = (savedPosition - ROUTE_SWITCH_REWIND_MS).coerceAtLeast(0)
+        stopProgressTimer()
+        if (wasPlaying) {
+            routeController.applyAudioRoute(targetRoute)
+        }
+        val newPlayer = mediaPlayerFactory()
+        mediaPlayer = newPlayer
+        releaseMediaPlayer(oldPlayer, stopBeforeRelease = wasPlaying)
+        try {
+            configureMediaPlayer(
+                player = newPlayer,
+                resolvedPath = resolvedPath,
+                fileExists = fileExists,
+                startPositionMs = rewindPosition,
+                autoStart = wasPlaying,
+            )
+            newPlayer.prepareAsync()
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to switch audio route: ${e.message}")
+            handlePlaybackError()
+        }
+    }
 
     internal val audioFocusChangeListener =
         AudioManager.OnAudioFocusChangeListener { focusChange ->
@@ -79,12 +192,7 @@ class VoicePlayer(context: Context) {
             if (sdkVersion >= Build.VERSION_CODES.O) {
                 val focusRequest =
                     AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                        .setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .build(),
-                        )
+                        .setAudioAttributes(routeController.audioAttributesFor(currentOutputRoute))
                         .setOnAudioFocusChangeListener(audioFocusChangeListener)
                         .build()
                 audioFocusRequest = focusRequest
@@ -94,7 +202,7 @@ class VoicePlayer(context: Context) {
                 val res =
                     am.requestAudioFocus(
                         audioFocusChangeListener,
-                        AudioManager.STREAM_MUSIC,
+                        routeController.legacyStreamTypeFor(currentOutputRoute),
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
                     )
                 res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -123,33 +231,14 @@ class VoicePlayer(context: Context) {
         }
     }
 
-    var currentSpeed: Float = loadSavedSpeed()
+    var currentSpeed: Float = loadSavedVoiceSpeed(prefs, VOICE_SPEED_KEY, PLAYBACK_SPEED_STEPS, DEFAULT_SPEED)
         private set
-
-    private fun loadSavedSpeed(): Float {
-        val saved =
-            try {
-                prefs?.getFloat(VOICE_SPEED_KEY, DEFAULT_SPEED)
-            } catch (_: Exception) {
-                null
-            }
-        return if (saved != null && saved in PLAYBACK_SPEED_STEPS) saved else DEFAULT_SPEED
-    }
-
-    private fun saveSpeed(speed: Float) {
-        if (speed !in PLAYBACK_SPEED_STEPS) return
-        try {
-            prefs?.edit()?.putFloat(VOICE_SPEED_KEY, speed)?.apply()
-        } catch (e: Exception) {
-            Log.e(tag, "Failed to persist playback speed: ${e.message}")
-        }
-    }
 
     fun cyclePlaybackSpeed(): Float {
         val currentIdx = PLAYBACK_SPEED_STEPS.indexOfFirst { it == currentSpeed }
         val nextIdx = if (currentIdx in PLAYBACK_SPEED_STEPS.indices) (currentIdx + 1) % PLAYBACK_SPEED_STEPS.size else 0
         currentSpeed = PLAYBACK_SPEED_STEPS[nextIdx]
-        saveSpeed(currentSpeed)
+        saveVoiceSpeed(prefs, VOICE_SPEED_KEY, PLAYBACK_SPEED_STEPS, currentSpeed, tag)
         applyPlaybackSpeed()
         return currentSpeed
     }
@@ -157,7 +246,7 @@ class VoicePlayer(context: Context) {
     fun setPlaybackSpeed(speed: Float) {
         val validated = if (speed in PLAYBACK_SPEED_STEPS) speed else DEFAULT_SPEED
         currentSpeed = validated
-        saveSpeed(validated)
+        saveVoiceSpeed(prefs, VOICE_SPEED_KEY, PLAYBACK_SPEED_STEPS, validated, tag)
         applyPlaybackSpeed()
     }
 
@@ -260,6 +349,11 @@ class VoicePlayer(context: Context) {
         }
     }
 
+    internal fun setNextPlaybackRoute(route: VoiceOutputRoute) {
+        pendingInitialRoute = route
+    }
+
+    @Suppress("LongParameterList")
     internal fun playResolved(
         originalPath: String,
         resolvedPath: String,
@@ -270,85 +364,155 @@ class VoicePlayer(context: Context) {
         onCompletion: () -> Unit,
     ): Boolean {
         try {
+            val requestedInitialRoute = pendingInitialRoute
+            pendingInitialRoute = null
             stop()
+            val effectiveRoute =
+                if (requestedInitialRoute == VoiceOutputRoute.EARPIECE &&
+                    !routeController.isExternalAudioDeviceConnected()
+                ) {
+                    VoiceOutputRoute.EARPIECE
+                } else {
+                    VoiceOutputRoute.SPEAKER
+                }
+            if (currentOutputRoute != effectiveRoute) {
+                currentOutputRoute = effectiveRoute
+                onOutputRouteChanged?.invoke(effectiveRoute)
+            }
             currentOnStateChanged = onStateChanged
             currentOnProgress = onProgress
-            val file = File(resolvedPath)
+            currentOnError = onError
+            currentOnCompletion = onCompletion
+            currentResolvedPath = resolvedPath
+            currentFileExists = fileExists
             val player = mediaPlayerFactory()
             mediaPlayer = player
-            player.apply {
-                if (fileExists) {
-                    setDataSource(appContext, Uri.fromFile(file))
-                } else {
-                    setDataSource(resolvedPath)
-                }
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build(),
-                )
-                setOnPreparedListener { mp ->
-                    try {
-                        if (!requestAudioFocus()) {
-                            Log.e(tag, "Audio focus request denied")
-                            currentState = PlayerState.ERROR
-                            onStateChanged?.invoke(PlayerState.ERROR)
-                            stop()
-                            onError?.invoke()
-                            return@setOnPreparedListener
-                        }
-                        mp.start()
-                        applyPlaybackSpeed()
-                        currentState = PlayerState.PLAYING
-                        onStateChanged?.invoke(PlayerState.PLAYING)
-                        startProgressTimer(onProgress)
-                    } catch (e: Exception) {
-                        Log.e(tag, "Failed to start playback after prepare: ${e.message}")
-                        currentState = PlayerState.ERROR
-                        onStateChanged?.invoke(PlayerState.ERROR)
-                        stop()
-                        onError?.invoke()
-                    }
-                }
-                setOnCompletionListener { mp ->
-                    if (mediaPlayer !== mp) {
-                        releaseMediaPlayer(mp, stopBeforeRelease = false)
-                        return@setOnCompletionListener
-                    }
-                    stopProgressTimer()
-                    mediaPlayer = null
-                    currentPlayingPath = null
-                    currentOnProgress = null
-                    currentOnStateChanged = null
-                    releaseMediaPlayer(mp, stopBeforeRelease = false)
-                    currentState = PlayerState.COMPLETED
-                    onStateChanged?.invoke(PlayerState.COMPLETED)
-                    abandonAudioFocus()
-                    onCompletion()
-                }
-                setOnErrorListener { _, what, extra ->
-                    Log.e(tag, "MediaPlayer error: what=$what, extra=$extra")
-                    stopProgressTimer()
-                    currentState = PlayerState.ERROR
-                    onStateChanged?.invoke(PlayerState.ERROR)
-                    stop()
-                    onError?.invoke()
-                    true
-                }
-                prepareAsync()
-            }
+            configureMediaPlayer(
+                player = player,
+                resolvedPath = resolvedPath,
+                fileExists = fileExists,
+                startPositionMs = 0,
+                autoStart = true,
+            )
+            player.prepareAsync()
 
             currentPlayingPath = originalPath
             return true
         } catch (e: Exception) {
             Log.e(tag, "Failed to initiate voice note playback: ${e.message}")
-            stopProgressTimer()
-            currentState = PlayerState.ERROR
-            onStateChanged?.invoke(PlayerState.ERROR)
-            stop()
-            onError?.invoke()
+            handlePlaybackError()
             return false
+        }
+    }
+
+    private fun configureMediaPlayer(
+        player: MediaPlayer,
+        resolvedPath: String,
+        fileExists: Boolean,
+        startPositionMs: Int,
+        autoStart: Boolean,
+    ) {
+        val file = File(resolvedPath)
+        player.apply {
+            if (fileExists) {
+                setDataSource(appContext, Uri.fromFile(file))
+            } else {
+                setDataSource(resolvedPath)
+            }
+            setAudioAttributes(routeController.audioAttributesFor(currentOutputRoute))
+            setOnPreparedListener { mp ->
+                if (mediaPlayer !== mp) {
+                    releaseMediaPlayer(mp, stopBeforeRelease = false)
+                    return@setOnPreparedListener
+                }
+                handleMediaPlayerPrepared(mp, startPositionMs, autoStart)
+            }
+            setOnCompletionListener { mp ->
+                if (mediaPlayer !== mp) {
+                    releaseMediaPlayer(mp, stopBeforeRelease = false)
+                    return@setOnCompletionListener
+                }
+                handleMediaPlayerCompletion(mp)
+            }
+            setOnErrorListener { mp, what, extra ->
+                if (mediaPlayer !== mp) {
+                    releaseMediaPlayer(mp, stopBeforeRelease = false)
+                    return@setOnErrorListener true
+                }
+                Log.e(tag, "MediaPlayer error: what=$what, extra=$extra")
+                handlePlaybackError()
+                true
+            }
+        }
+    }
+
+    private fun handleMediaPlayerPrepared(
+        mp: MediaPlayer,
+        startPositionMs: Int,
+        autoStart: Boolean,
+    ) {
+        try {
+            if (startPositionMs > 0) {
+                mp.seekTo(startPositionMs)
+            }
+            if (!autoStart) {
+                currentState = PlayerState.PAUSED
+                currentOnStateChanged?.invoke(PlayerState.PAUSED)
+                return
+            }
+            if (!requestAudioFocus()) {
+                Log.e(tag, "Audio focus request denied")
+                handlePlaybackError()
+                return
+            }
+            routeController.applyAudioRoute(currentOutputRoute)
+            mp.start()
+            applyPlaybackSpeed()
+            currentState = PlayerState.PLAYING
+            currentOnStateChanged?.invoke(PlayerState.PLAYING)
+            startProgressTimer(currentOnProgress)
+            routeController.startProximityMonitoring { isNear -> handleProximityChange(isNear) }
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to start playback after prepare: ${e.message}")
+            handlePlaybackError()
+        }
+    }
+
+    private fun handleMediaPlayerCompletion(mp: MediaPlayer) {
+        val onStateChanged = currentOnStateChanged
+        val onCompletion = currentOnCompletion
+        stopProgressTimer()
+        routeController.releaseAll()
+        resetOutputRouteToSpeaker()
+        mediaPlayer = null
+        currentPlayingPath = null
+        currentResolvedPath = null
+        currentFileExists = false
+        currentOnProgress = null
+        currentOnStateChanged = null
+        currentOnError = null
+        currentOnCompletion = null
+        releaseMediaPlayer(mp, stopBeforeRelease = false)
+        currentState = PlayerState.COMPLETED
+        onStateChanged?.invoke(PlayerState.COMPLETED)
+        abandonAudioFocus()
+        onCompletion?.invoke()
+    }
+
+    private fun handlePlaybackError() {
+        val onStateChanged = currentOnStateChanged
+        val onError = currentOnError
+        stopProgressTimer()
+        currentState = PlayerState.ERROR
+        onStateChanged?.invoke(PlayerState.ERROR)
+        stop()
+        onError?.invoke()
+    }
+
+    private fun resetOutputRouteToSpeaker() {
+        if (currentOutputRoute != VoiceOutputRoute.SPEAKER) {
+            currentOutputRoute = VoiceOutputRoute.SPEAKER
+            onOutputRouteChanged?.invoke(VoiceOutputRoute.SPEAKER)
         }
     }
 
@@ -358,6 +522,7 @@ class VoicePlayer(context: Context) {
             try {
                 player.pause()
                 stopProgressTimer()
+                routeController.releaseAll()
                 currentState = PlayerState.PAUSED
                 currentOnStateChanged?.invoke(PlayerState.PAUSED)
                 abandonAudioFocus()
@@ -377,15 +542,20 @@ class VoicePlayer(context: Context) {
         val player = mediaPlayer ?: return false
         if (currentState != PlayerState.PAUSED) return false
         return try {
+            if (currentOutputRoute == VoiceOutputRoute.EARPIECE && routeController.isExternalAudioDeviceConnected()) {
+                resetOutputRouteToSpeaker()
+            }
             if (!requestAudioFocus()) {
                 Log.e(tag, "Audio focus request denied on resume")
                 return false
             }
+            routeController.applyAudioRoute(currentOutputRoute)
             player.start()
             applyPlaybackSpeed()
             currentState = PlayerState.PLAYING
             currentOnStateChanged?.invoke(PlayerState.PLAYING)
             startProgressTimer(currentOnProgress)
+            routeController.startProximityMonitoring { isNear -> handleProximityChange(isNear) }
             true
         } catch (e: Exception) {
             Log.e(tag, "Failed to resume playback: ${e.message}")
@@ -416,10 +586,16 @@ class VoicePlayer(context: Context) {
     fun stop() {
         abandonAudioFocus()
         stopProgressTimer()
+        routeController.releaseAll()
+        resetOutputRouteToSpeaker()
         val player = mediaPlayer
         mediaPlayer = null
         currentPlayingPath = null
+        currentResolvedPath = null
+        currentFileExists = false
         currentOnProgress = null
+        currentOnError = null
+        currentOnCompletion = null
 
         if (currentState != PlayerState.IDLE) {
             currentState = PlayerState.IDLE
@@ -436,40 +612,7 @@ class VoicePlayer(context: Context) {
         player: MediaPlayer,
         stopBeforeRelease: Boolean,
     ) {
-        try {
-            player.setOnPreparedListener(null)
-            player.setOnCompletionListener(null)
-            player.setOnErrorListener(null)
-        } catch (e: Exception) {
-            Log.e(tag, "Error clearing mediaPlayer listeners: ${e.message}")
-        }
-
-        val releaseTask = Runnable { stopAndReleaseMediaPlayer(player, stopBeforeRelease) }
-        try {
-            releaseExecutor.execute(releaseTask)
-        } catch (e: RejectedExecutionException) {
-            Log.e(tag, "Release executor rejected teardown; releasing synchronously: ${e.message}")
-            releaseTask.run()
-        }
-    }
-
-    private fun stopAndReleaseMediaPlayer(
-        player: MediaPlayer,
-        stopBeforeRelease: Boolean,
-    ) {
-        try {
-            if (stopBeforeRelease) {
-                player.stop()
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Error stopping mediaPlayer: ${e.message}")
-        } finally {
-            try {
-                player.release()
-            } catch (e: Exception) {
-                Log.e(tag, "Error releasing mediaPlayer: ${e.message}")
-            }
-        }
+        releaseMediaPlayerAsync(player, stopBeforeRelease, releaseExecutor, tag)
     }
 
     fun isPlayingPath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null && currentState == PlayerState.PLAYING
@@ -478,4 +621,77 @@ class VoicePlayer(context: Context) {
 
     /** Playing or paused on this path — the player still holds the file. */
     fun isActivePath(path: String): Boolean = currentPlayingPath == path && mediaPlayer != null
+}
+
+private fun loadSavedVoiceSpeed(
+    prefs: SharedPreferences?,
+    key: String,
+    allowedSteps: List<Float>,
+    defaultSpeed: Float,
+): Float {
+    val saved =
+        try {
+            prefs?.getFloat(key, defaultSpeed)
+        } catch (_: Exception) {
+            null
+        }
+    return if (saved != null && saved in allowedSteps) saved else defaultSpeed
+}
+
+private fun saveVoiceSpeed(
+    prefs: SharedPreferences?,
+    key: String,
+    allowedSteps: List<Float>,
+    speed: Float,
+    tag: String,
+) {
+    if (speed !in allowedSteps) return
+    try {
+        prefs?.edit()?.putFloat(key, speed)?.apply()
+    } catch (e: Exception) {
+        Log.e(tag, "Failed to persist playback speed: ${e.message}")
+    }
+}
+
+private fun releaseMediaPlayerAsync(
+    player: MediaPlayer,
+    stopBeforeRelease: Boolean,
+    releaseExecutor: Executor,
+    tag: String,
+) {
+    try {
+        player.setOnPreparedListener(null)
+        player.setOnCompletionListener(null)
+        player.setOnErrorListener(null)
+    } catch (e: Exception) {
+        Log.e(tag, "Error clearing mediaPlayer listeners: ${e.message}")
+    }
+
+    val releaseTask = Runnable { stopAndReleaseMediaPlayer(player, stopBeforeRelease, tag) }
+    try {
+        releaseExecutor.execute(releaseTask)
+    } catch (e: RejectedExecutionException) {
+        Log.e(tag, "Release executor rejected teardown; releasing synchronously: ${e.message}")
+        releaseTask.run()
+    }
+}
+
+private fun stopAndReleaseMediaPlayer(
+    player: MediaPlayer,
+    stopBeforeRelease: Boolean,
+    tag: String,
+) {
+    try {
+        if (stopBeforeRelease) {
+            player.stop()
+        }
+    } catch (e: Exception) {
+        Log.e(tag, "Error stopping mediaPlayer: ${e.message}")
+    } finally {
+        try {
+            player.release()
+        } catch (e: Exception) {
+            Log.e(tag, "Error releasing mediaPlayer: ${e.message}")
+        }
+    }
 }

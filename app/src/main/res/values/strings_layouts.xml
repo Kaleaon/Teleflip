@@ -763,4 +763,5 @@
     <string name="layout_dialog_forward_compose_check_mark">✓</string>
     <string name="softkey_send">Send</string>
     <string name="softkey_edit">Edit</string>
+    <string name="layout_view_settings_cat_storage_raise_to_listen_on">👂 Raise to Listen: On</string>
 </resources>
