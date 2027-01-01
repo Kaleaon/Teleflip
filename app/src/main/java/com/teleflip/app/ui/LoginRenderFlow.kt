@@ -366,7 +366,11 @@ class LoginRenderFlow(
                 btnUseSim?.visibility = View.GONE
                 val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.message)
                 tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
-                com.teleflip.app.report.AdbReporter.reportError("Auth", state.message)
+                // No bug report here (slice 1009): AuthState.Error
+                // only comes from the AuthFlow timeout, which
+                // already logs one warning at the source. Filing
+                // from render queued another ERROR report with
+                // this guidance text on every re-render.
             }
             else -> {}
         }

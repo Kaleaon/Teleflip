@@ -33,10 +33,12 @@ import com.teleflip.app.model.ChatFolderModel
 import com.teleflip.app.model.ChatListTarget
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.DraftGuardPolicy
 import com.teleflip.app.model.GroupMember
 import com.teleflip.app.model.ImageCachePolicy
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.ProxyItem
+import com.teleflip.app.model.QuickActionPolicy
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.SavedMessagesPolicy
 import com.teleflip.app.model.StickerItem
@@ -212,6 +214,7 @@ import com.teleflip.app.ui.MessageComposeHost
 import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
+import com.teleflip.app.ui.MessageShareLauncher
 import com.teleflip.app.ui.OpenConversationActions
 import com.teleflip.app.ui.OpenConversationFlow
 import com.teleflip.app.ui.OpenConversationState
@@ -519,6 +522,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 }
             }
             forwardSaveDialogsProvider = { forwardSaveDialogs }
+            shareMessagesHandler = { msgs, onLaunched ->
+                messageShareLauncher.shareMessages(msgs, onLaunched)
+            }
             onSwitchInline = { targetChat, prefill ->
                 if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
                     openConversation(targetChat)
@@ -1296,6 +1302,15 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     },
                     clearReplyOrEditMode = { clearReplyOrEditMode() },
                     notify = { msg, isError -> showToast(msg, isError) },
+                    showQuickAction = { chat, action ->
+                        when (action) {
+                            QuickActionPolicy.ACTION_STICKER -> showGifStickerPickerDialog(chat, initialIsGif = false)
+                            QuickActionPolicy.ACTION_PHOTO -> showSendMediaPicker(chat, isPhoto = true)
+                            QuickActionPolicy.ACTION_VIDEO -> sendOptionsDialogs.showSendVideoOrGifPicker(chat)
+                            QuickActionPolicy.ACTION_FILE -> showSendMediaPicker(chat, isPhoto = false)
+                            QuickActionPolicy.ACTION_VOICE -> startVoiceRecordingFlow(chat)
+                        }
+                    },
                 ),
         )
     }
@@ -2644,6 +2659,16 @@ class MainActivity : AppCompatActivity(), DialogHost {
         }
     private val chatFolderAppearanceDialogs: ChatFolderAppearanceDialogs by chatFolderAppearanceDialogsLazy
 
+    private val messageShareLauncher: MessageShareLauncher by lazy {
+        MessageShareLauncher(
+            activity = this,
+            notify = { text, error -> showToast(text, error) },
+            withDownloadedMedia = { msg, onReady, onFailure ->
+                mediaMessageActions.withDownloadedMediaOrFail(msg, onFailure, onReady)
+            },
+        )
+    }
+
     // CODE-01 slice 15: per-message actions menu, extracted into
     // ui/MessageOptionsDialogs (same lazy-holder pattern).
     private val messageOptionsDialogs: MessageOptionsDialogs by lazy {
@@ -2745,6 +2770,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ),
             openDocument = { msg -> mediaMessageActions.openDocument(msg) },
             savedMessagesDialogs = { savedMessagesDialogs },
+            shareMessage = { msg -> messageShareLauncher.shareMessage(msg) },
         )
     }
 
@@ -4323,6 +4349,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                         voicePlaybackFlow.cancelPendingPlayback()
                     }
                     if (activeEditMessage == null && ::telegramManager.isInitialized) {
+                        // A pending debounced draft sync must not fire
+                        // after this exit save and overwrite it.
+                        outgoing.draftSyncJob?.cancel()
+                        outgoing.draftSyncJob = null
                         val currentDraft =
                             outgoing.etComposeInput
                                 ?.text
@@ -4331,13 +4361,24 @@ class MainActivity : AppCompatActivity(), DialogHost {
                                 .orEmpty()
                         val replyMsg = activeReplyMessage?.takeIf { it.chatId == outgoing.chatId }
                         val replyQuote = if (replyMsg != null) activeReplyQuote else null
-                        telegramManager.saveChatDraft(
-                            chatId = outgoing.chatId,
-                            draftText = currentDraft,
-                            replyToMessageId = replyMsg?.id ?: 0L,
-                            quoteText = replyQuote?.text,
-                            quotePosition = replyQuote?.position ?: 0,
-                        )
+                        // Back must never erase a draft nobody edited
+                        // (Joe, Dec 31, 2026): an empty compose box at
+                        // exit with an untouched restored draft keeps
+                        // the saved draft instead of clearing it.
+                        if (!DraftGuardPolicy.shouldPreserveDraftOnExit(
+                                restoredDraft = outgoing.restoredDraftText,
+                                currentText = currentDraft,
+                                editedSinceRestore = outgoing.composeEditedSinceRestore,
+                            )
+                        ) {
+                            telegramManager.saveChatDraft(
+                                chatId = outgoing.chatId,
+                                draftText = currentDraft,
+                                replyToMessageId = replyMsg?.id ?: 0L,
+                                quoteText = replyQuote?.text,
+                                quotePosition = replyQuote?.position ?: 0,
+                            )
+                        }
                     }
                 }
             },
@@ -5352,6 +5393,22 @@ class MainActivity : AppCompatActivity(), DialogHost {
         disableLinkPreview: Boolean = false,
         effectId: Long = 0L,
     ) {
+        // Opening a chat must never send its restored draft (Joe,
+        // Dec 31, 2026): the first send attempt with the draft
+        // unchanged is the opening press, not a deliberate Send.
+        val binding = screenBindingHost.current<ConversationBinding>()
+        if (binding != null &&
+            binding.chatId == chat.id &&
+            DraftGuardPolicy.shouldBlockSendOnOpen(
+                restoredDraft = binding.restoredDraftText,
+                currentText = etComposeInput?.text?.toString().orEmpty(),
+                guardArmed = binding.draftSendGuardArmed,
+            )
+        ) {
+            binding.draftSendGuardArmed = false
+            showToast("Draft restored - press Send again to send it", false)
+            return
+        }
         replyEditComposeFlow.dispatchOutboundMessageWithOptions(
             chat,
             disableNotification,

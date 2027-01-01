@@ -198,7 +198,7 @@ class MessageSelectionDialogsTest {
 
         val actionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
         assertEquals(
-            listOf("Forward selected", "Copy Text", "Save to Saved Messages", "Delete selected"),
+            listOf("Forward selected", "Copy Text", "Share selected", "Save to Saved Messages", "Delete selected"),
             visibleRowTitles(actionsDialog),
         )
 
@@ -234,8 +234,8 @@ class MessageSelectionDialogsTest {
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val actionsDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        // Choose "Save to Saved Messages" (key 3)
-        actionsDialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
+        // Choose "Save to Saved Messages" (key 4)
+        actionsDialog.onKeyDown(KeyEvent.KEYCODE_4, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4))
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
         val forward = sentRequests.filterIsInstance<TdApi.ForwardMessages>().single()

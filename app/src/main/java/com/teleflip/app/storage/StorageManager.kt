@@ -56,6 +56,10 @@ data class StorageOption(
     val isAvailable: Boolean,
 )
 
+private const val BYTES_PER_KB = 1024L
+private const val BYTES_PER_MB = 1024L * 1024L
+private const val BYTES_PER_GB = 1024L * 1024L * 1024L
+
 object StorageManager {
     private const val PREFS_NAME = "teleflip_prefs"
     private const val PREF_STORAGE_LOCATION = "pref_storage_location"
@@ -66,9 +70,6 @@ object StorageManager {
 
     private fun getPrefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private const val BYTES_PER_KB = 1024L
-    private const val BYTES_PER_MB = 1024L * 1024L
-    private const val BYTES_PER_GB = 1024L * 1024L * 1024L
     const val SECONDS_PER_DAY = 86400
     const val DEFAULT_CACHE_TTL_MS = 15_000L
     internal const val NETWORK_TYPE_CACHE_TTL_MS = 2_000L
@@ -163,15 +164,7 @@ object StorageManager {
         }
     }
 
-    fun formatStorageSize(bytes: Long): String {
-        return if (bytes >= BYTES_PER_GB) {
-            String.format(Locale.US, "%.1f GB", bytes.toDouble() / BYTES_PER_GB.toDouble())
-        } else if (bytes >= BYTES_PER_MB) {
-            String.format(Locale.US, "%.1f MB", bytes.toDouble() / BYTES_PER_MB.toDouble())
-        } else {
-            String.format(Locale.US, "%d KB", bytes / BYTES_PER_KB)
-        }
-    }
+    fun formatStorageSize(bytes: Long): String = formatStorageSizeBytes(bytes)
 
     suspend fun getStorageOptions(
         context: Context,
@@ -630,20 +623,7 @@ object StorageManager {
         root: File,
         nowMs: Long = timeProvider(),
         maxTotalBytes: Long = 64L * BYTES_PER_MB,
-    ) {
-        val cutoff = nowMs - 120_000L
-        val files =
-            listOf("image_cache", "tts", "vision", StagedUploadCachePruner.SUBDIR_NAME).flatMap { name ->
-                File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
-            }
-        var total = files.sumOf { it.length() }
-        for (file in files.sortedBy { it.lastModified() }) {
-            if (total <= maxTotalBytes) break
-            if (StagedUploadCachePruner.isActive(file)) continue
-            val bytes = file.length()
-            if (file.lastModified() < cutoff && file.delete()) total -= bytes
-        }
-    }
+    ) = pruneFallbackCacheFiles(root, nowMs, maxTotalBytes)
 
     /** Named cache subdir (e.g. "voice_recordings", "tts", "vision"), created. */
     fun getCacheSubdirectory(
@@ -790,27 +770,67 @@ object StorageManager {
 
     fun isSaveToDownloadsEnabled(context: Context): Boolean = getAutoSaveGalleryConfig(context).isAnyEnabled()
 
-    fun setSaveToDownloadsEnabled(context: Context, enabled: Boolean) =
-        setAutoSaveGalleryConfig(context, AutoSaveGalleryPolicy.migrateLegacyEnabled(enabled), markPendingSync = true)
+    fun setSaveToDownloadsEnabled(
+        context: Context,
+        enabled: Boolean,
+    ) = setAutoSaveGalleryConfig(context, AutoSaveGalleryPolicy.migrateLegacyEnabled(enabled), markPendingSync = true)
 
     fun getAutoSaveGalleryConfig(context: Context): AutoSaveGalleryConfig =
         cachedAutoSaveGalleryConfig ?: AutoSaveGalleryPolicy.readConfig(getPrefs(context), PREF_SAVE_TO_DOWNLOADS).also {
             cachedAutoSaveGalleryConfig = it
         }
 
-    fun setAutoSaveGalleryConfig(context: Context, config: AutoSaveGalleryConfig, markPendingSync: Boolean = true) {
+    fun setAutoSaveGalleryConfig(
+        context: Context,
+        config: AutoSaveGalleryConfig,
+        markPendingSync: Boolean = true,
+    ) {
         val prefs = getPrefs(context)
         AutoSaveGalleryPolicy.writeConfig(prefs, config, PREF_SAVE_TO_DOWNLOADS)
         AutoSaveGalleryPolicy.setPendingSync(prefs, markPendingSync)
         cachedAutoSaveGalleryConfig = config
     }
 
-    fun updateAutoSaveGalleryConfig(context: Context, transform: (AutoSaveGalleryConfig) -> AutoSaveGalleryConfig): AutoSaveGalleryConfig =
-        transform(getAutoSaveGalleryConfig(context)).also { setAutoSaveGalleryConfig(context, it, true) }
+    fun updateAutoSaveGalleryConfig(
+        context: Context,
+        transform: (AutoSaveGalleryConfig) -> AutoSaveGalleryConfig,
+    ): AutoSaveGalleryConfig = transform(getAutoSaveGalleryConfig(context)).also { setAutoSaveGalleryConfig(context, it, true) }
 
     fun hasPendingAutoSaveSync(context: Context): Boolean = AutoSaveGalleryPolicy.hasPendingSync(getPrefs(context))
 
-    fun setPendingAutoSaveSync(context: Context, pending: Boolean) = AutoSaveGalleryPolicy.setPendingSync(getPrefs(context), pending)
+    fun setPendingAutoSaveSync(
+        context: Context,
+        pending: Boolean,
+    ) = AutoSaveGalleryPolicy.setPendingSync(getPrefs(context), pending)
+}
+
+private fun formatStorageSizeBytes(bytes: Long): String {
+    return if (bytes >= BYTES_PER_GB) {
+        String.format(Locale.US, "%.1f GB", bytes.toDouble() / BYTES_PER_GB.toDouble())
+    } else if (bytes >= BYTES_PER_MB) {
+        String.format(Locale.US, "%.1f MB", bytes.toDouble() / BYTES_PER_MB.toDouble())
+    } else {
+        String.format(Locale.US, "%d KB", bytes / BYTES_PER_KB)
+    }
+}
+
+private fun pruneFallbackCacheFiles(
+    root: File,
+    nowMs: Long,
+    maxTotalBytes: Long,
+) {
+    val cutoff = nowMs - 120_000L
+    val files =
+        listOf("image_cache", "tts", "vision", StagedUploadCachePruner.SUBDIR_NAME).flatMap { name ->
+            File(root, name).listFiles()?.filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }.orEmpty()
+        }
+    var total = files.sumOf { it.length() }
+    for (file in files.sortedBy { it.lastModified() }) {
+        if (total <= maxTotalBytes) break
+        if (StagedUploadCachePruner.isActive(file)) continue
+        val bytes = file.length()
+        if (file.lastModified() < cutoff && file.delete()) total -= bytes
+    }
 }
 
 private class ActiveNetworkTypeCache {

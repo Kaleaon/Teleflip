@@ -209,8 +209,7 @@ class FileUpdateFlow(
         }
     }
 
-    private fun lookupChat(chatId: Long): ChatModel? =
-        synchronized(pendingChats) { pendingChats[chatId] } ?: synchronized(chatMap) { chatMap[chatId] }
+    private fun lookupChat(chatId: Long): ChatModel? = synchronized(pendingChats) { pendingChats[chatId] } ?: synchronized(chatMap) { chatMap[chatId] }
 
     private fun autoSaveToDownloads(path: String) {
         try {

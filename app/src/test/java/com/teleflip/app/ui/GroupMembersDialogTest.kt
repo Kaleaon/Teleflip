@@ -362,6 +362,7 @@ class GroupMembersDialogTest {
         assertEquals(9, visibleBeforeBind.size)
 
         val rv = dialog.findViewById<RecyclerView>(R.id.rv_group_members)
+
         @Suppress("UNCHECKED_CAST")
         val adapter = rv.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>
         val holder = adapter.onCreateViewHolder(rv, 0)
@@ -415,6 +416,7 @@ class GroupMembersDialogTest {
         ShadowLooper.idleMainLooper()
 
         val rv = dialog.findViewById<RecyclerView>(R.id.rv_group_members)
+
         @Suppress("UNCHECKED_CAST")
         val adapter = rv.adapter as RecyclerView.Adapter<RecyclerView.ViewHolder>
         val holder = adapter.onCreateViewHolder(rv, 0)

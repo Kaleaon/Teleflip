@@ -330,6 +330,7 @@
     <!-- MediaViewerActionsMenu.kt -->
     <string name="menu_media_viewer_actions_menu_reply">↩ Reply</string>
     <string name="menu_media_viewer_actions_menu_forward">↪ Forward</string>
+    <string name="menu_media_viewer_actions_menu_share">📤 Share…</string>
     <string name="menu_media_viewer_actions_menu_react_with_emoji">😊 React with Emoji</string>
     <string name="menu_media_viewer_actions_menu_copy_caption">📋 Copy Caption</string>
     <string name="menu_media_viewer_actions_menu_edit_caption">✏️ Edit Caption</string>
@@ -364,6 +365,7 @@
     <string name="menu_message_options_dialogs_replace_media">🔄 Replace Media</string>
     <string name="menu_message_options_dialogs_select_messages">Select Messages</string>
     <string name="menu_message_options_dialogs_forward_message">↪ Forward Message</string>
+    <string name="menu_message_options_dialogs_share_message">📤 Share…</string>
     <string name="menu_message_options_dialogs_reveal_spoiler_media">Reveal spoiler media</string>
     <string name="menu_message_options_dialogs_view_story">📖 View Story</string>
     <string name="menu_message_options_dialogs_unlock_content_stars">🔓 Unlock Content (⭐ %1$s Stars)</string>
@@ -405,6 +407,7 @@
     <!-- MessageSelectionDialogs.kt -->
     <string name="menu_message_selection_dialogs_forward_selected">Forward selected</string>
     <string name="menu_message_selection_dialogs_copy_text">Copy Text</string>
+    <string name="menu_message_selection_dialogs_share_selected">Share selected</string>
     <string name="menu_message_selection_dialogs_save_to_saved_messages">Save to Saved Messages</string>
     <string name="menu_message_selection_dialogs_delete_selected">Delete selected</string>
     <string name="menu_message_selection_dialogs_for_me">For me</string>
@@ -507,6 +510,10 @@
     <string name="menu_small_dialogs_flow_move_up">⬆️ Move Up</string>
     <string name="menu_small_dialogs_flow_move_down">⬇️ Move Down</string>
     <string name="menu_small_dialogs_flow_delete">🗑️ Delete</string>
+    <string name="menu_small_dialogs_flow_quick_actions">⚡ Quick Actions</string>
+    <string name="menu_small_dialogs_flow_quick_action_toggle">%1$s: %2$s</string>
+    <string name="menu_small_dialogs_flow_quick_action_on">On</string>
+    <string name="menu_small_dialogs_flow_quick_action_off">Off</string>
 
     <!-- StarGiftDialogs.kt -->
     <string name="menu_star_gift_dialogs_next_page">Next Page ►</string>

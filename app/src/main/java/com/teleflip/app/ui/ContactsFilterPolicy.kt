@@ -89,7 +89,16 @@ object ContactsFilterPolicy {
     fun canShareContact(contact: ContactModel): Boolean = contact.phoneNumber.isNotBlank()
 
     fun profileQrUrl(username: String?): String? {
-        val clean = username?.trim()?.removePrefix("@").orEmpty()
-        return if (clean.isEmpty()) null else "https://t.me/$clean"
+        val trimmed = username?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val lower = trimmed.lowercase()
+        val path =
+            when {
+                lower.startsWith("https://t.me/") -> trimmed.substring("https://t.me/".length)
+                lower.startsWith("http://t.me/") -> trimmed.substring("http://t.me/".length)
+                lower.startsWith("t.me/") -> trimmed.substring("t.me/".length)
+                else -> trimmed.removePrefix("@")
+            }.trim().trimStart('/')
+        return if (path.isEmpty()) null else "https://t.me/$path"
     }
 }

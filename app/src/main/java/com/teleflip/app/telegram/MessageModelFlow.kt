@@ -4,6 +4,7 @@ import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MessageEffectPickerPolicy
+import com.teleflip.app.model.MessageFormatting
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
@@ -13,6 +14,7 @@ import com.teleflip.app.model.PollDescriptionLabel
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.PollOptionOrderPolicy
 import com.teleflip.app.model.PollVoteRestrictionLabel
+import com.teleflip.app.model.TimestampedMediaLabel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.drinkless.tdlib.Client
@@ -88,6 +90,10 @@ class MessageModelFlow(
         val isLocked = messageExtractFlow.extractIsPaidMediaLocked(newContent)
         val newTranscript = messageExtractFlow.extractVoiceTranscript(newContent)
         val isExpired = messageExtractFlow.isExpiredMediaContent(newContent)
+        val newFormatting = messageExtractFlow.extractFormatting(newContent)
+        val hasTimestampEntity = TimestampedMediaLabel.hasMediaTimestampEntity(newContent, newFormatting)
+        val captionTimestampOwnMedia =
+            TimestampedMediaLabel.captionTimestampRefersToOwnMedia(newContent, newFormatting)
         val updatedStory = newContent as? TdApi.MessageStory
         fileReferenceIndex.indexMessageFileIds(
             chatId = chatId,
@@ -108,7 +114,7 @@ class MessageModelFlow(
                                 old.copy(
                                     text = newText.ifBlank { old.text },
                                     mediaCaption = if (isExpired) "" else newCaption,
-                                    formatting = messageExtractFlow.extractFormatting(newContent),
+                                    formatting = newFormatting,
                                     mediaType = newMediaType,
                                     mediaFileId = if (isExpired) 0 else newMediaInfo.first,
                                     mediaFilePath = resolveUpdatedMediaFilePath(old, isExpired, newMediaInfo),
@@ -135,7 +141,24 @@ class MessageModelFlow(
                                 } else {
                                     updatedCore
                                 }
-                            val updatedModel = messageExtractFlow.applyLocationFields(withStory, newContent)
+                            // Content updates carry no hasTimestampedMedia
+                            // discriminator: an edit that removes the
+                            // timestamp entity clears the label, and a
+                            // caption timestamp on this message's own
+                            // media sets it. A text timestamp keeps the
+                            // stored discriminator (own vs replied-to).
+                            val withTimestampGate =
+                                withStory.withSecondaryMetadata {
+                                    it.copy(
+                                        hasTimestampedMedia =
+                                            gatedTimestampedMedia(
+                                                old.hasTimestampedMedia,
+                                                hasTimestampEntity,
+                                                captionTimestampOwnMedia,
+                                            ),
+                                    )
+                                }
+                            val updatedModel = messageExtractFlow.applyLocationFields(withTimestampGate, newContent)
                             val withInvoice = messageExtractFlow.applyInvoiceFields(updatedModel, newContent)
                             messageExtractFlow.applyChecklistFields(withInvoice, newContent)
                         }
@@ -201,15 +224,34 @@ class MessageModelFlow(
         val hasButtons =
             ephemeralContent?.replyMarkup is TdApi.ReplyMarkupInlineKeyboard ||
                 ephemeralContent?.replyMarkup is TdApi.ReplyMarkupShowKeyboard
+        // Same entity gate as toMessageModel: the ephemeral
+        // discriminator alone does not mean a timestamp entity
+        // is present in the ephemeral content.
+        val ephemeralTimestampedMedia =
+            ephemeralContent?.let {
+                it.hasTimestampedMedia &&
+                    TimestampedMediaLabel.hasMediaTimestampEntity(
+                        it.content,
+                        messageExtractFlow.extractFormatting(it.content),
+                    )
+            }
         messages.update { current ->
             val list = current[chatId] ?: return@update current
-            if (list.none { it.id == messageId && ephemeralFlagsDiffer(it, ephemeralContent, hasButtons, wasEdited) }) {
+            if (list.none {
+                    it.id == messageId &&
+                        ephemeralFlagsDiffer(it, ephemeralContent, hasButtons, wasEdited, ephemeralTimestampedMedia)
+                }
+            ) {
                 current
             } else {
                 current + (
                     chatId to
                         list.map { old ->
-                            if (old.id == messageId) applyEphemeralFlags(old, ephemeralContent, hasButtons, wasEdited) else old
+                            if (old.id == messageId) {
+                                applyEphemeralFlags(old, ephemeralContent, hasButtons, wasEdited, ephemeralTimestampedMedia)
+                            } else {
+                                old
+                            }
                         }
                 )
             }
@@ -475,7 +517,12 @@ class MessageModelFlow(
         val stickerInfo = messageExtractFlow.extractStickerInfo(content)
         val pollData = extractPollData(content)
         val (mappedReactions, canGetAdded) = ReactionMapper.fromInteractionInfo(msg.interactionInfo)
-        val secondaryMetadata = buildSecondaryMetadata(msg, content, pollData)
+        // Resolve the forward origin before secondary metadata so the
+        // primary attribution lookup happens ahead of paid-reactor
+        // sender lookups (ChatMapLookupFlowsTest pins this order).
+        val forwardedFrom = extractForwardedFrom(msg.forwardInfo)
+        val formatting = messageExtractFlow.extractFormatting(content)
+        val secondaryMetadata = buildSecondaryMetadata(msg, content, pollData, formatting)
         val model =
             MessageModel(
                 id = msg.id,
@@ -487,7 +534,7 @@ class MessageModelFlow(
                 isOutbound = msg.isOutgoing,
                 status = messageStatus(msg),
                 mediaType = mediaType,
-                formatting = messageExtractFlow.extractFormatting(content),
+                formatting = formatting,
                 hasBotButtons =
                     (msg.ephemeralContent?.replyMarkup ?: msg.replyMarkup).let {
                         it is TdApi.ReplyMarkupInlineKeyboard ||
@@ -511,7 +558,7 @@ class MessageModelFlow(
                 messageThreadId = extractMessageTopicId(msg.topicId),
                 replyToMessageId = (msg.replyTo as? TdApi.MessageReplyToMessage)?.messageId ?: 0L,
                 replyToPreview = replyToPreview(msg),
-                forwardedFrom = extractForwardedFrom(msg.forwardInfo),
+                forwardedFrom = forwardedFrom,
                 linkPreview = extractLinkPreview(content),
                 selfDestructSeconds = (msg.selfDestructType as? TdApi.MessageSelfDestructTypeTimer)?.selfDestructTime ?: 0,
                 isViewOnce = msg.selfDestructType is TdApi.MessageSelfDestructTypeImmediately,
@@ -552,12 +599,14 @@ class MessageModelFlow(
         msg: TdApi.Message,
         content: TdApi.MessageContent?,
         pollData: PollData,
+        formatting: List<MessageFormatting>,
     ): MessageSecondaryMetadata? =
         buildMessageSecondaryMetadata(
             msg = msg,
             content = content,
             pollData = pollData,
             messageExtractFlow = messageExtractFlow,
+            formatting = formatting,
             viaBotUsername = extractViaBotUsername(msg.viaBotUserId),
             paidReactors =
                 ReactionMapper.fromPaidReactors(msg.interactionInfo) { sender ->
@@ -737,16 +786,24 @@ private fun patchChatMessagesForEffect(
     return updatedList
 }
 
+/** Stored label flag after a live content update (see caller). */
+private fun gatedTimestampedMedia(
+    stored: Boolean,
+    hasTimestampEntity: Boolean,
+    captionTimestampOwnMedia: Boolean,
+): Boolean = hasTimestampEntity && (stored || captionTimestampOwnMedia)
+
 private fun ephemeralFlagsDiffer(
     old: MessageModel,
     ephemeralContent: TdApi.EphemeralMessageContent?,
     hasButtons: Boolean,
     wasEdited: Boolean?,
+    ephemeralTimestampedMedia: Boolean?,
 ): Boolean =
     old.isEphemeral != (ephemeralContent != null) ||
         (wasEdited != null && old.isEdited != wasEdited) ||
         (ephemeralContent != null && old.canBeSaved != ephemeralContent.canBeSaved) ||
-        (ephemeralContent != null && old.hasTimestampedMedia != ephemeralContent.hasTimestampedMedia) ||
+        (ephemeralTimestampedMedia != null && old.hasTimestampedMedia != ephemeralTimestampedMedia) ||
         (ephemeralContent != null && old.hasBotButtons != hasButtons)
 
 private fun applyEphemeralFlags(
@@ -754,6 +811,7 @@ private fun applyEphemeralFlags(
     ephemeralContent: TdApi.EphemeralMessageContent?,
     hasButtons: Boolean,
     wasEdited: Boolean?,
+    ephemeralTimestampedMedia: Boolean?,
 ): MessageModel =
     old.copy(
         isEdited = wasEdited ?: old.isEdited,
@@ -762,7 +820,7 @@ private fun applyEphemeralFlags(
         meta.copy(
             isEphemeral = ephemeralContent != null,
             canBeSaved = ephemeralContent?.canBeSaved ?: old.canBeSaved,
-            hasTimestampedMedia = ephemeralContent?.hasTimestampedMedia ?: old.hasTimestampedMedia,
+            hasTimestampedMedia = ephemeralTimestampedMedia ?: old.hasTimestampedMedia,
         )
     }
 
@@ -943,6 +1001,7 @@ private fun buildMessageSecondaryMetadata(
     content: TdApi.MessageContent?,
     pollData: PollData,
     messageExtractFlow: MessageExtractFlow,
+    formatting: List<MessageFormatting>,
     viaBotUsername: String,
     paidReactors: List<com.teleflip.app.model.PaidReactorSummary>,
 ): MessageSecondaryMetadata? {
@@ -989,7 +1048,13 @@ private fun buildMessageSecondaryMetadata(
             storySenderChatId = storyContent?.storyPosterChatId ?: 0L,
             storyId = storyContent?.storyId ?: 0,
         )
-    return withMessageAttributionMetadata(base, msg, viaBotUsername, paidReactors).orNullIfEmpty()
+    return withMessageAttributionMetadata(
+        base,
+        msg,
+        viaBotUsername,
+        paidReactors,
+        TimestampedMediaLabel.hasMediaTimestampEntity(content, formatting),
+    ).orNullIfEmpty()
 }
 
 private fun withMessageAttributionMetadata(
@@ -997,6 +1062,7 @@ private fun withMessageAttributionMetadata(
     msg: TdApi.Message,
     viaBotUsername: String,
     paidReactors: List<com.teleflip.app.model.PaidReactorSummary>,
+    hasTimestampEntity: Boolean,
 ): MessageSecondaryMetadata {
     val ephemeral = msg.ephemeralContent
     val restriction = msg.restrictionInfo
@@ -1017,7 +1083,12 @@ private fun withMessageAttributionMetadata(
         hasSensitiveContent = restriction?.hasSensitiveContent ?: false,
         importedSenderName = msg.importInfo?.senderName.orEmpty(),
         importedDateSeconds = msg.importInfo?.date ?: 0,
-        hasTimestampedMedia = ephemeral?.hasTimestampedMedia ?: msg.hasTimestampedMedia,
+        // Stored flag is label-worthy only: TDLib's
+        // hasTimestampedMedia is the own-vs-replied-to
+        // discriminator, not proof a timestamp entity exists,
+        // so it is gated on an actual entity in the content.
+        hasTimestampedMedia =
+            (ephemeral?.hasTimestampedMedia ?: msg.hasTimestampedMedia) && hasTimestampEntity,
         unreadReactionCount = msg.unreadReactions?.size ?: 0,
         autoDeleteInSeconds = msg.autoDeleteIn,
         senderBusinessBotUserId = msg.senderBusinessBotUserId,

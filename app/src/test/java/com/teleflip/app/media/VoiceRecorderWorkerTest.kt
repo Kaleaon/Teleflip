@@ -300,6 +300,289 @@ class VoiceRecorderWorkerTest {
         assertNotEquals(first, different)
     }
 
+    @Test
+    fun boundedCollector_preservesShortClipsFoldsLongStreamsAndFlushesPartialBucket() {
+        val collector = BoundedAmplitudeCollector()
+        assertEquals(2 * VoiceWaveformEncoder.MAX_BARS, collector.capacity)
+
+        // Short clip (<= 100 samples): exact sample count and parity with List<Int>
+        val shortSamples = listOf(100, 500, 2_000, 1_000, 0)
+        shortSamples.forEach { collector.add(it) }
+        assertEquals(5, collector.count)
+        assertEquals(1, collector.stride)
+        val shortEncoded = collector.encodeAndReset()
+        assertEquals(VoiceWaveformEncoder.encode(shortSamples).toList(), shortEncoded.toList())
+        assertEquals(0, collector.count)
+        assertEquals(1, collector.stride)
+
+        // Long stream: 2,505 samples should stay bounded at 200 elements, fold in place, and flush partial bucket
+        val totalSamples = 2_505
+        for (i in 0 until totalSamples) {
+            val amplitude = if (i in 500..600) 30_000 else 1_000
+            collector.add(amplitude)
+        }
+        assertEquals(200, collector.buffer.size)
+        assertTrue("Buffer count must stay below capacity", collector.count in 100 until 200)
+        assertEquals(16, collector.stride)
+        assertTrue("Expected partial bucket before flush", collector.pendingTicks > 0)
+        assertEquals(16, collector.pollStride(baseIntervalMs = 100L, maxIntervalMs = 2_000L))
+        assertEquals(8, collector.pollStride(baseIntervalMs = 100L, maxIntervalMs = 1_000L))
+
+        val longEncoded = collector.encodeAndReset()
+        assertEquals(63, longEncoded.size)
+        assertTrue("Encoded long waveform should contain non-zero peaks", longEncoded.any { it != 0.toByte() })
+        assertEquals(0, collector.count)
+        assertEquals(1, collector.stride)
+        assertEquals(0, collector.pendingTicks)
+    }
+
+    @Test
+    fun longRecording_scalesPollingIntervalAndCapsWakeups() {
+        val tempDir = Files.createTempDirectory("voice_worker_adaptive_poll").toFile()
+        val directExecutor = directExecutorService()
+        try {
+            val pollCount = AtomicInteger(0)
+            val mockMediaRecorder =
+                mock(MediaRecorder::class.java).apply {
+                    doAnswer { invocation ->
+                        File(invocation.getArgument<String>(0)).writeBytes(ByteArray(512) { 3 })
+                        null
+                    }.`when`(this).setOutputFile(anyString())
+                    doAnswer {
+                        val call = pollCount.incrementAndGet()
+                        if (call % 5 == 0) 28_000 else 4_000
+                    }.`when`(this).maxAmplitude
+                }
+
+            val recorder =
+                VoiceRecorder(mock(Context::class.java)).apply {
+                    workerExecutor = directExecutor
+                    mediaRecorderFactory = { mockMediaRecorder }
+                    outputDirProvider = { tempDir }
+                    amplitudePollIntervalMs = 100L
+                    maxAmplitudePollIntervalMs = 2_000L
+                }
+
+            val (startedOk, _) = awaitBooleanCallback { cb -> recorder.startRecording(onTick = {}, onStarted = cb) }
+            assertTrue(startedOk)
+
+            // Simulate 10 minutes (600 seconds) of continuous recording:
+            // Unadapted 10 Hz polling would fire 6,000 times; adapted polling capped at 1,600 ms fires < 1,000 times.
+            shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.SECONDS)
+
+            val pollsDuringRecording = pollCount.get()
+            assertTrue(
+                "Expected adapted polling to drastically reduce wakeups (got $pollsDuringRecording)",
+                pollsDuringRecording in 500..1_000,
+            )
+            assertEquals(200, recorder.amplitudeCollector.buffer.size)
+            assertTrue("Expected stride to exceed poll cap on 10-minute recording", recorder.amplitudeCollector.stride >= 32)
+            assertEquals(
+                16,
+                recorder.amplitudeCollector.pollStride(recorder.amplitudePollIntervalMs, recorder.maxAmplitudePollIntervalMs),
+            )
+
+            val recordingRef = AtomicReference<VoiceRecording?>()
+            recorder.stopRecording { rec -> recordingRef.set(rec) }
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val recording = recordingRef.get()
+            assertNotNull(recording)
+            assertEquals(63, recording!!.waveform.size)
+            assertTrue(recording.waveform.any { it != 0.toByte() })
+            assertEquals(0, recorder.amplitudeCollector.count)
+            assertEquals(1, recorder.amplitudeCollector.stride)
+        } finally {
+            directExecutor.shutdownNow()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pauseAndResumeAtAdaptedStride_excludesPausedPeriodsAndPreservesAdaptedPolling() {
+        val tempDir = Files.createTempDirectory("voice_worker_adapted_pause").toFile()
+        val directExecutor = directExecutorService()
+        try {
+            val pollCount = AtomicInteger(0)
+            val pausedFlag = AtomicBoolean(false)
+            val calledWhilePaused = AtomicBoolean(false)
+            val mockMediaRecorder =
+                mock(MediaRecorder::class.java).apply {
+                    doAnswer { invocation ->
+                        File(invocation.getArgument<String>(0)).writeBytes(ByteArray(256) { 4 })
+                        null
+                    }.`when`(this).setOutputFile(anyString())
+                    doAnswer {
+                        if (pausedFlag.get()) {
+                            calledWhilePaused.set(true)
+                        }
+                        pollCount.incrementAndGet()
+                        16_000
+                    }.`when`(this).maxAmplitude
+                    doAnswer {
+                        pausedFlag.set(true)
+                        null
+                    }.`when`(this).pause()
+                    doAnswer {
+                        pausedFlag.set(false)
+                        null
+                    }.`when`(this).resume()
+                }
+
+            val recorder =
+                VoiceRecorder(mock(Context::class.java)).apply {
+                    workerExecutor = directExecutor
+                    mediaRecorderFactory = { mockMediaRecorder }
+                    outputDirProvider = { tempDir }
+                    amplitudePollIntervalMs = 100L
+                    maxAmplitudePollIntervalMs = 1_000L
+                }
+
+            val (startedOk, _) = awaitBooleanCallback { cb -> recorder.startRecording(onTick = {}, onStarted = cb) }
+            assertTrue(startedOk)
+
+            // Run 45 seconds so stride scales to 4 (400 ms poll interval)
+            shadowOf(Looper.getMainLooper()).idleFor(45, TimeUnit.SECONDS)
+            val strideBeforePause = recorder.amplitudeCollector.stride
+            assertTrue("Expected stride >= 4 before pause, got $strideBeforePause", strideBeforePause >= 4)
+
+            val (pausedOk, _) = awaitBooleanCallback { cb -> recorder.pauseRecording(cb) }
+            assertTrue(pausedOk)
+            val pollsAtPause = pollCount.get()
+
+            // Idle for 10 seconds while paused: zero polls allowed
+            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.SECONDS)
+            assertEquals("No amplitude polls while paused", pollsAtPause, pollCount.get())
+            assertFalse(calledWhilePaused.get())
+
+            // Resume and idle for 2 seconds: should poll at adapted interval (400 ms => ~5 polls, not 20)
+            val (resumedOk, _) = awaitBooleanCallback { cb -> recorder.resumeRecording(cb) }
+            assertTrue(resumedOk)
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+            val pollsAfterResume = pollCount.get() - pollsAtPause
+            assertTrue("Expected adapted poll count (~5) after resume, got $pollsAfterResume", pollsAfterResume in 3..7)
+
+            // Pause again and stop while paused: must not call maxAmplitude while paused and must encode waveform
+            val (pausedAgainOk, _) = awaitBooleanCallback { cb -> recorder.pauseRecording(cb) }
+            assertTrue(pausedAgainOk)
+            val pollsBeforeStop = pollCount.get()
+
+            val recordingRef = AtomicReference<VoiceRecording?>()
+            recorder.stopRecording { rec -> recordingRef.set(rec) }
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals("Stop while paused must not call maxAmplitude", pollsBeforeStop, pollCount.get())
+            assertFalse(calledWhilePaused.get())
+            assertNotNull(recordingRef.get())
+            assertEquals(63, recordingRef.get()!!.waveform.size)
+            assertEquals(0, recorder.amplitudeCollector.count)
+            assertEquals(1, recorder.amplitudeCollector.stride)
+        } finally {
+            directExecutor.shutdownNow()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun collectorResetsOnCancelAndRuntimeError_andIgnoresFailedMaxAmplitudeReads() {
+        val tempDir = Files.createTempDirectory("voice_worker_reset_errors").toFile()
+        val directExecutor = directExecutorService()
+        try {
+            val pollCalls = AtomicInteger(0)
+            val errorListenerRef = AtomicReference<MediaRecorder.OnErrorListener?>()
+            val mockMediaRecorder =
+                mock(MediaRecorder::class.java).apply {
+                    doAnswer { invocation ->
+                        File(invocation.getArgument<String>(0)).writeBytes(ByteArray(256) { 5 })
+                        null
+                    }.`when`(this).setOutputFile(anyString())
+                    doAnswer { invocation ->
+                        errorListenerRef.set(invocation.getArgument(0))
+                        null
+                    }.`when`(this).setOnErrorListener(org.mockito.ArgumentMatchers.any())
+                    doAnswer {
+                        val call = pollCalls.incrementAndGet()
+                        if (call % 2 == 0) {
+                            throw IllegalStateException("transient maxAmplitude failure")
+                        }
+                        12_000
+                    }.`when`(this).maxAmplitude
+                }
+
+            val recorder =
+                VoiceRecorder(mock(Context::class.java)).apply {
+                    workerExecutor = directExecutor
+                    mediaRecorderFactory = { mockMediaRecorder }
+                    outputDirProvider = { tempDir }
+                }
+
+            // 1. Transient maxAmplitude failures must not fail the recording; cancel resets collector
+            val errorReceived = AtomicBoolean(false)
+            val (startedOk, _) =
+                awaitBooleanCallback { cb ->
+                    recorder.startRecording(onTick = {}, onError = { _, _ -> errorReceived.set(true) }, onStarted = cb)
+                }
+            assertTrue(startedOk)
+            shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.SECONDS)
+            assertFalse("Transient maxAmplitude exceptions must be ignored", errorReceived.get())
+            assertTrue("Expected collector to have folded samples", recorder.amplitudeCollector.count > 0)
+
+            recorder.cancelRecording()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, recorder.amplitudeCollector.count)
+            assertEquals(1, recorder.amplitudeCollector.stride)
+            assertEquals(0, recorder.amplitudeCollector.pendingTicks)
+
+            // 2. Runtime error callback must also reset collector state
+            val (restartedOk, _) =
+                awaitBooleanCallback { cb ->
+                    recorder.startRecording(onTick = {}, onError = { _, _ -> errorReceived.set(true) }, onStarted = cb)
+                }
+            assertTrue(restartedOk)
+            shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.SECONDS)
+            assertTrue(recorder.amplitudeCollector.count > 0)
+
+            errorListenerRef.get()!!.onError(mockMediaRecorder, MediaRecorder.MEDIA_ERROR_SERVER_DIED, 0)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(errorReceived.get())
+            assertEquals(0, recorder.amplitudeCollector.count)
+            assertEquals(1, recorder.amplitudeCollector.stride)
+            assertEquals(0, recorder.amplitudeCollector.pendingTicks)
+        } finally {
+            directExecutor.shutdownNow()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    private fun directExecutorService(): java.util.concurrent.ExecutorService =
+        object : java.util.concurrent.AbstractExecutorService() {
+            @Volatile private var shutdown = false
+
+            override fun shutdown() {
+                shutdown = true
+            }
+
+            override fun shutdownNow(): MutableList<Runnable> {
+                shutdown = true
+                return mutableListOf()
+            }
+
+            override fun isShutdown(): Boolean = shutdown
+
+            override fun isTerminated(): Boolean = shutdown
+
+            override fun awaitTermination(
+                timeout: Long,
+                unit: TimeUnit,
+            ): Boolean = true
+
+            override fun execute(command: Runnable) {
+                if (!shutdown) {
+                    command.run()
+                }
+            }
+        }
+
     private fun awaitLatchAndIdleMain(latch: CountDownLatch) {
         val deadline = System.currentTimeMillis() + 5_000L
         while (latch.count > 0 && System.currentTimeMillis() < deadline) {

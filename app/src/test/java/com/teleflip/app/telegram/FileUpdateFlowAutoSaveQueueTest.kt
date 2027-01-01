@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
+import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageStatus
@@ -49,6 +50,10 @@ class FileUpdateFlowAutoSaveQueueTest {
         mockPrefs = mock(SharedPreferences::class.java)
         `when`(mockContext.getSharedPreferences(anyString(), anyInt())).thenReturn(mockPrefs)
         `when`(mockPrefs.getBoolean(anyString(), anyBoolean())).thenReturn(true)
+        // The auto-save config is cached process-wide in StorageManager;
+        // drop any earlier test's cached copy so the mocked prefs above
+        // are what FileUpdateFlow actually reads.
+        StorageManager.invalidateCache()
         testScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
@@ -103,7 +108,24 @@ class FileUpdateFlowAutoSaveQueueTest {
                 updateCustomEmojiFilePath = { _, _ -> },
                 fileReferenceIndex = index,
                 pendingChats = ConcurrentHashMap<Long, ChatModel>(),
-                chatMap = ConcurrentHashMap<Long, ChatModel>(),
+                // maybeAutoSaveToDownloads resolves the owning chat to
+                // pick its scope rule; without the chat in chatMap every
+                // file is (correctly) skipped and nothing queues.
+                chatMap =
+                    ConcurrentHashMap<Long, ChatModel>().apply {
+                        put(
+                            chatId,
+                            ChatModel(
+                                id = chatId,
+                                title = "Chat",
+                                lastMessage = "",
+                                time = "10:00",
+                                unreadCount = 0,
+                                chatType = ChatType.DIRECT,
+                                avatarLetters = "C",
+                            ),
+                        )
+                    },
                 scheduleChatListFlush = {},
                 messages = MutableStateFlow(mapOf(chatId to residentMessages)),
                 localFilePath = { file -> file.local?.path?.takeIf { it.isNotBlank() && file.local?.isDownloadingCompleted == true } },

@@ -503,41 +503,23 @@ class MediaMessageActions(
         msg: MessageModel,
         onReady: (MessageModel) -> Unit,
     ) {
-        val existing = msg.mediaFilePath
-        if (!existing.isNullOrBlank() && File(existing).isFile) {
-            onReady(msg)
-            return
-        }
-        if (msg.mediaFileId <= 0) {
-            notify("This attachment has no downloadable file", true)
-            return
-        }
-        val key = msg.chatId to msg.id
-        if (!pendingMediaActions.add(key)) return
-        notify("Downloading attachment…", false)
-        activity.lifecycleScope.launch {
-            try {
-                val path = telegramManager.downloadFileSuspending(msg.mediaFileId)
-                if (path != null) {
-                    onReady(msg.copy(mediaFilePath = path))
-                } else {
-                    notify("Download failed. Retry from Settings → Downloads.", true)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val reason = e.message?.trim().orEmpty()
-                val text =
-                    if (reason.isNotEmpty()) {
-                        "Download failed ($reason). Retry from Settings → Downloads."
-                    } else {
-                        "Download failed. Retry from Settings → Downloads."
-                    }
-                notify(text, true)
-            } finally {
-                pendingMediaActions.remove(key)
-            }
-        }
+        withDownloadedMediaOrFail(msg, onFailure = {}, onReady = onReady)
+    }
+
+    fun withDownloadedMediaOrFail(
+        msg: MessageModel,
+        onFailure: () -> Unit,
+        onReady: (MessageModel) -> Unit,
+    ) {
+        downloadMediaForAction(
+            activity = activity,
+            telegramManager = telegramManager,
+            pendingMediaActions = pendingMediaActions,
+            notify = notify,
+            msg = msg,
+            onReady = onReady,
+            onFailure = onFailure,
+        )
     }
 
     fun openDocument(msg: MessageModel) {
@@ -725,6 +707,58 @@ private fun openViewerWithChatOptions(
         playlistPosition = playlistPosition,
         onOptions = onOptions,
     ).also { viewer = it }
+}
+
+private fun downloadMediaForAction(
+    activity: AppCompatActivity,
+    telegramManager: TelegramManager,
+    pendingMediaActions: MutableSet<Pair<Long, Long>>,
+    notify: (String, Boolean) -> Unit,
+    msg: MessageModel,
+    onReady: (MessageModel) -> Unit,
+    onFailure: () -> Unit,
+) {
+    val existing = msg.mediaFilePath
+    if (!existing.isNullOrBlank() && File(existing).isFile) {
+        onReady(msg)
+        return
+    }
+    if (msg.mediaFileId <= 0) {
+        notify("This attachment has no downloadable file", true)
+        onFailure()
+        return
+    }
+    val key = msg.chatId to msg.id
+    if (!pendingMediaActions.add(key)) {
+        onFailure()
+        return
+    }
+    notify("Downloading attachment…", false)
+    activity.lifecycleScope.launch {
+        try {
+            val path = telegramManager.downloadFileSuspending(msg.mediaFileId)
+            if (path != null) {
+                onReady(msg.copy(mediaFilePath = path))
+            } else {
+                notify("Download failed. Retry from Settings → Downloads.", true)
+                onFailure()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val reason = e.message?.trim().orEmpty()
+            val text =
+                if (reason.isNotEmpty()) {
+                    "Download failed ($reason). Retry from Settings → Downloads."
+                } else {
+                    "Download failed. Retry from Settings → Downloads."
+                }
+            notify(text, true)
+            onFailure()
+        } finally {
+            pendingMediaActions.remove(key)
+        }
+    }
 }
 
 private fun closePollMenuOption(

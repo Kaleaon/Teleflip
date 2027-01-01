@@ -48,6 +48,7 @@ import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DialogHost
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FocusSearchGuard
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
@@ -327,10 +328,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         // Stop the download thread promptly and drop UI callbacks; the
         // partial file is kept so the next tap of the same link resumes it.
         if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
-        val downloadStillRunning =
-            downloadController.detachAndCancel {
-                BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
-            }
+        val downloadStillRunning = downloadController.detachAndCancel { BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext) }
         if (::webView.isInitialized) {
             detachWebViewControllers(true)
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
@@ -355,7 +353,10 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         ) {
             return true
         }
-        if (addressBarFocused) return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
+        if (addressBarFocused) {
+            return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) ||
+                FocusSearchGuard.dispatch(event.keyCode) { super.dispatchKeyEvent(event) }
+        }
         val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(this)
         if (
             dispatchPageKey(
@@ -370,7 +371,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         ) {
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return FocusSearchGuard.dispatch(event.keyCode) { super.dispatchKeyEvent(event) }
     }
 
     internal fun setupWebView() {

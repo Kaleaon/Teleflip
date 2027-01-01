@@ -39,6 +39,7 @@ class TelegramFeatureMenus(
     var customEmojiInserterProvider: () -> ((StickerItem) -> Unit)? = { null }
     var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
     var forwardSaveDialogsProvider: (() -> ForwardSaveDialogs)? = null
+    var shareMessagesHandler: ((List<MessageModel>, () -> Unit) -> Unit)? = null
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
@@ -105,6 +106,14 @@ class TelegramFeatureMenus(
     }
 
     // Multi-message modal picker and Left Softkey batch Actions submenu.
+    private val fallbackShareLauncher by lazy {
+        MessageShareLauncher(
+            activity = activity,
+            notify = notify,
+            withDownloadedMedia = { msg, onReady, _ -> onReady(msg) },
+        )
+    }
+
     private val messageSelectionDialogs by lazy {
         MessageSelectionDialogs(
             activity = activity,
@@ -116,6 +125,14 @@ class TelegramFeatureMenus(
             forwardDialogsProvider = {
                 forwardSaveDialogsProvider?.invoke()
                     ?: createFallbackForwardSaveDialogs(activity, manager, notify) { currentChatProvider()?.title.orEmpty() }
+            },
+            shareMessages = { selected, onLaunched ->
+                val handler = shareMessagesHandler
+                if (handler != null) {
+                    handler(selected, onLaunched)
+                } else {
+                    fallbackShareLauncher.shareMessages(selected, onLaunched)
+                }
             },
         )
     }
@@ -135,7 +152,14 @@ class TelegramFeatureMenus(
         options: List<MenuOption>,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        if (options.isEmpty()) notify("No items available", false) else OptionsMenuDialog(activity, title, options).show()
+        // Slice 1016: keyed by title — a repeat async menu replaces
+        // its earlier copy instead of stacking, while a nested menu
+        // with a different title stacks over its parent.
+        if (options.isEmpty()) {
+            notify("No items available", false)
+        } else {
+            OptionsMenuDialog(activity, title, options).showSingleInstance("feature-menu:$title")
+        }
     }
 
     private fun input(
@@ -146,6 +170,7 @@ class TelegramFeatureMenus(
         submitLabel: String = "OK",
         action: (String) -> Unit,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             activity,
             title,
@@ -155,7 +180,7 @@ class TelegramFeatureMenus(
             submitLabel = submitLabel,
             numeric = numeric,
             onSubmit = action,
-        ).show()
+        ).showIfKeyNotShowing("feature-input:$title")
     }
 
     private fun confirm(
