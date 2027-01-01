@@ -170,14 +170,8 @@ class MessageOptionsDialogs(
                 hosts.media.setVoiceSpeed(msg, 2.0f)
             },
         )
-        val routeLabelRes =
-            if (voicePlayer().currentOutputRoute == VoiceOutputRoute.EARPIECE) {
-                R.string.menu_message_options_dialogs_switch_to_speaker
-            } else {
-                R.string.menu_message_options_dialogs_switch_to_earpiece
-            }
         options.add(
-            MenuOption(options.size + 1, UiText.resource(routeLabelRes)) {
+            voiceRouteMenuOption(options.size + 1, voicePlayer().currentOutputRoute) {
                 hosts.media.toggleVoiceOutputRoute(msg)
             },
         )
@@ -935,6 +929,20 @@ private fun codeOptionSubtitle(codeEntities: List<MessageEntity>): String =
     } else {
         "${codeEntities.size} code items"
     }
+
+private fun voiceRouteMenuOption(
+    id: Int,
+    route: VoiceOutputRoute,
+    onToggle: () -> Unit,
+): MenuOption {
+    val labelRes =
+        if (route == VoiceOutputRoute.EARPIECE) {
+            R.string.menu_message_options_dialogs_switch_to_speaker
+        } else {
+            R.string.menu_message_options_dialogs_switch_to_earpiece
+        }
+    return MenuOption(id, UiText.resource(labelRes)) { onToggle() }
+}
 
 private fun copyTextToClipboard(
     activity: AppCompatActivity,
