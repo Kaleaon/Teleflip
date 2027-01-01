@@ -197,6 +197,7 @@ class ConversationBinding(
     var restoredDraftText: String = ""
     var openedAtMs: Long = 0L
     var composeEditedSinceRestore: Boolean = false
+    var draftSendGuardArmed: Boolean = false
     var inlineBotDrawer: InlineBotDrawerBinding? = null
 
     override fun commitInputEngines() {

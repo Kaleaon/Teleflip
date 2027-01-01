@@ -9,26 +9,23 @@ package com.teleflip.app.model
  * testable without Android views.
  */
 object DraftGuardPolicy {
-    /** Window after a conversation opens during which an unchanged restored draft cannot send. */
-    const val OPEN_SEND_GUARD_MS: Long = 800L
 
     /**
-     * True when a send attempt lands inside the open guard window with
-     * the compose text still exactly the restored draft. The key press
-     * that opened the chat (or its release / a habitual second press)
-     * must never be the press that sends the draft; a deliberate Send
-     * after the window, or after editing the text, goes through.
+     * True for the FIRST send attempt after opening while the compose
+     * text is still exactly the restored draft. Deliberately not
+     * time-based (Antigravity review Dec 31, 2026): a main-thread
+     * freeze during open longer than any fixed window would let the
+     * queued opening press send the draft. The caller disarms the
+     * guard when it blocks, so the user's next, deliberate Send
+     * press goes through; editing the text also goes through.
      */
     fun shouldBlockSendOnOpen(
         restoredDraft: String,
         currentText: String,
-        openedAtMs: Long,
-        nowMs: Long,
+        guardArmed: Boolean,
     ): Boolean {
-        if (restoredDraft.isBlank() || openedAtMs <= 0L) return false
-        if (currentText.trim() != restoredDraft.trim()) return false
-        val elapsed = nowMs - openedAtMs
-        return elapsed in 0..OPEN_SEND_GUARD_MS
+        if (!guardArmed || restoredDraft.isBlank()) return false
+        return currentText.trim() == restoredDraft.trim()
     }
 
     /**

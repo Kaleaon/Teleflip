@@ -5379,19 +5379,18 @@ class MainActivity : AppCompatActivity(), DialogHost {
         effectId: Long = 0L,
     ) {
         // Opening a chat must never send its restored draft (Joe,
-        // Dec 31, 2026): a send landing inside the open guard window
-        // with the draft unchanged is the opening press, not a
-        // deliberate Send.
+        // Dec 31, 2026): the first send attempt with the draft
+        // unchanged is the opening press, not a deliberate Send.
         val binding = screenBindingHost.current<ConversationBinding>()
         if (binding != null &&
             binding.chatId == chat.id &&
             DraftGuardPolicy.shouldBlockSendOnOpen(
                 restoredDraft = binding.restoredDraftText,
                 currentText = etComposeInput?.text?.toString().orEmpty(),
-                openedAtMs = binding.openedAtMs,
-                nowMs = System.currentTimeMillis(),
+                guardArmed = binding.draftSendGuardArmed,
             )
         ) {
+            binding.draftSendGuardArmed = false
             showToast("Draft restored - press Send again to send it", false)
             return
         }
