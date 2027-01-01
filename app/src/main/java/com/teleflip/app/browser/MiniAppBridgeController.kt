@@ -430,6 +430,7 @@ class MiniAppBridgeController(
                     webView.loadUrl(fallbackUrl)
                 }
             BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW,
+            BrowserUrlPolicy.UrlAction.OPEN_IN_TELEFLIP,
             BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY,
             -> onOpenLink(trimmed)
         }

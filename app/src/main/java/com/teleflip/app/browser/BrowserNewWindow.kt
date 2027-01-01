@@ -41,6 +41,9 @@ object BrowserNewWindow {
         /** Load it in this window; Back returns to the opener. */
         LOAD_IN_PLACE,
 
+        /** Hand Telegram deep links directly to MainActivity. */
+        OPEN_IN_TELEFLIP,
+
         /** Hand it to the OS via ACTION_VIEW. */
         OPEN_EXTERNALLY,
 
@@ -62,6 +65,7 @@ object BrowserNewWindow {
         }
         return when (BrowserUrlPolicy.actionFor(url)) {
             BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> Action.LOAD_IN_PLACE
+            BrowserUrlPolicy.UrlAction.OPEN_IN_TELEFLIP -> Action.OPEN_IN_TELEFLIP
             BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> Action.OPEN_EXTERNALLY
             BrowserUrlPolicy.UrlAction.OPEN_INTENT_URI -> Action.OPEN_INTENT_URI
             BrowserUrlPolicy.UrlAction.BLOCK -> Action.BLOCK
