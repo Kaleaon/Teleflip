@@ -150,6 +150,8 @@ class StoriesFlow(
                         // Actions album picker.
                         canBeAddedToAlbum = story.canBeAddedToAlbum,
                         albumIds = story.albumIds?.toList().orEmpty(),
+                        links = StoryInteractiveExtractor.extractLinks(story),
+                        locations = StoryInteractiveExtractor.extractLocations(story),
                     ),
                     null,
                 )

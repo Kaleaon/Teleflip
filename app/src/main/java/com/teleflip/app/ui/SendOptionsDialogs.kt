@@ -35,6 +35,7 @@ data class MediaDeliverySelection(
     val hasSpoiler: Boolean = false,
     val isViewOnce: Boolean = false,
     val showCaptionAboveMedia: Boolean = false,
+    val sendWithoutCompression: Boolean = false,
 )
 
 /**
@@ -263,119 +264,69 @@ class SendOptionsDialogs(
         allowSpoiler: Boolean = false,
         allowViewOnce: Boolean = false,
         allowCaptionAbove: Boolean = false,
+        allowUncompressed: Boolean = false,
+        uncompressedLabel: String = activity.getString(R.string.menu_send_options_send_without_compression),
         captionPreview: String = "",
         onCancel: (() -> Unit)? = null,
         onSelected: (MediaDeliverySelection) -> Unit,
     ) {
-        var hasSpoiler = false
-        var showCaptionAboveMedia = false
-        var disableNotification = false
-        var isViewOnce = false
+        val state = MediaDeliveryMenuState()
         val canViewOnce = allowViewOnce && chat.chatType == ChatType.DIRECT && !chat.isSecretChat
         var dialogRef: OptionsMenuDialog? = null
 
-        fun currentSelection(schedulingState: TdApi.MessageSchedulingState? = null): MediaDeliverySelection =
-            MediaDeliverySelection(
-                disableNotification = disableNotification,
-                schedulingState = schedulingState,
-                hasSpoiler = hasSpoiler,
-                isViewOnce = isViewOnce,
-                showCaptionAboveMedia = showCaptionAboveMedia,
+        fun refreshDialog() {
+            dialogRef?.secondaryHint =
+                if (state.sendWithoutCompression) {
+                    activity.getString(R.string.menu_send_options_uncompressed_hint)
+                } else {
+                    null
+                }
+            dialogRef?.updateOptions(
+                buildMediaDeliveryOptions(
+                    chat = chat,
+                    normalLabel = normalLabel,
+                    uncompressedLabel = uncompressedLabel,
+                    allowUncompressed = allowUncompressed,
+                    allowSpoiler = allowSpoiler,
+                    allowCaptionAbove = allowCaptionAbove,
+                    canViewOnce = canViewOnce,
+                    state = state,
+                    onRefresh = ::refreshDialog,
+                    onDismiss = { dialogRef?.dismiss() },
+                    onCancel = onCancel,
+                    onSelected = onSelected,
+                ),
+                preserveFocus = true,
             )
-
-        fun buildOptions(): List<MenuOption> {
-            val options = mutableListOf<MenuOption>()
-            options.add(
-                MenuOption(
-                    id = options.size + 1,
-                    title = normalLabel,
-                    centerSoftkeyLabel = "Send",
-                ) {
-                    dialogRef?.dismiss()
-                    onSelected(currentSelection())
-                },
-            )
-            if (allowSpoiler) {
-                options.add(
-                    MenuOption(
-                        id = options.size + 1,
-                        title = UiText.resource(R.string.menu_send_options_hide_with_spoiler),
-                        centerSoftkeyLabel = "Toggle",
-                        trailingLabel = if (hasSpoiler) "ON" else "OFF",
-                        trailingActive = hasSpoiler,
-                    ) {
-                        hasSpoiler = !hasSpoiler
-                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
-                    },
-                )
-            }
-            if (allowCaptionAbove) {
-                options.add(
-                    MenuOption(
-                        id = options.size + 1,
-                        title = UiText.resource(R.string.menu_send_options_caption_above_media),
-                        centerSoftkeyLabel = "Toggle",
-                        trailingLabel = if (showCaptionAboveMedia) "ON" else "OFF",
-                        trailingActive = showCaptionAboveMedia,
-                    ) {
-                        showCaptionAboveMedia = !showCaptionAboveMedia
-                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
-                    },
-                )
-            }
-            options.add(
-                MenuOption(
-                    id = options.size + 1,
-                    title = UiText.resource(R.string.menu_send_options_send_silently_plain),
-                    centerSoftkeyLabel = "Toggle",
-                    trailingLabel = if (disableNotification) "ON" else "OFF",
-                    trailingActive = disableNotification,
-                ) {
-                    disableNotification = !disableNotification
-                    dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
-                },
-            )
-            if (canViewOnce) {
-                options.add(
-                    MenuOption(
-                        id = options.size + 1,
-                        title = UiText.resource(R.string.menu_send_options_view_once_plain),
-                        centerSoftkeyLabel = "Toggle",
-                        trailingLabel = if (isViewOnce) "ON" else "OFF",
-                        trailingActive = isViewOnce,
-                    ) {
-                        isViewOnce = !isViewOnce
-                        dialogRef?.updateOptions(buildOptions(), preserveFocus = true)
-                    },
-                )
-            }
-            options.add(
-                MenuOption(
-                    id = options.size + 1,
-                    title = UiText.resource(R.string.menu_send_options_schedule_send_plain),
-                    centerSoftkeyLabel = "Select",
-                    trailingLabel = "›",
-                ) {
-                    dialogRef?.dismiss()
-                    showScheduleTimePickerMenu(chat, onCancel = onCancel) { schedulingState ->
-                        onSelected(currentSelection(schedulingState))
-                    }
-                },
-            )
-            return options
         }
+
+        val initialOptions =
+            buildMediaDeliveryOptions(
+                chat = chat,
+                normalLabel = normalLabel,
+                uncompressedLabel = uncompressedLabel,
+                allowUncompressed = allowUncompressed,
+                allowSpoiler = allowSpoiler,
+                allowCaptionAbove = allowCaptionAbove,
+                canViewOnce = canViewOnce,
+                state = state,
+                onRefresh = ::refreshDialog,
+                onDismiss = { dialogRef?.dismiss() },
+                onCancel = onCancel,
+                onSelected = onSelected,
+            )
         val dialog =
             OptionsMenuDialog(
                 context = activity,
                 title = title,
-                options = buildOptions(),
+                options = initialOptions,
                 onCancel = onCancel,
                 dismissOnSelect = false,
                 centerSoftkeyLabel = "Toggle",
                 leftLabel = "Send",
                 onLeft = {
                     dialogRef?.dismiss()
-                    onSelected(currentSelection())
+                    onSelected(state.toSelection())
                 },
             )
         val trimmedCaption = captionPreview.trim()
@@ -384,6 +335,153 @@ class SendOptionsDialogs(
         }
         dialogRef = dialog
         dialog.show()
+    }
+
+    @Suppress("LongParameterList")
+    private fun buildMediaDeliveryOptions(
+        chat: ChatModel,
+        normalLabel: String,
+        uncompressedLabel: String,
+        allowUncompressed: Boolean,
+        allowSpoiler: Boolean,
+        allowCaptionAbove: Boolean,
+        canViewOnce: Boolean,
+        state: MediaDeliveryMenuState,
+        onRefresh: () -> Unit,
+        onDismiss: () -> Unit,
+        onCancel: (() -> Unit)?,
+        onSelected: (MediaDeliverySelection) -> Unit,
+    ): List<MenuOption> {
+        val options = mutableListOf<MenuOption>()
+        val compatible = !state.sendWithoutCompression
+        val primaryLabel = if (state.sendWithoutCompression) uncompressedLabel else normalLabel
+        options.add(
+            MenuOption(id = options.size + 1, title = primaryLabel, centerSoftkeyLabel = "Send") {
+                onDismiss()
+                onSelected(state.toSelection())
+            },
+        )
+        if (allowUncompressed) {
+            options.add(
+                mediaToggleOption(
+                    id = options.size + 1,
+                    titleRes = R.string.menu_send_options_send_without_compression,
+                    checked = state.sendWithoutCompression,
+                    isInteractive = true,
+                ) {
+                    state.toggleUncompressed()
+                    onRefresh()
+                },
+            )
+        }
+        if (allowSpoiler) {
+            options.add(
+                mediaToggleOption(
+                    id = options.size + 1,
+                    titleRes = R.string.menu_send_options_hide_with_spoiler,
+                    checked = compatible && state.hasSpoiler,
+                    isInteractive = compatible,
+                ) {
+                    state.hasSpoiler = !state.hasSpoiler
+                    onRefresh()
+                },
+            )
+        }
+        if (allowCaptionAbove) {
+            options.add(
+                mediaToggleOption(
+                    id = options.size + 1,
+                    titleRes = R.string.menu_send_options_caption_above_media,
+                    checked = compatible && state.showCaptionAboveMedia,
+                    isInteractive = compatible,
+                ) {
+                    state.showCaptionAboveMedia = !state.showCaptionAboveMedia
+                    onRefresh()
+                },
+            )
+        }
+        options.add(
+            mediaToggleOption(
+                id = options.size + 1,
+                titleRes = R.string.menu_send_options_send_silently_plain,
+                checked = state.disableNotification,
+                isInteractive = true,
+            ) {
+                state.disableNotification = !state.disableNotification
+                onRefresh()
+            },
+        )
+        if (canViewOnce) {
+            options.add(
+                mediaToggleOption(
+                    id = options.size + 1,
+                    titleRes = R.string.menu_send_options_view_once_plain,
+                    checked = compatible && state.isViewOnce,
+                    isInteractive = compatible,
+                ) {
+                    state.isViewOnce = !state.isViewOnce
+                    onRefresh()
+                },
+            )
+        }
+        options.add(
+            MenuOption(
+                id = options.size + 1,
+                title = UiText.resource(R.string.menu_send_options_schedule_send_plain),
+                centerSoftkeyLabel = "Select",
+                trailingLabel = "›",
+            ) {
+                onDismiss()
+                showScheduleTimePickerMenu(chat, onCancel = onCancel) { schedulingState ->
+                    onSelected(state.toSelection(schedulingState))
+                }
+            },
+        )
+        return options
+    }
+
+    private fun mediaToggleOption(
+        id: Int,
+        titleRes: Int,
+        checked: Boolean,
+        isInteractive: Boolean,
+        onToggle: () -> Unit,
+    ): MenuOption =
+        MenuOption(
+            id = id,
+            title = UiText.resource(titleRes),
+            centerSoftkeyLabel = "Toggle",
+            isInteractive = isInteractive,
+            trailingLabel = if (checked) "ON" else "OFF",
+            trailingActive = checked,
+            action = onToggle,
+        )
+
+    private class MediaDeliveryMenuState {
+        var hasSpoiler: Boolean = false
+        var showCaptionAboveMedia: Boolean = false
+        var disableNotification: Boolean = false
+        var isViewOnce: Boolean = false
+        var sendWithoutCompression: Boolean = false
+
+        fun toggleUncompressed() {
+            sendWithoutCompression = !sendWithoutCompression
+            if (sendWithoutCompression) {
+                hasSpoiler = false
+                showCaptionAboveMedia = false
+                isViewOnce = false
+            }
+        }
+
+        fun toSelection(schedulingState: TdApi.MessageSchedulingState? = null): MediaDeliverySelection =
+            MediaDeliverySelection(
+                disableNotification = disableNotification,
+                schedulingState = schedulingState,
+                hasSpoiler = !sendWithoutCompression && hasSpoiler,
+                isViewOnce = !sendWithoutCompression && isViewOnce,
+                showCaptionAboveMedia = !sendWithoutCompression && showCaptionAboveMedia,
+                sendWithoutCompression = sendWithoutCompression,
+            )
     }
 
     fun showScheduleTimePickerMenu(
@@ -562,6 +660,7 @@ class SendOptionsDialogs(
             allowSpoiler = true,
             allowViewOnce = !isGif,
             allowCaptionAbove = caption.isNotEmpty(),
+            allowUncompressed = !isGif,
             captionPreview = caption,
         ) { selection ->
             confirmPaidSend(chat) { paidStarCount ->
@@ -577,6 +676,17 @@ class SendOptionsDialogs(
                             replyToMessageId = host.activeReplyMessageId(),
                             paidMessageStarCount = paidStarCount,
                             showCaptionAboveMedia = selection.showCaptionAboveMedia,
+                        )
+                    } else if (selection.sendWithoutCompression) {
+                        telegramManager.sendDocument(
+                            chat.id,
+                            filePath,
+                            caption,
+                            disableNotification = selection.disableNotification,
+                            schedulingState = selection.schedulingState,
+                            replyToMessageId = host.activeReplyMessageId(),
+                            paidMessageStarCount = paidStarCount,
+                            disableContentTypeDetection = true,
                         )
                     } else {
                         telegramManager.sendVideo(
@@ -707,6 +817,15 @@ internal fun formatMediaDeliveryToast(
     selection: MediaDeliverySelection,
 ): String {
     val suffix = if (fileName.isNullOrEmpty()) "…" else ": $fileName"
+    if (selection.sendWithoutCompression) {
+        return when {
+            selection.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline ->
+                "Scheduling $kind without compression for when online$suffix"
+            selection.schedulingState != null -> "Scheduling $kind without compression$suffix"
+            selection.disableNotification -> "Sending $kind silently without compression$suffix"
+            else -> "Sending $kind without compression$suffix"
+        }
+    }
     return when {
         selection.isViewOnce -> "Sending view-once $kind$suffix"
         selection.schedulingState is TdApi.MessageSchedulingStateSendWhenOnline -> "Scheduling $kind for when online$suffix"

@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.tabs.TabLayout
 import com.teleflip.app.R
@@ -126,6 +127,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
 
     override fun onStart() {
         super.onStart()
+        configureMediaPickerBottomSheet(dialog, resources.displayMetrics, MAX_SHEET_HEIGHT_DP)
         dialog?.setOnKeyListener { _, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             handleDialogKeyDown(keyCode, event)
@@ -137,7 +139,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         searchJob?.cancel()
         gifSearchGeneration++
         emojiSearchGeneration++
-        searchInputEngine?.commitCurrentChar()
+        searchInputEngine?.release()
         searchInputEngine = null
         cancelPendingDownloads()
         activeGridFileIds.clear()
@@ -162,10 +164,15 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         applyMediaPickerSoftkeys(
             manager = manager,
             tabPosition = currentTabPosition,
-            onCyclePacks = { cycleSecondaryTab() },
-            onFocusSearch = { etGifSearch.requestFocus() },
-            onTriggerItem = { triggerFocusedGridItem() },
-            onDismiss = { dismiss() },
+            isSearchClearActive = isSearchClearActive(etGifSearch),
+            callbacks =
+                MediaPickerSoftkeyCallbacks(
+                    onCyclePacks = { cycleSecondaryTab() },
+                    onFocusSearch = { etGifSearch.requestFocus() },
+                    onTriggerItem = { triggerFocusedGridItem() },
+                    onClearSearch = { backspaceSearchChar(etGifSearch, searchInputEngine) { updateSoftkeys() } },
+                    onDismiss = { dismiss() },
+                ),
         )
     }
 
@@ -176,11 +183,16 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         dispatchMediaPickerKeyDown(
             keyCode = keyCode,
             event = event,
-            searchView = etGifSearch,
-            searchInputEngine = searchInputEngine,
-            softkeyManager = softkeyManager,
-            onFocusFirstGridTile = { focusFirstGridTile() },
-            onDismiss = { dismiss() },
+            context =
+                MediaPickerKeyDispatchContext(
+                    searchView = etGifSearch,
+                    mediaGrid = rvMediaGrid,
+                    searchInputEngine = searchInputEngine,
+                    softkeyManager = softkeyManager,
+                    onFocusFirstGridTile = { focusFirstGridTile() },
+                    onSoftkeysUpdated = { updateSoftkeys() },
+                    onDismiss = { dismiss() },
+                ),
         )
 
     private fun cycleSecondaryTab() {
@@ -191,12 +203,10 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
     }
 
     private fun triggerFocusedGridItem() {
-        val focused = rvMediaGrid.findFocus()
-        if (focused != null && rvMediaGrid.findContainingViewHolder(focused) != null) {
+        val focused = rvMediaGrid.findFocus() ?: return
+        if (rvMediaGrid.findContainingViewHolder(focused) != null) {
             focused.performClick()
-            return
         }
-        rvMediaGrid.findViewHolderForAdapterPosition(0)?.itemView?.performClick()
     }
 
     private fun focusFirstGridTile() {
@@ -234,23 +244,25 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         hideGifSearchEmptyRecovery()
         cancelPendingDownloads()
         clearSearchTextSilently()
-        updateSoftkeys()
         when (position) {
             TAB_STICKERS -> {
                 etGifSearch.visibility = View.GONE
                 tabLayoutStickerPacks.visibility = View.VISIBLE
+                updateSoftkeys()
                 loadStickersTab()
             }
             TAB_GIFS -> {
                 etGifSearch.hint = "Search GIFs (@gif)..."
                 etGifSearch.visibility = View.VISIBLE
                 tabLayoutStickerPacks.visibility = View.GONE
+                updateSoftkeys()
                 loadGifsTab()
             }
             TAB_EMOJIS -> {
                 etGifSearch.hint = "Search emojis..."
                 etGifSearch.visibility = View.VISIBLE
                 tabLayoutStickerPacks.visibility = View.VISIBLE
+                updateSoftkeys()
                 loadEmojisTab()
             }
         }
@@ -299,7 +311,11 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
                 editText = etGifSearch,
                 timeoutMs = telegramManager?.keypadTimeoutMs ?: 1000L,
             )
+        searchInputEngine?.addOnFocusChangeListener { _, _ ->
+            updateSoftkeys()
+        }
         etGifSearch.doAfterTextChanged { s ->
+            updateSoftkeys()
             if (suppressSearchListener) return@doAfterTextChanged
             val raw = s?.toString().orEmpty()
             searchJob?.cancel()
@@ -839,6 +855,7 @@ class MediaPickerBottomSheetDialog : BottomSheetDialogFragment() {
         private const val MIN_ANIMATION_FILE_ID = 10
         private const val STICKER_TILE_SIZE_DP = 72
         private const val GIF_TILE_SIZE_DP = 100
+        private const val MAX_SHEET_HEIGHT_DP = 520
 
         fun newInstance(
             chatId: Long,
@@ -875,41 +892,119 @@ private val DEFAULT_REACTION_GIFS =
         SavedGifItem(fileId = 8, caption = "🤝 Deal"),
     )
 
+private data class MediaPickerSoftkeyCallbacks(
+    val onCyclePacks: () -> Unit,
+    val onFocusSearch: () -> Unit,
+    val onTriggerItem: () -> Unit,
+    val onClearSearch: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+private data class MediaPickerKeyDispatchContext(
+    val searchView: EditText,
+    val mediaGrid: RecyclerView,
+    val searchInputEngine: KeypadInputEngine?,
+    val softkeyManager: SoftkeyManager?,
+    val onFocusFirstGridTile: () -> Unit,
+    val onSoftkeysUpdated: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+private fun configureMediaPickerBottomSheet(
+    dialog: android.app.Dialog?,
+    displayMetrics: android.util.DisplayMetrics,
+    maxSheetHeightDp: Int,
+) {
+    val bottomSheet = dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
+    val maxSheetHeightPx = (maxSheetHeightDp * displayMetrics.density).toInt().coerceAtLeast(1)
+    val targetHeightPx = minOf(displayMetrics.heightPixels, maxSheetHeightPx)
+    val params = bottomSheet.layoutParams
+    if (params != null) {
+        params.height = targetHeightPx
+        bottomSheet.layoutParams = params
+    }
+    val behavior = BottomSheetBehavior.from(bottomSheet)
+    behavior.peekHeight = targetHeightPx
+    behavior.skipCollapsed = true
+    behavior.state = BottomSheetBehavior.STATE_EXPANDED
+}
+
+private fun isSearchClearActive(searchView: EditText): Boolean =
+    searchView.visibility == View.VISIBLE &&
+        searchView.hasFocus() &&
+        !searchView.text.isNullOrEmpty()
+
+private fun hasFocusedGridItem(mediaGrid: RecyclerView): Boolean {
+    val focused = mediaGrid.findFocus() ?: return false
+    return mediaGrid.findContainingViewHolder(focused) != null
+}
+
+private fun backspaceSearchChar(
+    searchView: EditText,
+    searchInputEngine: KeypadInputEngine?,
+    onSoftkeysUpdated: () -> Unit,
+) {
+    searchInputEngine?.commitCurrentChar()
+    val delEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL)
+    val handled = searchInputEngine?.handleKeyEvent(KeyEvent.KEYCODE_DEL, delEvent) == true
+    if (!handled) {
+        val editable = searchView.text
+        if (!editable.isNullOrEmpty()) {
+            val start = searchView.selectionStart
+            val end = searchView.selectionEnd
+            if (start >= 0 && end >= 0 && start != end) {
+                val minPos = minOf(start, end)
+                val maxPos = maxOf(start, end)
+                editable.delete(minPos, maxPos)
+                searchView.setSelection(minPos.coerceIn(0, editable.length))
+            } else if (start > 0 && start <= editable.length) {
+                editable.delete(start - 1, start)
+                searchView.setSelection((start - 1).coerceIn(0, editable.length))
+            } else {
+                val lastIndex = editable.length - 1
+                editable.delete(lastIndex, editable.length)
+                searchView.setSelection(editable.length)
+            }
+        }
+    }
+    onSoftkeysUpdated()
+}
+
 private fun applyMediaPickerSoftkeys(
     manager: SoftkeyManager,
     tabPosition: Int,
-    onCyclePacks: () -> Unit,
-    onFocusSearch: () -> Unit,
-    onTriggerItem: () -> Unit,
-    onDismiss: () -> Unit,
+    isSearchClearActive: Boolean,
+    callbacks: MediaPickerSoftkeyCallbacks,
 ) {
+    val rightLabel = if (isSearchClearActive) "Clear" else "Back"
+    val rightAction = if (isSearchClearActive) callbacks.onClearSearch else callbacks.onDismiss
     when (tabPosition) {
         MediaPickerBottomSheetDialog.TAB_EMOJIS ->
             manager.update(
                 left = "Packs",
                 center = "Insert",
-                right = "Back",
-                onLeft = onCyclePacks,
-                onCenter = onTriggerItem,
-                onRight = onDismiss,
+                right = rightLabel,
+                onLeft = callbacks.onCyclePacks,
+                onCenter = callbacks.onTriggerItem,
+                onRight = rightAction,
             )
         MediaPickerBottomSheetDialog.TAB_GIFS ->
             manager.update(
                 left = "Search",
                 center = "Send",
-                right = "Back",
-                onLeft = onFocusSearch,
-                onCenter = onTriggerItem,
-                onRight = onDismiss,
+                right = rightLabel,
+                onLeft = callbacks.onFocusSearch,
+                onCenter = callbacks.onTriggerItem,
+                onRight = rightAction,
             )
         else ->
             manager.update(
                 left = "Packs",
                 center = "Send",
-                right = "Back",
-                onLeft = onCyclePacks,
-                onCenter = onTriggerItem,
-                onRight = onDismiss,
+                right = rightLabel,
+                onLeft = callbacks.onCyclePacks,
+                onCenter = callbacks.onTriggerItem,
+                onRight = rightAction,
             )
     }
 }
@@ -917,32 +1012,36 @@ private fun applyMediaPickerSoftkeys(
 private fun dispatchMediaPickerKeyDown(
     keyCode: Int,
     event: KeyEvent,
-    searchView: EditText,
-    searchInputEngine: KeypadInputEngine?,
-    softkeyManager: SoftkeyManager?,
-    onFocusFirstGridTile: () -> Unit,
-    onDismiss: () -> Unit,
+    context: MediaPickerKeyDispatchContext,
 ): Boolean {
+    val searchView = context.searchView
     if (searchView.visibility == View.VISIBLE && searchView.hasFocus()) {
         val isKeypad =
             (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) ||
                 keyCode == KeyEvent.KEYCODE_STAR ||
                 keyCode == KeyEvent.KEYCODE_POUND ||
                 keyCode == KeyEvent.KEYCODE_DEL
-        if (isKeypad && searchInputEngine?.handleKeyEvent(keyCode, event) == true) {
+        if (isKeypad && context.searchInputEngine?.handleKeyEvent(keyCode, event) == true) {
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-            searchInputEngine?.commitCurrentChar()
-            onFocusFirstGridTile()
+        if (SoftkeyUtils.isCenterKey(keyCode)) {
+            context.searchInputEngine?.commitCurrentChar()
+            context.onFocusFirstGridTile()
             return true
         }
     }
-    if (keyCode == KeyEvent.KEYCODE_SOFT_RIGHT || keyCode == KeyEvent.KEYCODE_BACK) {
-        onDismiss()
+    if (SoftkeyUtils.isBackOrSoftRightKey(keyCode)) {
+        if (isSearchClearActive(searchView)) {
+            backspaceSearchChar(searchView, context.searchInputEngine, context.onSoftkeysUpdated)
+        } else {
+            context.onDismiss()
+        }
         return true
     }
-    return softkeyManager?.handleKeyEvent(keyCode, event) == true
+    if (SoftkeyUtils.isCenterKey(keyCode) && !hasFocusedGridItem(context.mediaGrid)) {
+        return false
+    }
+    return context.softkeyManager?.handleKeyEvent(keyCode, event) == true
 }
 
 private fun updateStickerSetAt(

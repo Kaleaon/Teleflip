@@ -349,25 +349,34 @@ private class SseDataCharSource(
 
     // [DONE] ends the event and is never part of the
     // reply. Anything else starting the payload is queued
-    // back for the envelope reader, unread.
+    // back for the envelope reader, unread; trailing inline
+    // spaces after [DONE] are skipped in O(1) memory so a
+    // long whitespace run cannot blow up the heap.
     private fun consumeDoneTerminator(): Boolean {
-        val candidate = mutableListOf<Int>()
+        var matched = 0
         for (expected in SSE_DONE_TERMINATOR) {
             if (delegate.peek() != expected.code) {
-                queued.addAll(candidate)
+                queueDonePrefix(matched)
                 return false
             }
-            candidate.add(delegate.read())
+            delegate.read()
+            matched++
         }
-        skipInlineSpacesCollecting(candidate)
+        skipInlineSpaces()
         val next = delegate.peek()
         if (next == -1) return true
         if (next == '\n'.code || next == '\r'.code) {
             consumeLineEnd()
             return true
         }
-        queued.addAll(candidate)
+        queueDonePrefix(matched)
         return false
+    }
+
+    private fun queueDonePrefix(length: Int) {
+        for (i in 0 until length) {
+            queued.addLast(SSE_DONE_TERMINATOR[i].code)
+        }
     }
 
     private fun consumeDataPrefix(): Boolean {
@@ -381,12 +390,6 @@ private class SseDataCharSource(
     private fun skipInlineSpaces() {
         while (delegate.peek() == ' '.code || delegate.peek() == '\t'.code) {
             delegate.read()
-        }
-    }
-
-    private fun skipInlineSpacesCollecting(into: MutableList<Int>) {
-        while (delegate.peek() == ' '.code || delegate.peek() == '\t'.code) {
-            into.add(delegate.read())
         }
     }
 

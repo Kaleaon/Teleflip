@@ -58,6 +58,8 @@ class GroupInfoEditFlow(
         var slowModeDelay: Int? = null
         var paidMessageStarCount: Long? = null
         var canEnablePaidMessages = false
+        var canToggleAggressiveAntiSpam = false
+        var canHideMembers = false
         var hasAutomaticTranslation: Boolean? = null
         val description =
             when (val type = chat.type) {
@@ -81,6 +83,8 @@ class GroupInfoEditFlow(
                         hasAutomaticTranslation = supergroup?.hasAutomaticTranslation ?: false
                     }
                     canEnablePaidMessages = full?.canEnablePaidMessages == true
+                    canToggleAggressiveAntiSpam = full?.canToggleAggressiveAntiSpam == true
+                    canHideMembers = full?.canHideMembers == true
                     paidMessageStarCount =
                         (supergroup?.paidMessageStarCount ?: full?.outgoingPaidMessageStarCount ?: 0L)
                             .coerceAtLeast(0L)
@@ -133,6 +137,8 @@ class GroupInfoEditFlow(
                     isSupergroup = isSupergroup,
                     isChannel = isChannel,
                     adminCanManageDirectMessages = adminRights?.canManageDirectMessages == true,
+                    canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
+                    canHideMembers = canHideMembers,
                 ),
             canToggleAutomaticTranslation =
                 GroupInfoEditPolicy.canToggleAutomaticTranslation(

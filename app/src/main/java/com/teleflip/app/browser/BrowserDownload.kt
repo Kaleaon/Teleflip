@@ -132,6 +132,10 @@ object BrowserDownload {
             "portpkg",
             "preminet",
             "cryptonote",
+            "wspolicy",
+            "sv4cpio",
+            "x_b",
+            "x_t",
         )
 
     /**
@@ -226,24 +230,45 @@ object BrowserDownload {
      */
     private val STRUCTURAL_LOOKALIKE_CODE_POINTS =
         mapOf(
-            0xFF02 to 0x22, 0xFF0A to 0x2A, 0xFF0E to 0x2E,
-            0xFF0F to 0x2F, 0xFF1A to 0x3A, 0xFF1C to 0x3C,
-            0xFF1E to 0x3E, 0xFF1F to 0x3F, 0xFF3C to 0x5C,
+            0xFF02 to 0x22,
+            0xFF0A to 0x2A,
+            0xFF0E to 0x2E,
+            0xFF0F to 0x2F,
+            0xFF1A to 0x3A,
+            0xFF1C to 0x3C,
+            0xFF1E to 0x3E,
+            0xFF1F to 0x3F,
+            0xFF3C to 0x5C,
             0xFF5C to 0x7C,
-            0xFE52 to 0x2E, 0xFE55 to 0x3A, 0xFE56 to 0x3F,
-            0xFE61 to 0x2A, 0xFE64 to 0x3C, 0xFE65 to 0x3E,
+            0xFE52 to 0x2E,
+            0xFE55 to 0x3A,
+            0xFE56 to 0x3F,
+            0xFE61 to 0x2A,
+            0xFE64 to 0x3C,
+            0xFE65 to 0x3E,
             0xFE68 to 0x5C,
-            0x3002 to 0x2E, 0xFF61 to 0x2E,
-            0x2044 to 0x2F, 0x2215 to 0x2F,
-            0x29F5 to 0x5C, 0x29F8 to 0x2F,
-            0x29F6 to 0x2F, 0x29F7 to 0x5C,
-            0x2571 to 0x2F, 0x2572 to 0x5C,
-            0xFE13 to 0x3A, 0xFE30 to 0x3A,
+            0x3002 to 0x2E,
+            0xFF61 to 0x2E,
+            0x2044 to 0x2F,
+            0x2215 to 0x2F,
+            0x29F5 to 0x5C,
+            0x29F8 to 0x2F,
+            0x29F6 to 0x2F,
+            0x29F7 to 0x5C,
+            0x2571 to 0x2F,
+            0x2572 to 0x5C,
+            0xFE13 to 0x3A,
+            0xFE30 to 0x3A,
             0x2024 to 0x2E,
-            0x29F9 to 0x5C, 0x2E4A to 0x2F,
-            0x2216 to 0x5C, 0x2AFD to 0x2F, 0x2AFB to 0x2F,
-            0x1F67C to 0x2F, 0x1F67D to 0x5C,
-            0xFE16 to 0x3F, 0xFE12 to 0x2E,
+            0x29F9 to 0x5C,
+            0x2E4A to 0x2F,
+            0x2216 to 0x5C,
+            0x2AFD to 0x2F,
+            0x2AFB to 0x2F,
+            0x1F67C to 0x2F,
+            0x1F67D to 0x5C,
+            0xFE16 to 0x3F,
+            0xFE12 to 0x2E,
             0x2217 to 0x2A,
             0x204E to 0x2A,
             0x23D0 to 0x7C,
@@ -251,42 +276,83 @@ object BrowserDownload {
             0x205D to 0x3A,
             0x2AF6 to 0x3A,
             0x2047 to 0x3F,
-            0x2033 to 0x22, 0x2057 to 0x22, 0x02BA to 0x22,
-            0x301D to 0x22, 0x301E to 0x22, 0x301F to 0x22,
-            0x2758 to 0x7C, 0x2759 to 0x7C, 0x275A to 0x7C,
-            0x2223 to 0x7C, 0x2225 to 0x7C,
-            0x2502 to 0x7C, 0x2503 to 0x7C, 0x2551 to 0x7C,
-            0x23AE to 0x7C, 0x2980 to 0x7C, 0x2AF4 to 0x7C,
-            0x2AFE to 0x7C, 0x2224 to 0x7C, 0x2226 to 0x7C,
-            0x27E8 to 0x3C, 0x27E9 to 0x3E,
-            0x3008 to 0x3C, 0x3009 to 0x3E,
-            0x27EA to 0x3C, 0x27EB to 0x3E,
-            0x29FC to 0x3C, 0x29FD to 0x3E,
-            0xFE3F to 0x3C, 0xFE40 to 0x3E,
-            0xFE3D to 0x3C, 0xFE3E to 0x3E,
-            0x2329 to 0x3C, 0x232A to 0x3E,
-            0x2034 to 0x22, 0x2036 to 0x22,
-            0x2037 to 0x22, 0x02EE to 0x22,
-            0x02C2 to 0x3C, 0x02C3 to 0x3E,
-            0x02C8 to 0x7C, 0x02CC to 0x7C,
-            0x02D0 to 0x3A, 0x02D1 to 0x3A,
-            0x02F8 to 0x3A, 0xA789 to 0x3A,
-            0x300A to 0x3C, 0x300B to 0x3E,
-            0x205A to 0x3A, 0x205E to 0x3A, 0x2E3D to 0x3A,
-            0x10781 to 0x3A, 0x10782 to 0x3A,
-            0x2051 to 0x2A, 0x2042 to 0x2A,
-            0x02DD to 0x22, 0x02F6 to 0x22,
+            0x2033 to 0x22,
+            0x2057 to 0x22,
+            0x02BA to 0x22,
+            0x301D to 0x22,
+            0x301E to 0x22,
+            0x301F to 0x22,
+            0x2758 to 0x7C,
+            0x2759 to 0x7C,
+            0x275A to 0x7C,
+            0x2223 to 0x7C,
+            0x2225 to 0x7C,
+            0x2502 to 0x7C,
+            0x2503 to 0x7C,
+            0x2551 to 0x7C,
+            0x23AE to 0x7C,
+            0x2980 to 0x7C,
+            0x2AF4 to 0x7C,
+            0x2AFE to 0x7C,
+            0x2224 to 0x7C,
+            0x2226 to 0x7C,
+            0x27E8 to 0x3C,
+            0x27E9 to 0x3E,
+            0x3008 to 0x3C,
+            0x3009 to 0x3E,
+            0x27EA to 0x3C,
+            0x27EB to 0x3E,
+            0x29FC to 0x3C,
+            0x29FD to 0x3E,
+            0xFE3F to 0x3C,
+            0xFE40 to 0x3E,
+            0xFE3D to 0x3C,
+            0xFE3E to 0x3E,
+            0x2329 to 0x3C,
+            0x232A to 0x3E,
+            0x2034 to 0x22,
+            0x2036 to 0x22,
+            0x2037 to 0x22,
+            0x02EE to 0x22,
+            0x02C2 to 0x3C,
+            0x02C3 to 0x3E,
+            0x02C8 to 0x7C,
+            0x02CC to 0x7C,
+            0x02D0 to 0x3A,
+            0x02D1 to 0x3A,
+            0x02F8 to 0x3A,
+            0xA789 to 0x3A,
+            0x300A to 0x3C,
+            0x300B to 0x3E,
+            0x205A to 0x3A,
+            0x205E to 0x3A,
+            0x2E3D to 0x3A,
+            0x10781 to 0x3A,
+            0x10782 to 0x3A,
+            0x2051 to 0x2A,
+            0x2042 to 0x2A,
+            0x02DD to 0x22,
+            0x02F6 to 0x22,
             0x2E2E to 0x3F,
-            0x27CB to 0x2F, 0x27CD to 0x5C,
+            0x27CB to 0x2F,
+            0x27CD to 0x5C,
             0x244A to 0x5C,
-            0x29C4 to 0x2F, 0x29C5 to 0x5C,
-            0x2991 to 0x3C, 0x2992 to 0x3E,
-            0x2993 to 0x3C, 0x2994 to 0x3E,
-            0x2995 to 0x3C, 0x2996 to 0x3E,
-            0x237F to 0x7C, 0x27CA to 0x7C,
-            0x2AEF to 0x7C, 0x2AF0 to 0x7C,
-            0x2AF5 to 0x7C, 0x2AFC to 0x7C,
-            0x2AFF to 0x7C, 0x2E3E to 0x7C,
+            0x29C4 to 0x2F,
+            0x29C5 to 0x5C,
+            0x2991 to 0x3C,
+            0x2992 to 0x3E,
+            0x2993 to 0x3C,
+            0x2994 to 0x3E,
+            0x2995 to 0x3C,
+            0x2996 to 0x3E,
+            0x237F to 0x7C,
+            0x27CA to 0x7C,
+            0x2AEF to 0x7C,
+            0x2AF0 to 0x7C,
+            0x2AF5 to 0x7C,
+            0x2AFC to 0x7C,
+            0x2AFF to 0x7C,
+            0x2E3E to 0x7C,
         )
 
     /** A URL may be downloaded when the allow-list loads it in-page. */
@@ -508,7 +574,7 @@ object BrowserDownload {
                 // The sidecar learns a size stated now; a
                 // known size is never forgotten for an
                 // unknown one.
-                if (identity.second < 0 && contentLength >= 0) {
+                if (identity != null && identity.second < 0 && contentLength >= 0) {
                     DownloadIdentity.writeIdentity(candidate, url, contentLength)
                 }
                 return candidate
@@ -523,8 +589,10 @@ object BrowserDownload {
      * inside a type nobody listed, by the extension that
      * format is opened by — a gzip bundle as the .gz its
      * own type saves with, a zstd one as .zst, a sqlite
-     * database as the .sqlite3 its own type saves with.
-     * A suffix nobody registered names nothing.
+     * database as the .sqlite3 its own type saves with,
+     * a Fast Infoset document as the .finf its own type
+     * saves with, a WBXML one as .wbxml. A suffix nobody
+     * registered names nothing.
      */
     private val structuredSuffixExtensions =
         mapOf(
@@ -537,6 +605,10 @@ object BrowserDownload {
             "zstd" to "zst",
             "jwt" to "jwt",
             "sqlite" to "sqlite3",
+            "ber" to "ber",
+            "der" to "der",
+            "fastinfoset" to "finf",
+            "wbxml" to "wbxml",
         )
 
     /**
@@ -889,13 +961,14 @@ object BrowserDownload {
         // the limit gives up stem characters, never its number
         // or extension, so dedup names stay distinct and legal.
         val kept =
-            DownloadFilenameCap.truncateToFit(
-                stem,
-                MAX_FILENAME_LENGTH - suffix.length - extension.length,
-                MAX_FILENAME_BYTES -
-                    suffix.toByteArray(Charsets.UTF_8).size -
-                    extension.toByteArray(Charsets.UTF_8).size,
-            ).trimEnd('.', ' ')
+            DownloadFilenameCap
+                .truncateToFit(
+                    stem,
+                    MAX_FILENAME_LENGTH - suffix.length - extension.length,
+                    MAX_FILENAME_BYTES -
+                        suffix.toByteArray(Charsets.UTF_8).size -
+                        extension.toByteArray(Charsets.UTF_8).size,
+                ).trimEnd('.', ' ')
         return kept.ifBlank { "download" } + suffix + extension
     }
 }
@@ -2775,6 +2848,92 @@ private val mimeExtensions =
         "application/voucher-cms+json" to "vcj",
         "application/watcherinfo+xml" to "wif",
         "application/wsdl+xml" to "wsdl",
+        // The next application companions: a WS-Policy,
+        // Lotus 1-2-3, bcpio, CDF, CDLink, COMSOL, font,
+        // PCF font, GanttProject, graphing calculator,
+        // GNU tar or compressed GNU tar, HWP, ICA, Info,
+        // Internet signup, iPhone, Jmol, LyX, LZH, LZX,
+        // or FrameMaker file named without an extension
+        // saved extensionless (the XML type as plain xml
+        // by its suffix), and nothing opens it by
+        // extension.
+        "application/wspolicy+xml" to "wspolicy",
+        "application/x-123" to "wk",
+        "application/x-bcpio" to "bcpio",
+        "application/x-cdf" to "cdf",
+        "application/x-cdlink" to "vcd",
+        "application/x-comsol" to "mph",
+        "application/x-font" to "pfa",
+        "application/x-font-pcf" to "pcf",
+        "application/x-ganttproject" to "gan",
+        "application/x-graphing-calculator" to "gcf",
+        "application/x-gtar" to "gtar",
+        "application/x-gtar-compressed" to "tgz",
+        "application/x-hwp" to "hwp",
+        "application/x-ica" to "ica",
+        "application/x-info" to "info",
+        "application/x-internet-signup" to "ins",
+        "application/x-iphone" to "iii",
+        "application/x-jmol" to "jmz",
+        "application/x-lyx" to "lyx",
+        "application/x-lzh" to "lzh",
+        "application/x-lzx" to "lzx",
+        "application/x-maker" to "frm",
+        // The next application companions: an MS-DOS
+        // program, Netscape proxy autoconfig, NWC, Oz
+        // application, QGIS, QuickTime player, RDP,
+        // Silverlight, SV4 cpio or CRC, TeX GF or PK,
+        // trash, troff man/me/ms, ustar, WAIS source,
+        // Wingz, or XCAP att/caps/diff file named without
+        // an extension saved extensionless (the XML types
+        // as plain xml by their suffix), and nothing opens
+        // it by extension.
+        "application/x-msdos-program" to "com",
+        "application/x-ns-proxy-autoconfig" to "pac",
+        "application/x-nwc" to "nwc",
+        "application/x-oz-application" to "oza",
+        "application/x-qgis" to "qgs",
+        "application/x-quicktimeplayer" to "qtl",
+        "application/x-rdp" to "rdp",
+        "application/x-silverlight" to "scr",
+        "application/x-sv4cpio" to "sv4cpio",
+        "application/x-sv4crc" to "sv4crc",
+        "application/x-tex-gf" to "gf",
+        "application/x-tex-pk" to "pk",
+        "application/x-trash" to "bak",
+        "application/x-troff-man" to "man",
+        "application/x-troff-me" to "me",
+        "application/x-troff-ms" to "ms",
+        "application/x-ustar" to "ustar",
+        "application/x-wais-source" to "src",
+        "application/x-wingz" to "wz",
+        "application/xcap-att+xml" to "xav",
+        "application/xcap-caps+xml" to "xca",
+        "application/xcap-diff+xml" to "xdf",
+        // The last listed companions: an XCAP el, error or
+        // ns, XFDF, XLIFF, XML DTD or external parsed
+        // entity, XOP, XV, YANG or YIN file, a Molconn-Z
+        // file, or a Parasolid transmit binary or text
+        // file named without an extension saved
+        // extensionless (the XML types as plain xml by
+        // their suffix), and nothing opens it by
+        // extension. The underscored Parasolid extensions
+        // join the long real extensions above, so a name
+        // already carrying one gains no second.
+        "application/xcap-el+xml" to "xel",
+        "application/xcap-error+xml" to "xer",
+        "application/xcap-ns+xml" to "xns",
+        "application/xfdf" to "xfdf",
+        "application/xliff+xml" to "xlf",
+        "application/xml-dtd" to "dtd",
+        "application/xml-external-parsed-entity" to "ent",
+        "application/xop+xml" to "xop",
+        "application/xv+xml" to "mxml",
+        "application/yang" to "yang",
+        "application/yin+xml" to "yin",
+        "chemical/x-molconn-z" to "b",
+        "model/vnd.parasolid.transmit.binary" to "x_b",
+        "model/vnd.parasolid.transmit.text" to "x_t",
     )
 
 /**
@@ -2794,10 +2953,18 @@ internal object DownloadNameCharacters {
      */
     private val NAMED_INVISIBLE =
         setOf(
-            0x2028, 0x2029, 0x034F,
-            0x115F, 0x1160, 0x17B4, 0x17B5,
-            0x180E, 0x3164, 0xFFA0,
-            0xFFFC, 0xFFFD,
+            0x2028,
+            0x2029,
+            0x034F,
+            0x115F,
+            0x1160,
+            0x17B4,
+            0x17B5,
+            0x180E,
+            0x3164,
+            0xFFA0,
+            0xFFFC,
+            0xFFFD,
         )
 
     /** Types with no glyph anywhere: unassigned, lone surrogates. */
@@ -3142,8 +3309,10 @@ internal object DownloadFilenameCap {
         val suffix = if (dot > 0) name.substring(dot + 1) else ""
         val real =
             suffix.isNotEmpty() &&
-                ((suffix.all { it.isLetterOrDigit() } && suffix.length <= 6) ||
-                    suffix.lowercase() in longExtensions)
+                (
+                    (suffix.all { it.isLetterOrDigit() } && suffix.length <= 6) ||
+                        suffix.lowercase() in longExtensions
+                )
         return if (real) name.substring(dot) else null
     }
 

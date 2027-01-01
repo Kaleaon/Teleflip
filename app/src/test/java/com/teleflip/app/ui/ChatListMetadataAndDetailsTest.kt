@@ -25,6 +25,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.any
+import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -418,7 +420,7 @@ class ChatListMetadataAndDetailsTest {
         assertEquals(View.VISIBLE, blockBtn.visibility)
         assertTrue(blockBtn.text.toString().contains("Block Bot"))
         blockBtn.performClick()
-        verify(muteBlockedDialogs).confirmBlockUser(9001L, "Weather Alert Bot")
+        verify(muteBlockedDialogs).confirmBlockUser(eq(9001L), eq("Weather Alert Bot") ?: "", any())
 
         val highlights = root.findViewById<TextView>(R.id.tv_profile_highlights).text.toString()
         assertEquals("Verified · 12K monthly users", highlights)

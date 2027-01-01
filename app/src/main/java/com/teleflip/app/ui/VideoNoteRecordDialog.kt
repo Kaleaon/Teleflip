@@ -188,7 +188,7 @@ class VideoNoteRecordDialog(
     private fun handleStartResult(started: Boolean) {
         if (state != RecordingState.STARTING) return
         if (!started) {
-            state = RecordingState.FINISHED
+            teardownResources()
             onStatus("Could not start the camera — it may be busy, missing, or offer no square video size", true)
             dismiss()
             return

@@ -125,7 +125,7 @@ class BrowserFocusAccessibilityJsTest {
             global.document = { querySelectorAll: function () { return [minimalEl]; } };
             ${BrowserFocusIndexer.INSTALL_SCRIPT}
             window.__teleflip.collect();
-            var meta = JSON.parse(window.__teleflip.highlight(0));
+            var meta = window.__teleflip.highlight(0);
             window.__teleflip.highlight(-1);
             console.log(JSON.stringify(meta));
             """.trimIndent()
@@ -194,9 +194,9 @@ class BrowserFocusAccessibilityJsTest {
             """
             ${semanticsHarnessScript()}
             window.__teleflip.collect();
-            var described = els.map(function (_, i) { return JSON.parse(window.__teleflip.describe(i)); });
+            var described = els.map(function (_, i) { return window.__teleflip.describe(i); });
             els[7].checked = false;
-            var toggled = JSON.parse(window.__teleflip.describe(7));
+            var toggled = window.__teleflip.describe(7);
             console.log(JSON.stringify({ described: described, toggled: toggled }));
             """.trimIndent()
         val out = runNode(script)
@@ -216,5 +216,30 @@ class BrowserFocusAccessibilityJsTest {
         for (expected in expectedEntries) {
             assertTrue("Expected $expected in $out", out.contains(expected))
         }
+    }
+
+    @Test
+    fun testDescribeReturnsPlainObjectAndCaps100KbAccessibleNameAt256Chars() {
+        val script =
+            """
+            ${semanticsHarnessScript()}
+            var huge = '  ' + 'word '.repeat(25000);
+            byId['huge-ref'] = { textContent: huge };
+            els = [
+              makeMetaEl({ tagName: 'A', textContent: huge }),
+              makeMetaEl({ tagName: 'BUTTON', attrs: { 'aria-label': huge } }),
+              makeMetaEl({ tagName: 'BUTTON', attrs: { 'aria-labelledby': 'huge-ref' } }),
+              makeMetaEl({ tagName: 'TEXTAREA', value: huge })
+            ];
+            window.__teleflip.collect();
+            var results = els.map(function (_, i) { return window.__teleflip.describe(i); });
+            var allPlain = results.every(function (r) { return typeof r === 'object' && r !== null; });
+            var lengths = results.map(function (r) { return r.name.length; });
+            var serializedBytes = Buffer.byteLength(JSON.stringify(results[0]), 'utf8');
+            console.log(JSON.stringify({ allPlain: allPlain, lengths: lengths, serializedBytes: serializedBytes }));
+            """.trimIndent()
+        val out = runNode(script)
+        assertTrue("Expected plain objects, got $out", out.contains("\"allPlain\":true"))
+        assertTrue("Expected all names capped at 256, got $out", out.contains("\"lengths\":[256,256,256,256]"))
     }
 }

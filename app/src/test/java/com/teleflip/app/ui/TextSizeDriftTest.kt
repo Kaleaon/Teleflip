@@ -79,7 +79,9 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/item_gif_sticker_picker.xml",
             "app/src/main/res/layout/item_image_browser_row.xml",
             "app/src/main/res/layout/view_active_call_overlay.xml",
+            "app/src/main/res/layout/view_group_voice_chat.xml",
             "app/src/main/res/layout/view_in_call.xml",
+            "app/src/main/res/layout/item_group_call_participant.xml",
             "app/src/main/res/layout/view_labeled_input.xml",
             "app/src/main/res/layout/view_login.xml",
             "app/src/main/res/layout/view_passcode_lock.xml",
@@ -102,6 +104,7 @@ class TextSizeDriftTest {
             "app/src/main/res/layout/activity_browser.xml",
             "app/src/main/res/layout/activity_main.xml",
             "app/src/main/res/layout/dialog_export_progress.xml",
+            "app/src/main/res/layout/dialog_forward_compose.xml",
             "app/src/main/res/layout/dialog_mcp_image_description.xml",
             "app/src/main/res/layout/dialog_mcp_summary.xml",
             "app/src/main/res/layout/dialog_mcp_translation.xml",
@@ -587,7 +590,6 @@ private val textWidgetTags =
  */
 private val fixedHeightContainerAllowlist =
     setOf(
-        "dialog_media_picker.xml:FrameLayout:<no-id>:280dp",
         "item_gif_grid.xml:LinearLayout:<no-id>:100dp",
         "item_sticker_grid.xml:FrameLayout:<no-id>:72dp",
         "view_call_log_item.xml:FrameLayout:<no-id>:40dp",

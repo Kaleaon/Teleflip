@@ -2,19 +2,20 @@ package com.teleflip.app.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatActivity
 import com.teleflip.app.R
 import com.teleflip.app.browser.BrowserActivity
-import com.teleflip.app.browser.BrowserUrl
+import com.teleflip.app.browser.ExternalLinkLauncher
 import com.teleflip.app.browser.LinkDestination
 import com.teleflip.app.browser.LinkRouter
+import com.teleflip.app.browser.NativeAppHandoffCoordinator
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MiniAppPolicy
 import com.teleflip.app.model.StickerItem
 import com.teleflip.app.model.UiText
+import com.teleflip.app.storage.BrowserStorage
 import com.teleflip.app.telegram.TelegramManager
 import org.drinkless.tdlib.TdApi
 import java.text.DateFormat
@@ -38,6 +39,7 @@ class TelegramFeatureMenus(
     var customEmojiInserterProvider: () -> ((StickerItem) -> Unit)? = { null }
     var hashtagSearchLauncher: ((ChatModel?, String) -> Unit)? = null
     var forwardSaveDialogsProvider: (() -> ForwardSaveDialogs)? = null
+    var shareMessagesHandler: ((List<MessageModel>, () -> Unit) -> Unit)? = null
 
     // Mini Apps (B11): confirm + resolve + open, own holder.
     val miniApps by lazy { MiniAppDialogs(activity, { api }, ::confirm, notify, openMiniAppUrl) }
@@ -104,6 +106,14 @@ class TelegramFeatureMenus(
     }
 
     // Multi-message modal picker and Left Softkey batch Actions submenu.
+    private val fallbackShareLauncher by lazy {
+        MessageShareLauncher(
+            activity = activity,
+            notify = notify,
+            withDownloadedMedia = { msg, onReady, _ -> onReady(msg) },
+        )
+    }
+
     private val messageSelectionDialogs by lazy {
         MessageSelectionDialogs(
             activity = activity,
@@ -115,6 +125,14 @@ class TelegramFeatureMenus(
             forwardDialogsProvider = {
                 forwardSaveDialogsProvider?.invoke()
                     ?: createFallbackForwardSaveDialogs(activity, manager, notify) { currentChatProvider()?.title.orEmpty() }
+            },
+            shareMessages = { selected, onLaunched ->
+                val handler = shareMessagesHandler
+                if (handler != null) {
+                    handler(selected, onLaunched)
+                } else {
+                    fallbackShareLauncher.shareMessages(selected, onLaunched)
+                }
             },
         )
     }
@@ -134,7 +152,14 @@ class TelegramFeatureMenus(
         options: List<MenuOption>,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        if (options.isEmpty()) notify("No items available", false) else OptionsMenuDialog(activity, title, options).show()
+        // Slice 1016: keyed by title — a repeat async menu replaces
+        // its earlier copy instead of stacking, while a nested menu
+        // with a different title stacks over its parent.
+        if (options.isEmpty()) {
+            notify("No items available", false)
+        } else {
+            OptionsMenuDialog(activity, title, options).showSingleInstance("feature-menu:$title")
+        }
     }
 
     private fun input(
@@ -145,6 +170,7 @@ class TelegramFeatureMenus(
         submitLabel: String = "OK",
         action: (String) -> Unit,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             activity,
             title,
@@ -154,7 +180,7 @@ class TelegramFeatureMenus(
             submitLabel = submitLabel,
             numeric = numeric,
             onSubmit = action,
-        ).show()
+        ).showIfKeyNotShowing("feature-input:$title")
     }
 
     private fun confirm(
@@ -178,18 +204,30 @@ class TelegramFeatureMenus(
     }
 
     private fun browse(url: String) {
-        when (LinkRouter.route(url, BrowserActivity.isWebViewAvailable())) {
-            LinkDestination.InAppBrowser -> openBrowserUrl(BrowserUrl.normalize(url) ?: url)
-            LinkDestination.ExternalBrowser -> openExternally(url)
-            LinkDestination.TelegramInternal -> openTelegramInternal(url)
+        val normalizedUrl = LinkRouter.normalizeUrl(url)
+        if (normalizedUrl == null) {
+            notify("Unsupported link type", true)
+            return
+        }
+        val mode = BrowserStorage.getLinkRoutingMode(activity)
+        when (LinkRouter.route(normalizedUrl, BrowserActivity.isWebViewAvailable(), mode)) {
+            LinkDestination.InAppBrowser -> openBrowserUrl(normalizedUrl)
+            LinkDestination.NativeAppOrInAppBrowser -> {
+                if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(activity, normalizedUrl)) {
+                    openBrowserUrl(normalizedUrl)
+                }
+            }
+            LinkDestination.ExternalBrowser -> openExternally(normalizedUrl)
+            LinkDestination.TelegramInternal -> openTelegramInternal(normalizedUrl)
             LinkDestination.Unsupported -> notify("Unsupported link type", true)
         }
     }
 
     private fun openExternally(url: String) {
-        try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: android.content.ActivityNotFoundException) {
+        if (ExternalLinkLauncher.openInExternalApp(activity, url, BrowserStorage.getLinkRoutingMode(activity))) {
+            return
+        }
+        if (!NativeAppHandoffCoordinator.openExternally(activity, url)) {
             notify("No application can open this link", true)
         }
     }
@@ -199,17 +237,16 @@ class TelegramFeatureMenus(
         // in messages and as typed into "Open a Telegram link") carry no
         // scheme, so Uri.parse finds no host and the old code fell through
         // to the external browser, which cannot open a schemeless URL
-        // either. Normalise first; BrowserUrl only prepends https:// for
-        // dotted input, which a routed Telegram link always is, and leaves
-        // tg:// links untouched.
-        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink, stickerPacks::tryOpenLink).any { it(url) }) return
-        val normalizedUrl = BrowserUrl.normalize(url) ?: url
+        // either. Normalize first via LinkRouter.normalizeUrl so every
+        // downstream parser and Uri.parse receives an explicit scheme.
+        val normalizedUrl = LinkRouter.normalizeUrl(url) ?: url
+        if (listOf(giftCodes::tryOpenLink, boosts::tryOpenLink, folderInvites::tryOpenLink, stickerPacks::tryOpenLink).any { it(normalizedUrl) }) return
         MiniAppPolicy.parseAppLink(normalizedUrl)?.let {
             miniApps.openLink(it)
             return
         }
         val uri = Uri.parse(normalizedUrl)
-        if (uri.host in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
+        if (uri.host?.lowercase() in setOf("t.me", "telegram.me", "www.t.me", "www.telegram.me")) {
             val path = uri.pathSegments
             val first = path.firstOrNull().orEmpty()
             if (first.startsWith("+") || first == "joinchat") {
@@ -230,7 +267,7 @@ class TelegramFeatureMenus(
         // not match them (host is "resolve"), so handle them here
         // instead of falling through to the system, which has no
         // Telegram to hand them to on Joe's phone.
-        if (uri.scheme == "tg" && uri.host == "resolve") {
+        if (uri.scheme?.lowercase() == "tg" && uri.host?.lowercase() == "resolve") {
             val domain = uri.getQueryParameter("domain")
             if (!domain.isNullOrBlank()) {
                 openTelegramChat(domain)

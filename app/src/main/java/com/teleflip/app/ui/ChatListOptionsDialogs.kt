@@ -10,6 +10,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
+import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.storage.AccountSlots
 import com.teleflip.app.telegram.TelegramManager
 
@@ -29,6 +30,8 @@ interface ChatListNavHost {
     fun openBrowser()
 
     fun showImageBrowser()
+
+    fun lockAppNow() {}
 }
 
 /** Per-chat action host seams for [ChatListOptionsDialogs]. */
@@ -253,6 +256,13 @@ class ChatListOptionsDialogs(
                 showMoreToolsMenu()
             },
         )
+        if (PasscodeManager.isEnabled(activity)) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_chat_list_options_dialogs_lock_app)) {
+                    hosts.nav.lockAppNow()
+                },
+            )
+        }
         OptionsMenuDialog(activity, "Chat Options", options).show()
     }
 
