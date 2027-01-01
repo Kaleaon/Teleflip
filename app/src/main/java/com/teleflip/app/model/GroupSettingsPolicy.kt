@@ -78,6 +78,8 @@ object GroupSettingsPolicy {
         val isForum: Boolean = false,
         val hasForumTabs: Boolean = false,
         val hasForumSidebar: Boolean = false,
+        val hasAggressiveAntiSpamEnabled: Boolean = false,
+        val hasHiddenMembers: Boolean = false,
     )
 
     /** Linked discussion group summary for a channel. */
@@ -116,6 +118,8 @@ object GroupSettingsPolicy {
         val canManageDiscussionGroup: Boolean = false,
         val canManageDirectMessages: Boolean = false,
         val canToggleTopics: Boolean = false,
+        val canToggleAggressiveAntiSpam: Boolean = false,
+        val canHideMembers: Boolean = false,
         val canManageReactions: Boolean = false,
     ) {
         val hasAnySetting: Boolean
@@ -127,6 +131,8 @@ object GroupSettingsPolicy {
                     canManageDiscussionGroup ||
                     canManageDirectMessages ||
                     canToggleTopics ||
+                    canToggleAggressiveAntiSpam ||
+                    canHideMembers ||
                     canManageReactions
     }
 
@@ -197,6 +203,8 @@ object GroupSettingsPolicy {
         isSupergroup: Boolean,
         isChannel: Boolean,
         adminCanManageDirectMessages: Boolean = false,
+        canToggleAggressiveAntiSpam: Boolean = false,
+        canHideMembers: Boolean = false,
     ): Capabilities =
         Capabilities(
             canEditUsername = canEditUsername(status, isSupergroup),
@@ -212,6 +220,8 @@ object GroupSettingsPolicy {
                     isChannel = isChannel,
                 ),
             canToggleTopics = canToggleTopics(status, isSupergroup, isChannel),
+            canToggleAggressiveAntiSpam = isSupergroup && !isChannel && canToggleAggressiveAntiSpam,
+            canHideMembers = isSupergroup && !isChannel && canHideMembers,
             canManageReactions = canManageReactions(status, adminCanChangeInfo),
         )
 
@@ -222,6 +232,8 @@ object GroupSettingsPolicy {
         isSupergroup: Boolean,
         isChannel: Boolean,
         adminCanManageDirectMessages: Boolean = false,
+        canToggleAggressiveAntiSpam: Boolean = false,
+        canHideMembers: Boolean = false,
     ): Boolean =
         capabilitiesFor(
             status = status,
@@ -229,6 +241,8 @@ object GroupSettingsPolicy {
             isSupergroup = isSupergroup,
             isChannel = isChannel,
             adminCanManageDirectMessages = adminCanManageDirectMessages,
+            canToggleAggressiveAntiSpam = canToggleAggressiveAntiSpam,
+            canHideMembers = canHideMembers,
         ).hasAnySetting
 
     /**
@@ -253,6 +267,7 @@ object GroupSettingsPolicy {
  * Keypad menu titles and row labels for [GroupSettingsPolicy], kept
  * apart so neither object exceeds Detekt's per-object function limit.
  */
+@Suppress("TooManyFunctions")
 object GroupSettingsLabels {
     /** Entry row in Edit Info menu. */
     fun entryRowLabel(isChannel: Boolean): String = if (isChannel) "⚙️ Channel Settings..." else "⚙️ Group Settings..."
@@ -288,6 +303,10 @@ object GroupSettingsLabels {
     }
 
     fun topicsModeRowLabel(isForum: Boolean): String = "Topics Mode: ${if (isForum) "On" else "Off"}"
+
+    fun aggressiveAntiSpamRowLabel(enabled: Boolean): String = "Aggressive Anti-Spam: ${if (enabled) "On" else "Off"}"
+
+    fun hideMembersRowLabel(enabled: Boolean): String = "Hide Members: ${if (enabled) "On" else "Off"}"
 
     fun allowedReactionsRowLabel(mode: GroupSettingsPolicy.ReactionMode): String = "Allowed Reactions: ${mode.label}"
 

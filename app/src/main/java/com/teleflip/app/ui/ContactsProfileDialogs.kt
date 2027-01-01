@@ -442,6 +442,7 @@ class ContactsProfileDialogs(
     }
 
     private fun promptChangePhoneCode(newNumber: String) {
+        if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             activity,
             "Code sent to number ending ${ChangePhonePolicy.maskedLabel(newNumber)}",
@@ -463,13 +464,14 @@ class ContactsProfileDialogs(
                     }
                 }
             }
-        }.show()
+        }.showIfKeyNotShowing("change-phone-code")
     }
 
     private fun showChangePhoneCodeRetry(
         newNumber: String,
         error: String?,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         val options =
             listOf(
                 MenuOption(1, UiText.resource(R.string.menu_contacts_profile_dialogs_try_the_code_again)) {
@@ -497,7 +499,7 @@ class ContactsProfileDialogs(
             activity,
             UserErrorFormatter.formatCallbackError(error, "That code did not work."),
             options,
-        ).show()
+        ).showSingleInstance("change-phone-retry")
     }
 
     fun showEditProfileMenu() {

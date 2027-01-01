@@ -6,11 +6,19 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.FolderUnreadCount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Chat-folder assign/toggle/create/edit/delete/reorder and
@@ -40,7 +48,14 @@ class ChatFoldersFlow(
     private val mainChatListPosition: () -> Int,
     private val setMainChatListPosition: (Int) -> Unit,
     private val dispatchChatBatches: (LongArray, Boolean) -> Unit,
+    private val activeFolderId: () -> Int? = { null },
+    private val maxConcurrentMetadataFetches: Int = DEFAULT_METADATA_FETCH_CONCURRENCY,
 ) {
+    private val metadataFetchSemaphore = Semaphore(maxConcurrentMetadataFetches.coerceAtLeast(1))
+    private val metadataSyncGeneration = AtomicLong(0L)
+    private val metadataSyncLock = Any()
+    private var metadataSyncJob: Job? = null
+
     fun assignChatToFolder(
         chatId: Long,
         folderName: String,
@@ -325,16 +340,12 @@ class ChatFoldersFlow(
     }
 
     fun loadChatFolders() {
-        val client = tdClient() ?: return
-        chatFolders.value.forEach { folder ->
-            if (folder.id > 0) {
-                client.send(TdApi.GetChatFolder(folder.id)) { obj ->
-                    if (obj is TdApi.ChatFolder) {
-                        handleChatFolderReceived(obj, folder.id)
-                    }
-                }
-                loadFolderChats(folder.id)
-            }
+        if (tdClient() == null) return
+        val folderIds = chatFolders.value.map { it.id }.filter { it > 0 }
+        syncFolderMetadataBatch(folderIds)
+        val selectedFolderId = activeFolderId()
+        if (selectedFolderId != null && selectedFolderId in folderIds) {
+            loadFolderChats(selectedFolderId)
         }
     }
 
@@ -344,44 +355,93 @@ class ChatFoldersFlow(
     ) {
         if (chatFolderInfos == null) return
         setMainChatListPosition(mainChatListPos)
-        val existingById = chatFolders.value.associateBy { it.id }
-        val updatedFolders = mutableListOf<ChatFolderModel>()
-        val client = tdClient()
-        chatFolderInfos.forEach { info ->
-            val folderName = info.name?.text?.text?.trim().orEmpty()
-            if (folderName.isNotBlank()) {
-                val existing = existingById[info.id]
-                val merged =
-                    existing?.copy(
-                        title = folderName,
-                        colorId = info.colorId,
-                        iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
-                        isShareable = info.isShareable,
-                        hasMyInviteLinks = info.hasMyInviteLinks,
-                    ) ?: ChatFolderModel(
-                        id = info.id,
-                        title = folderName,
-                        colorId = info.colorId,
-                        iconName = info.icon?.name.orEmpty(),
-                        isShareable = info.isShareable,
-                        hasMyInviteLinks = info.hasMyInviteLinks,
-                    )
-                updatedFolders.add(merged)
-            }
-        }
-        val activeIds = updatedFolders.map { it.id }.toSet()
-        chatFolders.value = updatedFolders
-        folderChatIds.update { current -> current.filterKeys { it in activeIds } }
-        folderUnreadCounts.update { current -> current.filterKeys { it in activeIds } }
-        updatedFolders.forEach { folder ->
-            if (folder.id > 0) {
-                client?.send(TdApi.GetChatFolder(folder.id)) { obj ->
-                    if (obj is TdApi.ChatFolder) {
-                        handleChatFolderReceived(obj, folder.id)
+        val updatedFolders =
+            chatFolders.updateAndGet { current ->
+                val existingById = current.associateBy { it.id }
+                buildList {
+                    chatFolderInfos.forEach { info ->
+                        val folderName = info.name?.text?.text?.trim().orEmpty()
+                        if (folderName.isNotBlank()) {
+                            val existing = existingById[info.id]
+                            val merged =
+                                existing?.copy(
+                                    title = folderName,
+                                    colorId = info.colorId,
+                                    iconName = info.icon?.name.orEmpty().ifBlank { existing.iconName },
+                                    isShareable = info.isShareable,
+                                    hasMyInviteLinks = info.hasMyInviteLinks,
+                                ) ?: ChatFolderModel(
+                                    id = info.id,
+                                    title = folderName,
+                                    colorId = info.colorId,
+                                    iconName = info.icon?.name.orEmpty(),
+                                    isShareable = info.isShareable,
+                                    hasMyInviteLinks = info.hasMyInviteLinks,
+                                )
+                            add(merged)
+                        }
                     }
                 }
-                loadFolderChats(folder.id)
             }
+        val activeIds = updatedFolders.map { it.id }.toSet()
+        folderChatIds.update { current -> current.filterKeys { it in activeIds } }
+        folderUnreadCounts.update { current -> current.filterKeys { it in activeIds } }
+        syncFolderMetadataBatch(updatedFolders.map { it.id })
+        val selectedFolderId = activeFolderId()
+        if (selectedFolderId != null && selectedFolderId > 0 && selectedFolderId in activeIds) {
+            loadFolderChats(selectedFolderId)
+        }
+    }
+
+    private fun syncFolderMetadataBatch(folderIds: List<Int>) {
+        val validIds = folderIds.filter { it > 0 }.distinct()
+        val generation = metadataSyncGeneration.incrementAndGet()
+        synchronized(metadataSyncLock) {
+            metadataSyncJob?.cancel()
+            metadataSyncJob = null
+            if (validIds.isEmpty() || tdClient() == null) return
+            metadataSyncJob =
+                scope.launch {
+                    val fetched =
+                        coroutineScope {
+                            validIds
+                                .map { folderId ->
+                                    async {
+                                        metadataFetchSemaphore.withPermit {
+                                            runCatching {
+                                                sendQuery(TdApi.GetChatFolder(folderId)) as? TdApi.ChatFolder
+                                            }.getOrNull()?.let { folder -> folderId to folder }
+                                        }
+                                    }
+                                }.awaitAll()
+                                .filterNotNull()
+                                .toMap()
+                        }
+                    if (fetched.isEmpty() || metadataSyncGeneration.get() != generation) return@launch
+                    applyFetchedFoldersAtomically(fetched)
+                }
+        }
+    }
+
+    private fun applyFetchedFoldersAtomically(fetched: Map<Int, TdApi.ChatFolder>) {
+        if (fetched.isEmpty()) return
+        chatFolders.update { current ->
+            var changed = false
+            val updated =
+                current.map { existing ->
+                    val tdFolder = fetched[existing.id]
+                    if (tdFolder != null) {
+                        val parsed =
+                            ChatFolderPolicy
+                                .fromTdApi(existing.id, tdFolder, fallbackTitle = existing.title)
+                                .copy(hasMyInviteLinks = existing.hasMyInviteLinks)
+                        if (parsed != existing) changed = true
+                        parsed
+                    } else {
+                        existing
+                    }
+                }
+            if (changed) updated else current
         }
     }
 
@@ -390,22 +450,35 @@ class ChatFoldersFlow(
         folderId: Int? = null,
     ) {
         val title = folder.name?.text?.text?.trim().orEmpty()
-        val currentFolders = chatFolders.value.toMutableList()
-        val idx =
-            when {
-                folderId != null -> currentFolders.indexOfFirst { it.id == folderId }
-                title.isNotBlank() -> currentFolders.indexOfFirst { it.title.equals(title, ignoreCase = true) }
-                else -> -1
-            }
-        if (idx < 0) return
-        val existing = currentFolders[idx]
-        val parsed = ChatFolderPolicy.fromTdApi(existing.id, folder, fallbackTitle = existing.title)
-        // TdApi.ChatFolder has no hasMyInviteLinks
-        // (it lives on ChatFolderInfo), so carry
-        // the known value over instead of
-        // resetting it on every folder reload.
-        currentFolders[idx] = parsed.copy(hasMyInviteLinks = existing.hasMyInviteLinks)
-        chatFolders.value = currentFolders
+        chatFolders.update { current ->
+            val idx =
+                when {
+                    folderId != null -> current.indexOfFirst { it.id == folderId }
+                    title.isNotBlank() -> current.indexOfFirst { it.title.equals(title, ignoreCase = true) }
+                    else -> -1
+                }
+            if (idx < 0) return@update current
+            val existing = current[idx]
+            val parsed =
+                ChatFolderPolicy
+                    .fromTdApi(existing.id, folder, fallbackTitle = existing.title)
+                    // TdApi.ChatFolder has no hasMyInviteLinks
+                    // (it lives on ChatFolderInfo), so carry
+                    // the known value over instead of
+                    // resetting it on every folder reload.
+                    .copy(hasMyInviteLinks = existing.hasMyInviteLinks)
+            if (parsed == existing) return@update current
+            current.toMutableList().apply { this[idx] = parsed }
+        }
+    }
+
+    /** Account switch: cancel any in-flight folder metadata hydration batch. */
+    fun resetForAccountSwitch() {
+        metadataSyncGeneration.incrementAndGet()
+        synchronized(metadataSyncLock) {
+            metadataSyncJob?.cancel()
+            metadataSyncJob = null
+        }
     }
 
     fun handleUpdateUnreadChatCount(update: TdApi.UpdateUnreadChatCount) {
@@ -546,5 +619,9 @@ class ChatFoldersFlow(
                 }
             scope.launch(Dispatchers.Main) { onResult(result) }
         }
+    }
+
+    companion object {
+        const val DEFAULT_METADATA_FETCH_CONCURRENCY = 4
     }
 }

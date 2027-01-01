@@ -258,8 +258,14 @@ class HistoryFlow(
                                     } else {
                                         started = true
                                         activeFileIds.add(fileId)
-                                        val count = queuedCount.incrementAndGet()
-                                        onProgress?.invoke(totalLoaded, count)
+                                        // Serialize increment + callback: concurrent
+                                        // downloads otherwise report progress out of
+                                        // order and the final event can lag the
+                                        // actual queued count.
+                                        synchronized(queuedCount) {
+                                            val count = queuedCount.incrementAndGet()
+                                            onProgress?.invoke(totalLoaded, count)
+                                        }
                                         true
                                     }
                                 }

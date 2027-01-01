@@ -254,18 +254,31 @@ class ChatPickerDialog(
     internal fun handleCenterPress(): Boolean {
         val focused = focusedView()
         val matchingTab = tabViews.entries.firstOrNull { it.value == focused }?.key
-        if (matchingTab != null) {
-            selectCategory(matchingTab)
-            return true
-        }
-        val vh = focused?.let { rvChats.findContainingViewHolder(it) }
-        val pos = vh?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
-        val chat = adapter.itemAt(pos)
-        return if (chat != null) {
-            toggleChatSelection(chat)
-            true
-        } else {
-            false
+        return when {
+            focused == etSearchInput -> {
+                keypadEngine?.commitCurrentChar()
+                if (adapter.itemCount > 0) {
+                    keyRouter.focusRowAt(0)
+                } else {
+                    focusActiveTab()
+                }
+                true
+            }
+            matchingTab != null -> {
+                selectCategory(matchingTab)
+                true
+            }
+            else -> {
+                val vh = focused?.let { rvChats.findContainingViewHolder(it) }
+                val pos = vh?.bindingAdapterPosition ?: RecyclerView.NO_POSITION
+                val chat = adapter.itemAt(pos)
+                if (chat != null) {
+                    toggleChatSelection(chat)
+                    true
+                } else {
+                    false
+                }
+            }
         }
     }
 

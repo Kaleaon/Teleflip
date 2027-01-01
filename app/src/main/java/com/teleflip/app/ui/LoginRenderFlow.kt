@@ -366,7 +366,11 @@ class LoginRenderFlow(
                 btnUseSim?.visibility = View.GONE
                 val errorMessage = com.teleflip.app.model.TdlibErrorPolicy.formatUserError(0, state.message)
                 tvStatus.setLoginStatus(activity, errorMessage, R.attr.tfTextError)
-                com.teleflip.app.report.AdbReporter.reportError("Auth", state.message)
+                // No bug report here (slice 1009): AuthState.Error
+                // only comes from the AuthFlow timeout, which
+                // already logs one warning at the source. Filing
+                // from render queued another ERROR report with
+                // this guidance text on every re-render.
             }
             else -> {}
         }
@@ -424,6 +428,7 @@ class LoginRenderFlow(
                         return@doSubmit
                     }
                     btnSubmit.isEnabled = false
+                    actionsB.updateLoginFocusChain()
                     btnSubmit.setText(R.string.ui_loginrenderflow_sending)
                     tvStatus.setLoginStatus(
                         activity,
@@ -455,6 +460,7 @@ class LoginRenderFlow(
                         is AuthState.WaitPasswordRecoveryCode -> stateA.telegramManager().recoverPassword(text)
                         else -> {
                             btnSubmit.isEnabled = true
+                            actionsB.updateLoginFocusChain()
                             progressLogin?.visibility = View.GONE
                         }
                     }

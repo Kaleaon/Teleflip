@@ -7,12 +7,15 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
+import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -342,6 +345,7 @@ class SingleKeyShortcutsGatingTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(symbolsDialog.onKeyDown(KeyEvent.KEYCODE_1, keyDown(KeyEvent.KEYCODE_1)))
         assertNull(symbolPicked)
+        assertFalse(symbolsDialog.onKeyDown(KeyEvent.KEYCODE_STAR, keyDown(KeyEvent.KEYCODE_STAR)))
         assertFalse(symbolsDialog.onKeyDown(KeyEvent.KEYCODE_POUND, keyDown(KeyEvent.KEYCODE_POUND)))
         symbolsDialog.dismiss()
 
@@ -391,5 +395,63 @@ class SingleKeyShortcutsGatingTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("1234", enteredPin)
         passcodeDialog.dismiss()
+    }
+
+    @Test
+    fun symbolsDialogComposerModeRemainsPageableWhenShortcutsDisabled() {
+        KeypadShortcutPolicy.setEnabled(context, false)
+        val activity = buildThemedActivity()
+
+        var symbolPicked: String? = null
+        val dialog =
+            SymbolsDialog(
+                context = activity,
+                onOpenEmojiPicker = {},
+                onSymbolSelected = { symbolPicked = it },
+            )
+        dialog.show()
+        val rvGrid = dialog.findViewById<RecyclerView>(R.id.rv_symbols_grid)
+        rvGrid.measure(
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST),
+        )
+        rvGrid.layout(0, 0, rvGrid.measuredWidth, rvGrid.measuredHeight)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // Single-key shortcuts remain gated
+        assertFalse(dialog.onKeyDown(KeyEvent.KEYCODE_1, keyDown(KeyEvent.KEYCODE_1)))
+        assertFalse(dialog.onKeyDown(KeyEvent.KEYCODE_POUND, keyDown(KeyEvent.KEYCODE_POUND)))
+        assertFalse(dialog.onKeyDown(KeyEvent.KEYCODE_STAR, keyDown(KeyEvent.KEYCODE_STAR)))
+        assertNull(symbolPicked)
+        assertEquals(0, dialog.currentPage)
+        assertEquals("Page 1/4", dialog.findViewById<TextView>(R.id.tv_symbols_header).text.toString())
+
+        // Page buttons reach page 2
+        val btnNext = dialog.findViewById<TextView>(R.id.btn_symbols_next_page)
+        val btnPrev = dialog.findViewById<TextView>(R.id.btn_symbols_prev_page)
+        btnNext.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, dialog.currentPage)
+        assertEquals("Page 2/4", dialog.findViewById<TextView>(R.id.tv_symbols_header).text.toString())
+
+        // D-pad edge keys reach pages 3 and 4
+        rvGrid.layout(0, 0, rvGrid.measuredWidth, rvGrid.measuredHeight)
+        rvGrid.findViewHolderForAdapterPosition(2)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(keyDown(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, dialog.currentPage)
+
+        rvGrid.layout(0, 0, rvGrid.measuredWidth, rvGrid.measuredHeight)
+        rvGrid.findViewHolderForAdapterPosition(2)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(keyDown(KeyEvent.KEYCODE_DPAD_RIGHT)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(3, dialog.currentPage)
+        assertEquals("Page 4/4", dialog.findViewById<TextView>(R.id.tv_symbols_header).text.toString())
+
+        // Previous page button steps back to page 3
+        btnPrev.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, dialog.currentPage)
+        dialog.dismiss()
     }
 }

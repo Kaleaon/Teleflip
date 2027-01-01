@@ -33,12 +33,15 @@ class ChecklistPolicyTest {
             time = "10:00",
             isOutbound = isOutbound,
             mediaType = MediaType.CHECKLIST,
-            checklistTitle = title,
-            checklistTasks = tasks,
-            checklistOthersCanAddTasks = othersCanAdd,
-            checklistCanAddTasks = canAdd,
-            checklistOthersCanMarkTasksAsDone = othersCanMark,
-            checklistCanMarkTasksAsDone = canMark,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    checklistTitle = title,
+                    checklistTasks = tasks,
+                    checklistOthersCanAddTasks = othersCanAdd,
+                    checklistCanAddTasks = canAdd,
+                    checklistOthersCanMarkTasksAsDone = othersCanMark,
+                    checklistCanMarkTasksAsDone = canMark,
+                ).orNullIfEmpty(),
         )
 
     @Test

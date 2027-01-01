@@ -64,6 +64,13 @@ class McpMessageAssistDialogs(
         return File(path).exists()
     }
 
+    /** True when the photo file is already on the device, resolved off the main thread. */
+    suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean =
+        withContext(Dispatchers.IO) {
+            val path = FallbackMediaResolver.resolvePathAsync(activity, msg.mediaFilePath) ?: return@withContext false
+            File(path).exists()
+        }
+
     fun describeMessageImage(msg: MessageModel) {
         visionJob?.cancel()
         visionJob =

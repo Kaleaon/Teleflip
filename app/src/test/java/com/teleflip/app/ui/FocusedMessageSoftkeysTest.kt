@@ -1,5 +1,6 @@
 package com.teleflip.app.ui
 
+import android.content.Intent
 import android.view.KeyEvent
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -8,6 +9,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -167,10 +169,13 @@ class FocusedMessageSoftkeysTest {
             isOutbound = false,
             mediaType = mediaType,
             mediaFilePath = mediaFilePath,
-            latitude = latitude,
-            longitude = longitude,
-            invoiceReceiptMessageId = invoiceReceiptMessageId,
             hasSpoiler = hasSpoiler,
+            secondaryMetadata =
+                MessageSecondaryMetadata(
+                    latitude = latitude,
+                    longitude = longitude,
+                    invoiceReceiptMessageId = invoiceReceiptMessageId,
+                ).orNullIfEmpty(),
         )
 
     @Test
@@ -296,14 +301,17 @@ class FocusedMessageSoftkeysTest {
     }
 
     @Test
-    fun locationMessageUsesOrganicMapsLeftSoftkeyAndOptionsCenterSoftkey() {
+    fun locationMessageUsesOpenMapLeftSoftkeyAndOptionsCenterSoftkey() {
         val msg = message(mediaType = MediaType.LOCATION, latitude = 37.7749, longitude = -122.4194)
 
         softkeys.updateSoftkeysForFocusedMessage(chat, msg)
 
-        assertEquals("Organic Maps", leftLabel)
+        assertEquals("Open Map", leftLabel)
         assertEquals("Options", centerLabel)
         assertEquals("Back", rightLabel)
+
+        pressSoftkey(KeyEvent.KEYCODE_SOFT_LEFT)
+        verify(activity).startActivity(any(Intent::class.java))
 
         pressSoftkey(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(msg), host.optionsMessages)

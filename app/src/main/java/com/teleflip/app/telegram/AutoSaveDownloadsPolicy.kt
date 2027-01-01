@@ -2,6 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.MediaType
+import com.teleflip.app.model.MessageModel
+import com.teleflip.app.storage.AutoSaveGalleryConfig
+import com.teleflip.app.storage.AutoSaveMediaKind
+import com.teleflip.app.storage.AutoSaveScope
+
 /**
  * Joe, Dec 24 2026: with "Save to Downloads" on, the Download
  * folder held 19,000+ items and saves failed silently. The
@@ -33,6 +40,51 @@ object AutoSaveDownloadsPolicy {
         isMessageMedia: Boolean,
         isAvatar: Boolean,
     ): Boolean = enabled && isMessageMedia && !isAvatar
+
+    /**
+     * Evaluates per-scope and per-chat gallery auto-save rules:
+     * avatars, non-message files, and non-gallery media (documents,
+     * voice notes, stickers, animations, link-preview thumbnails)
+     * never auto-save; per-chat exceptions override the parent scope;
+     * and videos larger than the effective max video size cap are skipped.
+     */
+    fun shouldAutoSave(
+        config: AutoSaveGalleryConfig,
+        chatId: Long,
+        chatType: ChatType,
+        mediaKind: AutoSaveMediaKind,
+        fileBytes: Long,
+        isMessageMedia: Boolean,
+        isAvatar: Boolean,
+    ): Boolean {
+        if (!isMessageMedia || isAvatar) return false
+        if (mediaKind == AutoSaveMediaKind.OTHER) return false
+        val scope = AutoSaveScope.fromChatType(chatType)
+        val rule = config.effectiveRuleFor(chatId, scope)
+        return rule.allows(mediaKind, fileBytes)
+    }
+
+    /**
+     * Classifies a message's referenced file into gallery photo, gallery video,
+     * or non-gallery media (excluded from automatic gallery saving).
+     */
+    fun mediaKindFor(
+        message: MessageModel,
+        fileId: Int,
+    ): AutoSaveMediaKind {
+        if (message.mediaFileId == fileId) {
+            return when (message.mediaType) {
+                MediaType.PHOTO -> AutoSaveMediaKind.PHOTO
+                MediaType.VIDEO -> AutoSaveMediaKind.VIDEO
+                else -> AutoSaveMediaKind.OTHER
+            }
+        }
+        val paidItem = message.paidMediaItems.firstOrNull { it.fileId == fileId }
+        if (paidItem != null) {
+            return if (paidItem.isVideo) AutoSaveMediaKind.VIDEO else AutoSaveMediaKind.PHOTO
+        }
+        return AutoSaveMediaKind.OTHER
+    }
 
     /**
      * Whether [usableBytes] can hold a [sourceBytes] copy.

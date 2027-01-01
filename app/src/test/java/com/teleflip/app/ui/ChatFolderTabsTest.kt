@@ -11,7 +11,9 @@ import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
+import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatFolderModel
+import com.teleflip.app.model.ChatFolderRules
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.FolderUnreadCount
 import com.teleflip.app.telegram.TelegramManager
@@ -23,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.LooperMode
@@ -189,5 +192,134 @@ class ChatFolderTabsTest {
         assertEquals("📁 Work (4)", dynamicTabs[0].text.toString())
         assertTrue("Selected badged folder tab must remain highlighted by folder.id", dynamicTabs[0].isSelected)
         assertFalse("Unselected folder tab must not be highlighted", dynamicTabs[1].isSelected)
+        assertEquals(10, telegramManager.getActiveFolderIdForTesting())
+    }
+
+    private fun createStateFlowForFolderTabsTest(
+        container: FrameLayout,
+        onRenderTabs: () -> Unit,
+    ): TelegramStateFlow =
+        TelegramStateFlow(
+            activity = activity,
+            stateA =
+                TelegramStateStateA(
+                    telegramManager = { telegramManager },
+                    currentScreen = { Screen.CHAT_LIST },
+                    setPendingRegisterFirstName = {},
+                    setPendingRegisterLastName = {},
+                    pendingTargetChatId = { 0L },
+                    setPendingTargetChatId = {},
+                    pendingOpenMissedCalls = { false },
+                    setPendingOpenMissedCalls = {},
+                    mainContainer = { container },
+                ),
+            stateB =
+                TelegramStateStateB(
+                    isFoldersTabSelected = { false },
+                    activeFolderId = { null },
+                    setActiveFolderId = {},
+                    setActiveFolderFilter = {},
+                    activeChat = { null },
+                    setActiveChat = {},
+                    chatListAdapter = { null },
+                    rvChats = { null },
+                    focusedChatId = { null },
+                ),
+            stateC =
+                TelegramStateStateC(
+                    setFocusedChatId = {},
+                    tabDebounceJob = { null },
+                    messageAdapter = { null },
+                    rvMessages = { null },
+                    etComposeInput = { null },
+                    focusedMessageId = { null },
+                    pendingTargetMessageId = { null },
+                    setPendingTargetMessageId = {},
+                    initialConversationScrollDone = { true },
+                ),
+            stateD =
+                TelegramStateStateD(
+                    setInitialConversationScrollDone = {},
+                    lastAutoLoadedOldestMsgId = { 0L },
+                    setLastAutoLoadedOldestMsgId = {},
+                    lastHandledCallId = { null },
+                    setLastHandledCallId = {},
+                ),
+            actionsA =
+                TelegramStateActionsA(
+                    showLoginScreen = {},
+                    openConversation = {},
+                    showCallsScreen = {},
+                    showChatListScreen = {},
+                    showToast = { _, _ -> },
+                    updateLoginConnectionState = {},
+                    updateLoginProgressState = {},
+                    loginStatusOwnedByAuthState = { false },
+                    visibleFolders = { it },
+                ),
+            actionsB =
+                TelegramStateActionsB(
+                    renderChatFolderTabs = { _, _ -> onRenderTabs() },
+                    applyChatFilterAndDebounce = { _, _, _ -> },
+                    startSlowModeTicker = {},
+                    filterChatsForCurrentTab = { it },
+                    isTabViewFocused = { false },
+                    updatePinnedMessageBanner = { _, _ -> },
+                    markVisibleConversationRead = {},
+                    updateInCallUI = {},
+                    showInCallScreen = {},
+                ),
+            actionsC = TelegramStateActionsC(updateActiveCallOverlay = {}, restoreCurrentScreenSoftkeys = {}),
+            siblings =
+                TelegramStateSiblings(
+                    sessionBackupDialogs = { mock(SessionBackupDialogs::class.java) },
+                    selfUpdateReportFlow = { mock(SelfUpdateReportFlow::class.java) },
+                    shareDeepLinkDialogs = { mock(ShareDeepLinkDialogs::class.java) },
+                    chatFolderTabs = { mock(ChatFolderTabs::class.java) },
+                    chatFolderAppearanceDialogs = { mock(ChatFolderAppearanceDialogs::class.java) },
+                    undoFlow = { mock(UndoFlow::class.java) },
+                    pendingUndoController = { mock(PendingActionUndoController::class.java) },
+                    inCallScreen = { mock(InCallScreen::class.java) },
+                ),
+        )
+
+    @Test
+    fun handleChatFoldersSkipsTabRebuildWhenOnlyNonTabMetadataChanges() {
+        val container = activity.findViewById<FrameLayout>(R.id.main_container)
+        var renderCalls = 0
+        val stateFlow = createStateFlowForFolderTabsTest(container) { renderCalls++ }
+
+        val initialFolders =
+            listOf(
+                ChatFolderModel(id = 1, title = "Work", colorId = 2, iconName = "Custom", isShareable = false),
+                ChatFolderModel(id = 2, title = "News", colorId = -1, iconName = "", isShareable = true),
+            )
+        stateFlow.handleChatFolders(initialFolders)
+        assertEquals("Initial folder list should render tabs once", 1, renderCalls)
+
+        // Hydrating non-tab fields (rules, included/excluded/pinned chat IDs, hasMyInviteLinks) must NOT rebuild tabs.
+        val hydratedFolders =
+            listOf(
+                initialFolders[0].copy(
+                    includedChatIds = setOf(101L, 102L),
+                    excludedChatIds = setOf(201L),
+                    pinnedChatIds = listOf(101L),
+                    rules = ChatFolderRules(includeGroups = true, excludeMuted = true),
+                    hasMyInviteLinks = true,
+                ),
+                initialFolders[1].copy(
+                    includedChatIds = setOf(301L),
+                    rules = ChatFolderRules(includeChannels = true),
+                ),
+            )
+        stateFlow.handleChatFolders(hydratedFolders)
+        assertEquals("Metadata-only changes must not rebuild dynamic folder tabs", 1, renderCalls)
+
+        // Changing a tab-visible field (title, colorId, iconName, isShareable, or order) MUST rebuild tabs.
+        stateFlow.handleChatFolders(listOf(hydratedFolders[0].copy(title = "Work HQ"), hydratedFolders[1]))
+        assertEquals("Tab-visible title change must rebuild tabs", 2, renderCalls)
+
+        stateFlow.handleChatFolders(listOf(hydratedFolders[1], hydratedFolders[0].copy(title = "Work HQ")))
+        assertEquals("Folder reorder must rebuild tabs", 3, renderCalls)
     }
 }

@@ -144,13 +144,27 @@ class GroupMembersFlow(
         models: List<GroupMember>,
     ) {
         if (offset == 0) {
-            groupMembersCache[chatId] = models
-        } else if (models.isNotEmpty()) {
-            val existing = groupMembersCache[chatId].orEmpty()
-            val seen = existing.mapTo(HashSet(existing.size)) { it.userId }
-            val merged = existing + models.filter { seen.add(it.userId) }
-            groupMembersCache[chatId] = merged
+            groupMembersCache[chatId] =
+                if (models.size > MAX_CACHED_MEMBERS_PER_CHAT) {
+                    models.take(MAX_CACHED_MEMBERS_PER_CHAT)
+                } else {
+                    models
+                }
+            return
         }
+        if (models.isEmpty()) return
+        val existing = groupMembersCache[chatId].orEmpty()
+        if (existing.size >= MAX_CACHED_MEMBERS_PER_CHAT) return
+        val seen = existing.mapTo(HashSet(existing.size)) { it.userId }
+        val merged = ArrayList<GroupMember>(minOf(MAX_CACHED_MEMBERS_PER_CHAT, existing.size + models.size))
+        merged.addAll(existing)
+        for (member in models) {
+            if (merged.size >= MAX_CACHED_MEMBERS_PER_CHAT) break
+            if (seen.add(member.userId)) {
+                merged.add(member)
+            }
+        }
+        groupMembersCache[chatId] = merged
     }
 
     private fun cachedAdmins(chatId: Long): List<GroupMember> =
@@ -177,7 +191,12 @@ class GroupMembersFlow(
                     ) as TdApi.ChatMembers
                 val models = resolveGroupMembers(result.members?.toList().orEmpty())
                 if (trimmedQuery.isEmpty() && models.isNotEmpty() && groupMembersCache[chatId].isNullOrEmpty()) {
-                    groupMembersCache[chatId] = models
+                    groupMembersCache[chatId] =
+                        if (models.size > MAX_CACHED_MEMBERS_PER_CHAT) {
+                            models.take(MAX_CACHED_MEMBERS_PER_CHAT)
+                        } else {
+                            models
+                        }
                 }
                 withContext(Dispatchers.Main) { onResult(models, null) }
             } catch (e: CancellationException) {
@@ -627,6 +646,7 @@ class GroupMembersFlow(
 
     companion object {
         const val DEFAULT_PAGE_LIMIT = 200
+        const val MAX_CACHED_MEMBERS_PER_CHAT = DEFAULT_PAGE_LIMIT
     }
 }
 

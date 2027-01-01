@@ -142,6 +142,9 @@ class ConversationBinding(
     val ivConvAvatar: ImageView? = rootView.findViewById(R.id.iv_conv_avatar)
     val layoutTopBannerSlot: View? = rootView.findViewById(R.id.layout_top_banner_slot)
     val tvTopBannerCounter: TextView? = rootView.findViewById(R.id.tv_top_banner_counter)
+    val layoutVoiceChatBanner: View? = rootView.findViewById(R.id.layout_voice_chat_banner)
+    val tvVoiceChatBannerText: TextView? = rootView.findViewById(R.id.tv_voice_chat_banner_text)
+    val tvVoiceChatBannerAction: TextView? = rootView.findViewById(R.id.tv_voice_chat_banner_action)
     val layoutInChatSearchBanner: View? = rootView.findViewById(R.id.layout_in_chat_search_banner)
     val tvInChatSearchQuery: TextView? = rootView.findViewById(R.id.tv_in_chat_search_query)
     val tvInChatSearchCounter: TextView? = rootView.findViewById(R.id.tv_in_chat_search_counter)
@@ -185,6 +188,16 @@ class ConversationBinding(
     var messageAdapter: MessageAdapter? = null
     var composeInputEngine: KeypadInputEngine? = null
     var draftSyncJob: Job? = null
+
+    // Draft-guard state (Joe, Dec 31, 2026): the draft restored when
+    // this conversation opened, when it opened, and whether the user
+    // has edited the compose box since. DraftGuardPolicy uses these
+    // to keep an opening key press from sending the draft and to
+    // keep Back from erasing a draft nobody touched.
+    var restoredDraftText: String = ""
+    var openedAtMs: Long = 0L
+    var composeEditedSinceRestore: Boolean = false
+    var draftSendGuardArmed: Boolean = false
     var inlineBotDrawer: InlineBotDrawerBinding? = null
 
     override fun commitInputEngines() {

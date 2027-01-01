@@ -19,6 +19,7 @@ import org.junit.Test
 import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class StoriesFlowTest {
     private val testDispatcher = UnconfinedTestDispatcher()
     private lateinit var testScope: CoroutineScope
@@ -121,6 +122,8 @@ class StoriesFlowTest {
         assertEquals(2, detail!!.albumCount)
         assertEquals("👥 Contacts only · except 1 person", detail!!.privacyLabel)
         assertEquals("🧩 Stickers: link · location", detail!!.areasLabel)
+        assertEquals(listOf("https://example.com", "https://example.org"), detail!!.links.map { it.url })
+        assertTrue(detail!!.locations.isEmpty())
         assertTrue(detail!!.canGetStatistics)
         assertTrue(detail!!.canBeForwarded)
         assertTrue(detail!!.canToggleIsPostedToChatPage)
@@ -650,5 +653,105 @@ class StoriesFlowTest {
         } finally {
             storyFile.delete()
         }
+    }
+
+    @Test
+    fun fetchStoryDetailExtractsLinksAndLocationsWithEdgeCases() {
+        val captionText = "Visit https://caption.example/a and Docs or https://example.com"
+        val urlStart = captionText.indexOf("https://caption.example/a")
+        val docsStart = captionText.indexOf("Docs")
+        val dupStart = captionText.indexOf("https://example.com")
+        val story =
+            TdApi.Story().apply {
+                id = 88
+                posterChatId = 200L
+                date = 1_800_000_100
+                content = TdApi.StoryContentLive()
+                caption =
+                    TdApi.FormattedText(
+                        captionText,
+                        arrayOf(
+                            TdApi.TextEntity(urlStart, "https://caption.example/a".length, TdApi.TextEntityTypeUrl()),
+                            TdApi.TextEntity(docsStart, "Docs".length, TdApi.TextEntityTypeTextUrl("https://docs.example/guide")),
+                            TdApi.TextEntity(dupStart, "https://example.com".length, TdApi.TextEntityTypeUrl()),
+                            TdApi.TextEntity(-1, 5, TdApi.TextEntityTypeUrl()),
+                            TdApi.TextEntity(0, 0, TdApi.TextEntityTypeUrl()),
+                            TdApi.TextEntity(captionText.length - 2, 10, TdApi.TextEntityTypeUrl()),
+                            TdApi.TextEntity(Int.MAX_VALUE, 2, TdApi.TextEntityTypeUrl()),
+                            TdApi.TextEntity(docsStart, "Docs".length, TdApi.TextEntityTypeTextUrl("   ")),
+                        ),
+                    )
+                areas =
+                    arrayOf(
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("  https://example.com  ")),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("   ")),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLink("https://example.com")),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeLocation(null, null)),
+                        TdApi.StoryArea(
+                            null,
+                            TdApi.StoryAreaTypeLocation(
+                                TdApi.Location(35.65858, 139.74543, 0.0),
+                                TdApi.LocationAddress("JP", "", "Tokyo", "Minato"),
+                            ),
+                        ),
+                        TdApi.StoryArea(
+                            null,
+                            TdApi.StoryAreaTypeLocation(
+                                TdApi.Location(48.85837, 2.29448, 0.0),
+                                null,
+                            ),
+                        ),
+                        TdApi.StoryArea(null, TdApi.StoryAreaTypeVenue(null)),
+                        TdApi.StoryArea(
+                            null,
+                            TdApi.StoryAreaTypeVenue(TdApi.Venue(null, "No Coords", "Nowhere", "", "", "")),
+                        ),
+                        TdApi.StoryArea(
+                            null,
+                            TdApi.StoryAreaTypeVenue(
+                                TdApi.Venue(
+                                    TdApi.Location(37.7749, -122.4194, 0.0),
+                                    "Coffee Shop",
+                                    "123 Market St",
+                                    "foursquare",
+                                    "1",
+                                    "cafe",
+                                ),
+                            ),
+                        ),
+                    )
+            }
+        val flow =
+            StoriesFlow(
+                scope = testScope,
+                sendQuery = { fn -> if (fn is TdApi.GetStory) story else TdApi.Ok() },
+                hasClient = { true },
+                downloadFileSuspending = { null },
+            )
+
+        var detail: StorySummary.StoryDetail? = null
+        flow.fetchStoryDetail(200L, 88) { d, err ->
+            assertNull(err)
+            detail = d
+        }
+
+        assertNotNull(detail)
+        assertEquals("🧩 Stickers: link · location · venue", detail!!.areasLabel)
+        assertEquals(
+            listOf(
+                StorySummary.StoryLink("https://example.com", "https://example.com"),
+                StorySummary.StoryLink("https://caption.example/a", "https://caption.example/a"),
+                StorySummary.StoryLink("https://docs.example/guide", "Docs"),
+            ),
+            detail!!.links,
+        )
+        assertEquals(
+            listOf(
+                StorySummary.StoryLocation(35.65858, 139.74543, "Minato, Tokyo, JP", null),
+                StorySummary.StoryLocation(48.85837, 2.29448, "48.85837, 2.29448", null),
+                StorySummary.StoryLocation(37.7749, -122.4194, "Coffee Shop", "123 Market St"),
+            ),
+            detail!!.locations,
+        )
     }
 }

@@ -91,6 +91,9 @@ class ProfileFocusAndSoftkeysTest {
                 "@+id/btn_profile_privacy_policy",
                 "@+id/btn_profile_toggle_mute",
                 "@+id/btn_profile_block_user",
+                "@+id/btn_profile_posted_stories",
+                "@+id/btn_profile_groups_in_common",
+                "@+id/btn_profile_media_photos_videos",
                 "@+id/btn_profile_search",
                 "@+id/btn_profile_export_history",
                 "@+id/btn_profile_more_details",
@@ -135,6 +138,17 @@ class ProfileFocusAndSoftkeysTest {
 
         val selfDestructBtn = findNodeById(doc, "@+id/btn_profile_self_destruct")
         assertEquals("@id/btn_profile_encryption_key", selfDestructBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+
+        val postedStoriesBtn = findNodeById(doc, "@+id/btn_profile_posted_stories")
+        assertEquals("@id/btn_profile_groups_in_common", postedStoriesBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+
+        val groupsInCommonBtn = findNodeById(doc, "@+id/btn_profile_groups_in_common")
+        assertEquals("@id/btn_profile_posted_stories", groupsInCommonBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
+        assertEquals("@id/btn_profile_media_photos_videos", groupsInCommonBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusDown")?.nodeValue)
+        assertEquals("gone", groupsInCommonBtn?.attributes?.getNamedItemNS(androidNs, "visibility")?.nodeValue)
+
+        val photosVideosBtn = findNodeById(doc, "@+id/btn_profile_media_photos_videos")
+        assertEquals("@id/btn_profile_groups_in_common", photosVideosBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
 
         val exportBtn = findNodeById(doc, "@+id/btn_profile_export_history")
         assertEquals("@id/btn_profile_search", exportBtn?.attributes?.getNamedItemNS(androidNs, "nextFocusUp")?.nodeValue)
@@ -372,6 +386,34 @@ class ProfileFocusAndSoftkeysTest {
         val handledCenter = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
         assertTrue(handledCenter)
         assertTrue(viewTriggered)
+    }
+
+    @Test
+    fun testSoftkeyUpdatesOnGroupsInCommonFocus() {
+        var opened = false
+        val openAction = { opened = true }
+
+        softkeyManager.update(
+            left = "Open",
+            center = "Open",
+            right = "Back",
+            onLeft = openAction,
+            onCenter = openAction,
+            onRight = {},
+        )
+
+        assertEquals("Open", leftText)
+        assertEquals("Open", centerText)
+        assertEquals("Back", rightText)
+
+        val handledLeft = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT))
+        assertTrue(handledLeft)
+        assertTrue(opened)
+
+        opened = false
+        val handledCenter = softkeyManager.handleKeyEvent(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(handledCenter)
+        assertTrue(opened)
     }
 
     private fun findNodeById(

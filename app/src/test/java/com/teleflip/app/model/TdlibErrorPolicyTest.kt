@@ -99,6 +99,28 @@ class TdlibErrorPolicyTest {
     }
 
     @Test
+    fun initializationParametersNeededIsSilent() {
+        // Dec 10 2026, 1.1.5 on the Schok (issue #155): a query
+        // issued in the startup window before setTdlibParameters
+        // landed filed an ERROR report. It is the client still
+        // starting, not a server fault — log only, no report, no
+        // popup. A familiar phrase on a server-fault code still
+        // reports.
+        val kind =
+            TdlibErrorPolicy.classify(
+                400,
+                "Initialization parameters are needed: call setTdlibParameters first",
+            )
+        assertEquals(TdlibErrorPolicy.Kind.EXPECTED_SILENT, kind)
+        assertFalse(TdlibErrorPolicy.shouldReport(kind))
+        assertFalse(TdlibErrorPolicy.shouldPopup(kind))
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "Initialization parameters are needed"),
+        )
+    }
+
+    @Test
     fun anotherAuthorizationQueryIsExpectedAndNotReported() {
         // Dec 26 2026 login wedge: each retry after the auth
         // timeout filed an ERROR report for this 400. Expected
@@ -218,6 +240,51 @@ class TdlibErrorPolicyTest {
         assertEquals(
             "Connection problem. Check your signal and try again.",
             TdlibErrorPolicy.formatUserError(0, "NETWORK_TIMEOUT"),
+        )
+    }
+
+    @Test
+    fun mappedUserErrorsAreExpectedAndNotReported() {
+        // Slice 1007 audit: formatUserError already maps these
+        // ordinary server answers to plain guidance, but classify
+        // left them UNEXPECTED, so the generic error branch filed
+        // a bug report for a wrong login code, a too-long message,
+        // an expired invite, and the like. Popup stays; report goes.
+        val messages =
+            listOf(
+                "PHONE_CODE_INVALID",
+                "PASSWORD_HASH_INVALID",
+                "SESSION_PASSWORD_NEEDED",
+                "USER_PRIVACY_RESTRICTED",
+                "PEER_FLOOD",
+                "CHAT_SEND_PHOTOS_FORBIDDEN",
+                "CHAT_WRITE_FORBIDDEN",
+                "MESSAGE_TOO_LONG",
+                "MESSAGE_EDIT_TIME_EXPIRED",
+                "INVITE_HASH_EXPIRED",
+                "USER_ALREADY_PARTICIPANT",
+                "CHANNELS_TOO_MUCH",
+                "PREMIUM_ACCOUNT_REQUIRED",
+                "FILE_REFERENCE_EXPIRED",
+                "USERNAME_INVALID",
+                // Slice 1008: blocked-by-user was the one mapped
+                // answer 1007 missed.
+                "USER_IS_BLOCKED",
+            )
+        for (message in messages) {
+            val kind = TdlibErrorPolicy.classify(400, message)
+            assertEquals(message, TdlibErrorPolicy.Kind.EXPECTED_USER, kind)
+            assertFalse(message, TdlibErrorPolicy.shouldReport(kind))
+        }
+        // The same phrase on a server-fault code, and an unmapped
+        // 400, still report.
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(500, "MESSAGE_TOO_LONG"),
+        )
+        assertEquals(
+            TdlibErrorPolicy.Kind.UNEXPECTED,
+            TdlibErrorPolicy.classify(400, "SOME_NEW_CODE"),
         )
     }
 

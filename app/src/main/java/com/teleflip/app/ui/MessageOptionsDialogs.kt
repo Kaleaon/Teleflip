@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.teleflip.app.R
 import com.teleflip.app.browser.MessageEntities
 import com.teleflip.app.browser.MessageEntity
@@ -15,9 +16,12 @@ import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.DocumentMediaPolicy
+import com.teleflip.app.model.ForwardJumpTarget
+import com.teleflip.app.model.ForwardNavigationPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageOptionsTitlePolicy
+import com.teleflip.app.model.MessageSharePolicy
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.QuoteChunk
 import com.teleflip.app.model.QuoteReplyPolicy
@@ -25,6 +29,8 @@ import com.teleflip.app.model.ReportChatPolicy
 import com.teleflip.app.model.UiText
 import com.teleflip.app.storage.McpStorage
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Compose-side host seams for [MessageOptionsDialogs]. */
 @Suppress("ComplexInterface")
@@ -50,7 +56,10 @@ interface MessageComposeHost {
 
     fun currentChat(): ChatModel?
 
-    fun openConversation(chat: ChatModel)
+    fun openConversation(
+        chat: ChatModel,
+        targetMessageId: Long? = null,
+    )
 }
 
 /** MCP-assist host seams for [MessageOptionsDialogs]. */
@@ -61,7 +70,7 @@ interface MessageAssistHost {
 
     fun summarize(msg: MessageModel)
 
-    fun hasLocalPhotoFile(msg: MessageModel): Boolean
+    suspend fun hasLocalPhotoFileAsync(msg: MessageModel): Boolean
 
     fun describeImage(msg: MessageModel)
 }
@@ -122,7 +131,11 @@ class MessageOptionsDialogs(
     private val hosts: MessageOptionsHosts,
     private val openDocument: (MessageModel) -> Unit = {},
     private val savedMessagesDialogs: (() -> SavedMessagesDialogs)? = null,
+    private val shareMessage: (MessageModel) -> Unit = {},
 ) {
+    private var menuOpenJob: Job? = null
+    private var resolvedPhotoCheck: ResolvedPhotoCheck? = null
+
     private fun addVoicePlaybackOptions(
         options: MutableList<MenuOption>,
         msg: MessageModel,
@@ -139,6 +152,11 @@ class MessageOptionsDialogs(
             },
         )
         options.add(
+            MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_1_25x)) {
+                hosts.media.setVoiceSpeed(msg, 1.25f)
+            },
+        )
+        options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_1_5x)) {
                 hosts.media.setVoiceSpeed(msg, 1.5f)
             },
@@ -151,7 +169,25 @@ class MessageOptionsDialogs(
     }
 
     fun showMessageOptionsMenu(msg: MessageModel) {
-        commitInputEngines()
+        val resolved = resolvedPhotoCheck?.takeIf { it.matches(msg) }
+        resolvedPhotoCheck = null
+        menuOpenJob?.cancel()
+        menuOpenJob = null
+        if (resolved == null) commitInputEngines()
+        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
+        val mcpConfig = McpStorage.getConfig(activity)
+        val mcpConfigured = McpConfig.isConfigured(mcpConfig)
+        if (resolved == null && needsAsyncPhotoCheck(msg, isProtectedViewOnce, mcpConfigured)) {
+            menuOpenJob =
+                activity.lifecycleScope.launch {
+                    val hasLocalPhoto = hosts.assist.hasLocalPhotoFileAsync(msg)
+                    menuOpenJob = null
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
+                    resolvedPhotoCheck = ResolvedPhotoCheck(msg.chatId, msg.id, msg.mediaFilePath, hasLocalPhoto)
+                    showMessageOptionsMenu(msg)
+                }
+            return
+        }
         val options = mutableListOf<MenuOption>()
 
         val isVoiceOrAudio = msg.mediaType in setOf(MediaType.VOICE, MediaType.AUDIO)
@@ -223,7 +259,7 @@ class MessageOptionsDialogs(
                 },
             )
         }
-        val isProtectedViewOnce = msg.isViewOnce || msg.isExpiredMedia
+        addForwardJumpOption(options, msg, telegramManager, hosts.compose, notify)
         if (msg.isOutbound) {
             if (msg.mediaType == MediaType.NONE && msg.text.isNotBlank()) {
                 options.add(
@@ -268,13 +304,7 @@ class MessageOptionsDialogs(
             )
         }
         val hasTextOrCaption = msg.text.isNotBlank() || msg.mediaCaption.isNotBlank()
-        val mcpConfig = McpStorage.getConfig(activity)
-        val mcpConfigured = McpConfig.isConfigured(mcpConfig)
-        val canDescribePhoto =
-            !isProtectedViewOnce &&
-                msg.mediaType == MediaType.PHOTO &&
-                mcpConfigured &&
-                hosts.assist.hasLocalPhotoFile(msg)
+        val canDescribePhoto = resolved?.hasLocalPhoto == true
         val assistVisibility =
             McpMessageAssistMenuPolicy.evaluate(
                 mcpConfig = mcpConfig,
@@ -287,6 +317,13 @@ class MessageOptionsDialogs(
             options.add(
                 MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_forward_message)) {
                     forwardSaveDialogs.showForwardDialog(msg)
+                },
+            )
+        }
+        if (MessageSharePolicy.canShare(msg)) {
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_share_message)) {
+                    shareMessage(msg)
                 },
             )
         }
@@ -469,8 +506,13 @@ class MessageOptionsDialogs(
 
         if (msg.mediaType == MediaType.LOCATION) {
             options.add(
-                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_organic_maps)) {
-                    LocationHelper.openInOrganicMaps(activity, msg.latitude, msg.longitude)
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_map_app)) {
+                    LocationHelper.openLocation(activity, msg.latitude, msg.longitude, msg.venueTitle, msg.venueAddress)
+                },
+            )
+            options.add(
+                MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_open_in_web_browser)) {
+                    LocationHelper.openLocationInBrowser(activity, msg.latitude, msg.longitude, msg.venueTitle, msg.venueAddress)
                 },
             )
             options.add(
@@ -659,6 +701,7 @@ class MessageOptionsDialogs(
                 saveMediaToDevice = forwardSaveDialogs::saveMessageToDevice,
                 deleteMessage = featureMenus::delete,
                 copyCaption = { caption -> MediaViewerActionsMenu.copyToClipboard(activity, caption, notify) },
+                shareMessage = shareMessage,
             )
         MediaViewerActionsMenu.show(activity, msg, dismissViewer, host, isButtonMode, onToggleButtonMode)
     }
@@ -688,6 +731,24 @@ class MessageOptionsDialogs(
     }
 
     private fun canShowReadInfo(msg: MessageModel): Boolean = canShowMessageReadInfo(msg, hosts.compose.currentChat()?.chatType)
+}
+
+private data class ResolvedPhotoCheck(
+    val chatId: Long,
+    val messageId: Long,
+    val mediaFilePath: String?,
+    val hasLocalPhoto: Boolean,
+) {
+    fun matches(msg: MessageModel): Boolean = chatId == msg.chatId && messageId == msg.id && mediaFilePath == msg.mediaFilePath
+}
+
+private fun needsAsyncPhotoCheck(
+    msg: MessageModel,
+    isProtectedViewOnce: Boolean,
+    mcpConfigured: Boolean,
+): Boolean {
+    if (isProtectedViewOnce || !mcpConfigured) return false
+    return msg.mediaType == MediaType.PHOTO && !msg.mediaFilePath.isNullOrBlank()
 }
 
 private fun showPinMessageOptions(
@@ -728,6 +789,40 @@ private fun canShowMessageReadInfo(
 ): Boolean {
     val isDelivered = msg.status == MessageStatus.SENT || msg.status == MessageStatus.READ
     return msg.isOutbound && isDelivered && (chatType == ChatType.GROUP || chatType == ChatType.DIRECT)
+}
+
+private fun addForwardJumpOption(
+    options: MutableList<MenuOption>,
+    msg: MessageModel,
+    telegramManager: TelegramManager,
+    composeHost: MessageComposeHost,
+    notify: (String, Boolean) -> Unit,
+) {
+    val target = ForwardNavigationPolicy.resolveTarget(msg) ?: return
+    val label =
+        when (target) {
+            is ForwardJumpTarget.Message ->
+                UiText.resource(R.string.menu_message_options_dialogs_jump_to_original_message)
+            is ForwardJumpTarget.Chat ->
+                UiText.resource(R.string.menu_message_options_dialogs_open_original_chat)
+            is ForwardJumpTarget.DirectUser ->
+                UiText.resource(
+                    R.string.menu_message_options_dialogs_message,
+                    msg.forwardedFrom.ifBlank { "User" },
+                )
+        }
+    options.add(
+        MenuOption(options.size + 1, label) {
+            navigateToForwardSource(
+                msg = msg,
+                telegramManager = telegramManager,
+                openConversation = { chat, targetMessageId ->
+                    composeHost.openConversation(chat, targetMessageId)
+                },
+                notify = notify,
+            )
+        },
+    )
 }
 
 private fun addTextAssistOptions(

@@ -102,6 +102,11 @@ class LiveMessageRetentionUpdateTest {
         return emptySequence()
     }
 
+    private fun anyMessageModelIterable(): Iterable<MessageModel> {
+        any<Iterable<MessageModel>>()
+        return emptyList()
+    }
+
     private fun tdPoll(
         pollId: Long,
         questionText: String,
@@ -214,6 +219,10 @@ class LiveMessageRetentionUpdateTest {
             saveCalls.incrementAndGet()
             invocation.callRealMethod()
         }.`when`(storeSpy).saveMessages(anyLong(), anyMessageSequence())
+        doAnswer { invocation ->
+            saveCalls.incrementAndGet()
+            invocation.callRealMethod()
+        }.`when`(storeSpy).saveMessageModels(anyLong(), anyMessageModelIterable())
 
         val manager =
             TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> storeSpy }).apply {
@@ -300,6 +309,10 @@ class LiveMessageRetentionUpdateTest {
             saveCalls.incrementAndGet()
             invocation.callRealMethod()
         }.`when`(storeSpy).saveMessages(anyLong(), anyMessageSequence())
+        doAnswer { invocation ->
+            saveCalls.incrementAndGet()
+            invocation.callRealMethod()
+        }.`when`(storeSpy).saveMessageModels(anyLong(), anyMessageModelIterable())
 
         val manager =
             TelegramManager(mockContext, chatCacheStoreFactory = { _, _ -> storeSpy }).apply {

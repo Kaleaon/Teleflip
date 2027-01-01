@@ -198,28 +198,22 @@ class BrowserLinkAnnouncer(
                 "current" to R.string.browser_state_current,
             )
 
+        /** Maximum accepted character length for raw `describe(i)` metadata payloads. */
+        internal const val MAX_METADATA_LENGTH = 2_048
+
         /**
          * Parses JSON (or a JSON-quoted string from `evaluateJavascript`)
-         * into [BrowserFocusMetadata], returning `null` for null/blank/invalid input.
+         * into [BrowserFocusMetadata], returning `null` for null/blank/oversized/invalid input.
          */
         fun parseMetadata(
             raw: String?,
             fallbackIndex: Int = -1,
         ): BrowserFocusMetadata? {
-            if (raw.isNullOrBlank()) return null
+            if (raw.isNullOrBlank() || raw.length > MAX_METADATA_LENGTH) return null
             val trimmed = raw.trim()
             if (trimmed == "null") return null
             return try {
-                val obj =
-                    when (val value = JSONTokener(trimmed).nextValue()) {
-                        is String -> {
-                            val inner = value.trim()
-                            if (inner.isEmpty() || inner == "null") return null
-                            JSONObject(inner)
-                        }
-                        is JSONObject -> value
-                        else -> return null
-                    }
+                val obj = parseMetadataObject(trimmed) ?: return null
                 val states = mutableListOf<String>()
                 val statesArray = obj.optJSONArray("states")
                 if (statesArray != null) {
@@ -241,6 +235,20 @@ class BrowserLinkAnnouncer(
                 null
             }
         }
+
+        private fun parseMetadataObject(trimmed: String): JSONObject? =
+            if (trimmed.startsWith('{')) {
+                JSONObject(trimmed)
+            } else {
+                when (val value = JSONTokener(trimmed).nextValue()) {
+                    is String -> {
+                        val inner = value.trim()
+                        if (inner.isEmpty() || inner == "null") null else JSONObject(inner)
+                    }
+                    is JSONObject -> value
+                    else -> null
+                }
+            }
 
         /**
          * Parses the result of `stepSpatialWithMetadata`: either a plain integer

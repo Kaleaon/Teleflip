@@ -9,6 +9,7 @@ import com.teleflip.app.model.ContactModel
 import com.teleflip.app.model.ContactsImportPolicy
 import com.teleflip.app.model.ListLoadErrorReason
 import com.teleflip.app.model.ListLoadOutcome
+import com.teleflip.app.model.TdlibErrorPolicy
 import com.teleflip.app.model.itemsOrEmpty
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -274,6 +275,53 @@ class ContactManagementFlow(
         return null
     }
 
+    // Slice 1020: a server error answer (FLOOD_WAIT and the like) is
+    // not an unexpected object. Expected answers log a warning only;
+    // only unexpected ones file a bug report, matching the generic
+    // TdApi.Error branch.
+    private fun reportImportContactsError(obj: TdApi.Error) {
+        val kind = TdlibErrorPolicy.classify(obj.code, obj.message)
+        if (TdlibErrorPolicy.shouldReport(kind)) {
+            com.teleflip.app.report.AdbReporter.reportError(
+                tag,
+                "ImportContacts failed [Code: ${obj.code}]: ${obj.message}",
+            )
+        } else {
+            com.teleflip.app.report.AdbReporter.reportWarning(
+                tag,
+                "ImportContacts failed [Code: ${obj.code}]: ${obj.message}",
+            )
+        }
+    }
+
+    private fun handleImportContactsResult(
+        obj: TdApi.Object,
+        fingerprintKey: String,
+        fingerprint: String,
+        importedCount: Int,
+        onComplete: ((Boolean, Int) -> Unit)?,
+    ) {
+        scope.launch(Dispatchers.Main) {
+            if (obj is TdApi.ImportedContacts) {
+                prefs.edit().putString(fingerprintKey, fingerprint).apply()
+                com.teleflip.app.report.AdbReporter.reportInfo(
+                    tag,
+                    "Successfully imported $importedCount contacts to Telegram",
+                )
+                loadContacts { onComplete?.invoke(true, importedCount) }
+            } else if (obj is TdApi.Error) {
+                reportImportContactsError(obj)
+                onComplete?.invoke(false, 0)
+            } else {
+                com.teleflip.app.report.AdbReporter.reportError(
+                    tag,
+                    "ImportContacts returned unexpected object: $obj",
+                )
+                onComplete?.invoke(false, 0)
+            }
+        }
+    }
+
     fun syncContacts(
         force: Boolean = false,
         onComplete: ((Boolean, Int) -> Unit)? = null,
@@ -353,22 +401,7 @@ class ContactManagementFlow(
                     return@launch
                 }
                 client.send(TdApi.ImportContacts(importedList.toTypedArray())) { obj ->
-                    scope.launch(Dispatchers.Main) {
-                        if (obj is TdApi.ImportedContacts) {
-                            prefs.edit().putString(fingerprintKey, fingerprint).apply()
-                            com.teleflip.app.report.AdbReporter.reportInfo(
-                                tag,
-                                "Successfully imported ${importedList.size} contacts to Telegram",
-                            )
-                            loadContacts { onComplete?.invoke(true, importedList.size) }
-                        } else {
-                            com.teleflip.app.report.AdbReporter.reportError(
-                                tag,
-                                "ImportContacts returned unexpected object: $obj",
-                            )
-                            onComplete?.invoke(false, 0)
-                        }
-                    }
+                    handleImportContactsResult(obj, fingerprintKey, fingerprint, importedList.size, onComplete)
                 }
             } catch (e: Exception) {
                 com.teleflip.app.report.AdbReporter.reportError(tag, "Error during phonebook contact sync", e)

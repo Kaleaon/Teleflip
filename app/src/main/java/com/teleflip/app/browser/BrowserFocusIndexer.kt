@@ -36,6 +36,18 @@ object BrowserFocusIndexer {
     /** Marker attribute applied to the currently focused link-jump element. */
     internal const val FOCUS_ATTR = "data-teleflip-focus"
 
+    /** Maximum length for accessible names and form labels returned across the JS bridge. */
+    internal const val MAX_LABEL_LENGTH = 256
+
+    /** Maximum length for each `<select>` option label returned across the JS bridge. */
+    internal const val MAX_OPTION_LABEL_LENGTH = 128
+
+    /** Maximum number of enabled `<select>` options serialized in `inspect(i)`. */
+    internal const val MAX_SELECT_OPTIONS = 200
+
+    /** Maximum character length for editable text values serialized in `inspect(i)`. */
+    internal const val MAX_TEXT_VALUE_LENGTH = 4_096
+
     /** CSS selector matching native interactive controls and ARIA interactive widgets. */
     internal const val INTERACTIVE_SELECTOR =
         "a[href], button, input, textarea, select, " +
@@ -248,99 +260,8 @@ object BrowserFocusIndexer {
           function resumeObserver() {
             return startObserver();
           }
-          function cleanLabelText(lbl) {
-            if (typeof lbl.cloneNode !== 'function') return (lbl.textContent || '').replace(/\s+/g, ' ').trim();
-            var clone = lbl.cloneNode(true);
-            var controls = clone.querySelectorAll ? clone.querySelectorAll('input, textarea, select, button') : [];
-            for (var c = 0; c < controls.length; c++) controls[c].remove();
-            return (clone.textContent || '').replace(/\s+/g, ' ').trim();
-          }
-          function associatedLabelText(el) {
-            if (el.labels && el.labels.length > 0) {
-              var lt = cleanLabelText(el.labels[0]);
-              if (lt) return lt;
-            }
-            if (el.id && typeof document.querySelector === 'function') {
-              var lbl = document.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
-              if (lbl) {
-                var txt = cleanLabelText(lbl);
-                if (txt) return txt;
-              }
-            }
-            var parentLabel = el.closest && el.closest('label');
-            if (parentLabel) {
-              var pt = cleanLabelText(parentLabel);
-              if (pt) return pt;
-            }
-            return '';
-          }
-          function labelFor(el) {
-            var aria = el.getAttribute && el.getAttribute('aria-label');
-            if (aria && aria.trim()) return aria.trim();
-            var assoc = associatedLabelText(el);
-            if (assoc) return assoc;
-            return (el.placeholder || el.name || el.title || '').trim();
-          }
+          $FORM_INSPECT_SCRIPT
           $FOCUS_SEMANTICS_SCRIPT
-          function inspect(i) {
-            var el = items[i];
-            if (!el) return null;
-            var tag = (el.tagName || '').toLowerCase();
-            var type = tag === 'input' ? ((el.getAttribute('type') || el.type || 'text').toLowerCase()) : '';
-            var kind = 'action';
-            var value = '';
-            var options = [];
-            var selectedIndex = -1;
-            var multiple = false;
-            var min = '';
-            var max = '';
-            var step = '';
-            if (tag === 'textarea') {
-              kind = 'textarea';
-              value = el.value || '';
-            } else if (tag === 'select') {
-              kind = 'select';
-              selectedIndex = el.selectedIndex;
-              multiple = Boolean(el.multiple);
-              value = el.value || '';
-              for (var j = 0; j < el.options.length; j++) {
-                var opt = el.options[j];
-                if (!opt.disabled) {
-                  var isSelected = opt.selected != null ? Boolean(opt.selected) : j === el.selectedIndex;
-                  options.push({
-                    index: j,
-                    label: (opt.textContent || opt.label || opt.value || '').trim(),
-                    selected: isSelected
-                  });
-                }
-              }
-            } else if (tag === 'input') {
-              if (!actionTypes[type]) {
-                kind = 'text';
-                value = el.value || '';
-                min = (el.getAttribute && el.getAttribute('min')) || '';
-                max = (el.getAttribute && el.getAttribute('max')) || '';
-                step = (el.getAttribute && el.getAttribute('step')) || '';
-              }
-            } else if (isEditable(el)) {
-              kind = 'contenteditable';
-              value = el.innerText || el.textContent || '';
-            }
-            var targetToken = pinTarget(el);
-            return JSON.stringify({
-              kind: kind,
-              inputType: type,
-              label: labelFor(el),
-              value: value,
-              selectedIndex: selectedIndex,
-              multiple: multiple,
-              min: min,
-              max: max,
-              step: step,
-              targetToken: targetToken,
-              options: options
-            });
-          }
           function fireEvents(el, types) {
             for (var t = 0; t < types.length; t++) {
               var ev;
@@ -873,6 +794,160 @@ private const val READER_MODE_SCRIPT =
     })();
     """
 
+private const val FORM_INSPECT_SCRIPT =
+    """
+          var MAX_LABEL_LEN = ${BrowserFocusIndexer.MAX_LABEL_LENGTH};
+          var MAX_OPTION_LABEL_LEN = ${BrowserFocusIndexer.MAX_OPTION_LABEL_LENGTH};
+          var MAX_SELECT_OPTIONS = ${BrowserFocusIndexer.MAX_SELECT_OPTIONS};
+          var MAX_VALUE_LEN = ${BrowserFocusIndexer.MAX_TEXT_VALUE_LENGTH};
+          function truncateText(raw, maxLen) {
+            if (raw == null) return '';
+            var s = String(raw);
+            var rawCap = maxLen * 4;
+            if (s.length > rawCap) s = s.slice(0, rawCap);
+            s = s.replace(/\s+/g, ' ').trim();
+            return s.length > maxLen ? s.slice(0, maxLen) : s;
+          }
+          function cleanLabelText(lbl) {
+            if (typeof lbl.cloneNode !== 'function') return truncateText(lbl.textContent, MAX_LABEL_LEN);
+            var clone = lbl.cloneNode(true);
+            var controls = clone.querySelectorAll ? clone.querySelectorAll('input, textarea, select, button') : [];
+            for (var c = 0; c < controls.length; c++) controls[c].remove();
+            return truncateText(clone.textContent, MAX_LABEL_LEN);
+          }
+          function associatedLabelText(el) {
+            if (el.labels && el.labels.length > 0) {
+              var lt = cleanLabelText(el.labels[0]);
+              if (lt) return lt;
+            }
+            if (el.id && typeof document.querySelector === 'function') {
+              var lbl = document.querySelector('label[for="' + el.id.replace(/"/g, '\\"') + '"]');
+              if (lbl) {
+                var txt = cleanLabelText(lbl);
+                if (txt) return txt;
+              }
+            }
+            var parentLabel = el.closest && el.closest('label');
+            if (parentLabel) {
+              var pt = cleanLabelText(parentLabel);
+              if (pt) return pt;
+            }
+            return '';
+          }
+          function labelFor(el) {
+            var aria = el.getAttribute && el.getAttribute('aria-label');
+            var ariaText = truncateText(aria, MAX_LABEL_LEN);
+            if (ariaText) return ariaText;
+            var assoc = associatedLabelText(el);
+            if (assoc) return truncateText(assoc, MAX_LABEL_LEN);
+            return truncateText(el.placeholder || el.name || el.title || '', MAX_LABEL_LEN);
+          }
+          function inspect(i) {
+            var el = items[i];
+            if (!el) return null;
+            var tag = (el.tagName || '').toLowerCase();
+            var type = tag === 'input' ? ((el.getAttribute('type') || el.type || 'text').toLowerCase()) : '';
+            var kind = 'action';
+            var value = '';
+            var options = [];
+            var selectedIndex = -1;
+            var multiple = false;
+            var min = '';
+            var max = '';
+            var step = '';
+            if (tag === 'textarea') {
+              var rawAreaVal = el.value || '';
+              if (rawAreaVal.length <= MAX_VALUE_LEN) {
+                kind = 'textarea';
+                value = rawAreaVal;
+              }
+            } else if (tag === 'select') {
+              kind = 'select';
+              selectedIndex = el.selectedIndex;
+              multiple = Boolean(el.multiple);
+              var rawSelectVal = el.value || '';
+              value = rawSelectVal.length > MAX_LABEL_LEN ? rawSelectVal.slice(0, MAX_LABEL_LEN) : rawSelectVal;
+              var elOptions = el.options || [];
+              var enabledIndices = [];
+              var selectedEnabledPos = -1;
+              for (var j = 0; j < elOptions.length; j++) {
+                var opt = elOptions[j];
+                if (!opt.disabled) {
+                  if (multiple && enabledIndices.length >= MAX_SELECT_OPTIONS) {
+                    kind = 'action';
+                    value = '';
+                    selectedIndex = -1;
+                    multiple = false;
+                    enabledIndices = [];
+                    break;
+                  }
+                  var isSelected = opt.selected != null ? Boolean(opt.selected) : j === el.selectedIndex;
+                  if (isSelected && selectedEnabledPos === -1) {
+                    selectedEnabledPos = enabledIndices.length;
+                  }
+                  enabledIndices.push(j);
+                }
+              }
+              if (kind === 'select') {
+                var totalEnabled = enabledIndices.length;
+                var winStart = 0;
+                var winEnd = totalEnabled;
+                if (totalEnabled > MAX_SELECT_OPTIONS) {
+                  var center = selectedEnabledPos >= 0 ? selectedEnabledPos : 0;
+                  winStart = center - (MAX_SELECT_OPTIONS >> 1);
+                  if (winStart < 0) winStart = 0;
+                  winEnd = winStart + MAX_SELECT_OPTIONS;
+                  if (winEnd > totalEnabled) {
+                    winEnd = totalEnabled;
+                    winStart = winEnd - MAX_SELECT_OPTIONS;
+                  }
+                }
+                for (var w = winStart; w < winEnd; w++) {
+                  var domIdx = enabledIndices[w];
+                  var wOpt = elOptions[domIdx];
+                  var wSelected = wOpt.selected != null ? Boolean(wOpt.selected) : domIdx === el.selectedIndex;
+                  options.push({
+                    index: domIdx,
+                    label: truncateText(wOpt.textContent || wOpt.label || wOpt.value || '', MAX_OPTION_LABEL_LEN),
+                    selected: wSelected
+                  });
+                }
+              }
+            } else if (tag === 'input') {
+              if (!actionTypes[type]) {
+                var rawInputVal = el.value || '';
+                if (rawInputVal.length <= MAX_VALUE_LEN) {
+                  kind = 'text';
+                  value = rawInputVal;
+                  min = truncateText((el.getAttribute && el.getAttribute('min')) || '', MAX_OPTION_LABEL_LEN);
+                  max = truncateText((el.getAttribute && el.getAttribute('max')) || '', MAX_OPTION_LABEL_LEN);
+                  step = truncateText((el.getAttribute && el.getAttribute('step')) || '', MAX_OPTION_LABEL_LEN);
+                }
+              }
+            } else if (isEditable(el)) {
+              var rawEditVal = el.innerText || el.textContent || '';
+              if (rawEditVal.length <= MAX_VALUE_LEN) {
+                kind = 'contenteditable';
+                value = rawEditVal;
+              }
+            }
+            var targetToken = pinTarget(el);
+            return {
+              kind: kind,
+              inputType: type,
+              label: labelFor(el),
+              value: value,
+              selectedIndex: selectedIndex,
+              multiple: multiple,
+              min: min,
+              max: max,
+              step: step,
+              targetToken: targetToken,
+              options: options
+            };
+          }
+    """
+
 private const val FOCUS_SEMANTICS_SCRIPT =
     """
           function accessibleName(el) {
@@ -882,41 +957,46 @@ private const val FOCUS_SEMANTICS_SCRIPT =
             if (labelledBy && labelledBy.trim() && typeof document.getElementById === 'function') {
               var ids = labelledBy.trim().split(/\s+/);
               var parts = [];
-              for (var k = 0; k < ids.length; k++) {
+              var totalLen = 0;
+              for (var k = 0; k < ids.length && totalLen < MAX_LABEL_LEN; k++) {
                 var ref = document.getElementById(ids[k]);
                 if (ref) {
-                  var rt = (ref.textContent || '').replace(/\s+/g, ' ').trim();
-                  if (rt) parts.push(rt);
+                  var rt = truncateText(ref.textContent, MAX_LABEL_LEN);
+                  if (rt) {
+                    parts.push(rt);
+                    totalLen += rt.length + 1;
+                  }
                 }
               }
-              if (parts.length) return parts.join(' ');
+              if (parts.length) return truncateText(parts.join(' '), MAX_LABEL_LEN);
             }
             var aria = el.getAttribute && el.getAttribute('aria-label');
-            if (aria && aria.trim()) return aria.trim();
+            var ariaText = truncateText(aria, MAX_LABEL_LEN);
+            if (ariaText) return ariaText;
             var assoc = associatedLabelText(el);
-            if (assoc) return assoc;
+            if (assoc) return truncateText(assoc, MAX_LABEL_LEN);
             if (tag === 'input' && type === 'image') {
-              var imgAlt = ((el.getAttribute && el.getAttribute('alt')) || el.alt || '').trim();
+              var imgAlt = truncateText((el.getAttribute && el.getAttribute('alt')) || el.alt || '', MAX_LABEL_LEN);
               if (imgAlt) return imgAlt;
             }
             if (typeof el.querySelector === 'function') {
               var img = el.querySelector('img[alt]');
               if (img) {
-                var innerAlt = ((img.getAttribute && img.getAttribute('alt')) || img.alt || '').trim();
+                var innerAlt = truncateText((img.getAttribute && img.getAttribute('alt')) || img.alt || '', MAX_LABEL_LEN);
                 if (innerAlt) return innerAlt;
               }
             }
             if (tag !== 'input' && tag !== 'select' && tag !== 'textarea') {
-              var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+              var txt = truncateText(el.textContent, MAX_LABEL_LEN);
               if (txt) return txt;
             }
             if ((tag === 'input' && type !== 'password' && type !== 'hidden') || tag === 'textarea') {
-              var val = (el.value || '').trim();
+              var val = truncateText(el.value, MAX_LABEL_LEN);
               if (val) return val;
             }
-            var title = ((el.getAttribute && el.getAttribute('title')) || el.title || '').trim();
+            var title = truncateText((el.getAttribute && el.getAttribute('title')) || el.title || '', MAX_LABEL_LEN);
             if (title) return title;
-            return ((el.getAttribute && el.getAttribute('placeholder')) || el.placeholder || '').trim();
+            return truncateText((el.getAttribute && el.getAttribute('placeholder')) || el.placeholder || '', MAX_LABEL_LEN);
           }
           function computeRole(el) {
             var explicit = ((el.getAttribute && el.getAttribute('role')) || '').trim().toLowerCase();
@@ -963,7 +1043,7 @@ private const val FOCUS_SEMANTICS_SCRIPT =
           function describe(i) {
             var el = items[i];
             if (!el) return null;
-            return JSON.stringify({ index: i, name: accessibleName(el), role: computeRole(el), states: computeStates(el) });
+            return { index: i, name: accessibleName(el), role: computeRole(el), states: computeStates(el) };
           }
     """
 
