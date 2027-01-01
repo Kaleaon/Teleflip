@@ -386,6 +386,28 @@ class StorageManagerTest {
     }
 
     @Test
+    fun testDetectorSwapInvalidatesFreshNullCache() {
+        // Regression (CI #3274): a fresh null published under
+        // the previous detector/clock (a delayed warm refresh
+        // landing after setUp) was served to the next reader
+        // even after the detector was swapped, so cold populate
+        // read null instead of the new detector's directory.
+        // Swapping the detector must drop the entry outright;
+        // no explicit invalidateCache() here on purpose.
+        val nowMs = 60_000L
+        StorageManager.timeProvider = { nowMs }
+        val fakeSdDir = File(context.cacheDir, "fake_sd_swap_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            StorageManager.sdCardDetector = { null }
+            assertEquals(null, StorageManager.detectSdCardDirectory(context, forceRefresh = false))
+            StorageManager.sdCardDetector = { fakeSdDir }
+            assertEquals(fakeSdDir, StorageManager.detectSdCardDirectory(context, forceRefresh = false))
+        } finally {
+            fakeSdDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun testFutureStampedSdCardCacheRedetectsSynchronously() {
         // Regression (CI #2417): a cache entry stamped ahead of
         // the current clock has negative age and was served as

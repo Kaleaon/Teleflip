@@ -113,7 +113,25 @@ object StorageManager {
 
     internal var sdRefreshDispatcher: CoroutineDispatcher = Dispatchers.IO
 
+    // A cache entry is only valid for the detector and clock
+    // that produced it. Swapping either hook (tests do; prod
+    // never does) must drop the entry and generation-block any
+    // background refresh scheduled before the swap, or a fresh
+    // null published under the old hooks hides the new
+    // detector's result until TTL expiry (CI #3274: cold
+    // populate read a null a delayed warm refresh had just
+    // published under the pre-swap detector and fake clock).
+    private fun invalidateSdCardCacheForHookSwap() {
+        sdCacheGeneration.incrementAndGet()
+        sdCardCache = null
+        sdRefreshInFlight.set(false)
+    }
+
     internal var sdCardDetector: (Context) -> File? = ::performSdCardDetection
+        set(value) {
+            field = value
+            invalidateSdCardCacheForHookSwap()
+        }
 
     private val internalFilesDirCache = ConcurrentHashMap<Int, File>()
     private val sdFilesDirCache = ConcurrentHashMap<Int, CachedFilesDir>()
@@ -122,6 +140,10 @@ object StorageManager {
     private val fallbackCachePruneScheduled = AtomicBoolean(false)
 
     internal var timeProvider: () -> Long = System::currentTimeMillis
+        set(value) {
+            field = value
+            invalidateSdCardCacheForHookSwap()
+        }
 
     @Synchronized
     fun invalidateCache() {
