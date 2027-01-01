@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.view.KeyEvent
@@ -24,16 +26,25 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * Displays the signed-in user's personal `https://t.me/<username>` QR code
- * with a high-contrast white quiet zone, or guides the user to [EditProfileDialog]
- * when no username is set.
+ * Displays a `https://t.me/<username>` QR code with a high-contrast white quiet zone
+ * for either an explicit [targetProfile] (with a Copy Link softkey) or the signed-in
+ * user (observing [TelegramManager.currentUser] with an Edit Profile softkey).
  */
 class ProfileQrDialog(
     context: Context,
     private val telegramManager: TelegramManager,
-    private val onOpenEditProfile: () -> Unit,
+    private val targetProfile: Target? = null,
+    private val onCopyLink: ((String) -> Unit)? = null,
+    private val onOpenEditProfile: () -> Unit = {},
 ) : BaseDialog(context) {
+    data class Target(
+        val displayName: String,
+        val shareUrl: String,
+    )
+
     internal lateinit var scrollView: ScrollView
+    private lateinit var tvTitle: TextView
+    private lateinit var tvHint: TextView
     private lateinit var layoutReady: View
     private lateinit var layoutEmpty: View
     internal lateinit var ivQrCode: ImageView
@@ -51,6 +62,8 @@ class ProfileQrDialog(
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
         scrollView = findViewById(R.id.scroll_profile_qr)
+        tvTitle = findViewById(R.id.tv_profile_qr_title)
+        tvHint = findViewById(R.id.tv_profile_qr_hint)
         layoutReady = findViewById(R.id.layout_profile_qr_ready)
         layoutEmpty = findViewById(R.id.layout_profile_qr_empty)
         ivQrCode = findViewById(R.id.iv_profile_qr)
@@ -66,15 +79,52 @@ class ProfileQrDialog(
 
         btnEditProfile.setOnClickListener { openEditProfile() }
 
-        renderProfile(telegramManager.currentUser.value)
-        if (telegramManager.currentUser.value == null) {
-            telegramManager.loadCurrentUser()
-        }
-        dialogScope.launch {
-            telegramManager.currentUser.collectLatest { profile ->
-                renderProfile(profile)
+        val target = targetProfile
+        if (target != null) {
+            renderTargetProfile(target)
+        } else {
+            renderProfile(telegramManager.currentUser.value)
+            if (telegramManager.currentUser.value == null) {
+                telegramManager.loadCurrentUser()
+            }
+            dialogScope.launch {
+                telegramManager.currentUser.collectLatest { profile ->
+                    renderProfile(profile)
+                }
             }
         }
+    }
+
+    private fun renderTargetProfile(target: Target) {
+        tvTitle.setText(R.string.ui_profile_qr_title)
+        tvHint.setText(R.string.ui_profile_qr_instruction)
+        val url = ContactsFilterPolicy.profileQrUrl(target.shareUrl) ?: target.shareUrl.trim()
+        layoutEmpty.visibility = View.GONE
+        layoutReady.visibility = View.VISIBLE
+        tvName.text = target.displayName.trim().ifBlank { url }
+        tvLink.text = url
+        setupSoftkeys(
+            left = context.getString(R.string.ui_profile_qr_copy_link),
+            center = "",
+            right = "Back",
+            onLeft = { copyShareLink(url) },
+            onCenter = null,
+            onRight = { dismiss() },
+        )
+        if (url.isNotEmpty() && url != lastRenderedUrl) {
+            lastRenderedUrl = url
+            generateQrBitmap(url)
+        }
+        scrollView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        resetDpadScroll()
+        scrollView.requestFocus()
+    }
+
+    private fun copyShareLink(url: String) {
+        if (url.isBlank()) return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Share Link", url))
+        onCopyLink?.invoke(url)
     }
 
     private fun renderProfile(profile: UserProfileModel?) {
