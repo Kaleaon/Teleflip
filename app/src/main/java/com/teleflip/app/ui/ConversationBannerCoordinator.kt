@@ -10,6 +10,7 @@ import java.util.Locale
 
 /** Fixed priority order for top conversation notices inside `layout_top_banner_slot`. */
 enum class TopBannerSlot {
+    VOICE_CHAT,
     CHAT_ACTION,
     SAVED_FILTER,
     TRANSLATION,
@@ -54,6 +55,7 @@ class ConversationBannerViews(
     val tvSlowModeBannerText: () -> TextView?,
     val layoutPaidMessageBanner: () -> View?,
     val tvPaidMessageBannerText: () -> TextView?,
+    val layoutVoiceChatBanner: () -> View? = { null },
 )
 
 /** Host callbacks and viewport metrics for [ConversationBannerCoordinator]. */
@@ -274,6 +276,7 @@ class ConversationBannerCoordinator(
         val shown = if (topSlotCollapsedForLandscape) null else selectedTopSlot?.takeIf { it in activeTopSlots } ?: ordered.firstOrNull()
         selectedTopSlot = ordered.firstOrNull()?.let { shown ?: it }
 
+        views.layoutVoiceChatBanner()?.visibility = if (shown == TopBannerSlot.VOICE_CHAT) View.VISIBLE else View.GONE
         views.layoutChatActionBanner()?.visibility = if (shown == TopBannerSlot.CHAT_ACTION) View.VISIBLE else View.GONE
         views.layoutSavedFilterBanner()?.visibility = if (shown == TopBannerSlot.SAVED_FILTER) View.VISIBLE else View.GONE
         views.layoutTranslationBanner()?.visibility = if (shown == TopBannerSlot.TRANSLATION) View.VISIBLE else View.GONE
@@ -308,6 +311,7 @@ class ConversationBannerCoordinator(
     private fun focusTopSlotView(slot: TopBannerSlot): Boolean {
         host.clearFocusedMessageId()
         return when (slot) {
+            TopBannerSlot.VOICE_CHAT -> requestFocusSafe(views.layoutVoiceChatBanner())
             TopBannerSlot.CHAT_ACTION -> host.focusChatActionPrimary()
             TopBannerSlot.SAVED_FILTER -> requestFocusSafe(views.layoutSavedFilterBanner())
             TopBannerSlot.TRANSLATION -> requestFocusSafe(views.layoutTranslationBanner())
@@ -318,6 +322,7 @@ class ConversationBannerCoordinator(
     private fun isFocusInsideTopBanner(slot: TopBannerSlot): Boolean {
         val focused = host.currentFocus()
         return when (slot) {
+            TopBannerSlot.VOICE_CHAT -> views.layoutVoiceChatBanner()?.hasFocus() == true
             TopBannerSlot.CHAT_ACTION -> {
                 val container = views.layoutChatActionBanner()
                 container?.hasFocus() == true || (focused != null && isDescendantOf(focused, container))

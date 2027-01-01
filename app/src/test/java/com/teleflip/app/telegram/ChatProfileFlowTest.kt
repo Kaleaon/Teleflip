@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.model.BlockedChatLabel
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatProfile
@@ -412,5 +413,170 @@ class ChatProfileFlowTest {
 
             assertNotNull(loaded)
             assertTrue(loaded?.profilePhotos.orEmpty().isEmpty())
+        }
+
+    @Test
+    fun loadChatProfile_directUser_extractsGroupInCommonCount() =
+        runTest(testDispatcher) {
+            val chatId = 204L
+            val userId = 604L
+            val chatMap =
+                mutableMapOf(
+                    chatId to testChatModel(id = chatId, title = "Shared Friend", chatType = ChatType.DIRECT),
+                )
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = chatId
+                                title = "Shared Friend"
+                                type = TdApi.ChatTypePrivate(userId)
+                            }
+                        is TdApi.GetUser -> TdApi.User().apply { id = userId }
+                        is TdApi.GetUserFullInfo ->
+                            TdApi.UserFullInfo().apply {
+                                groupInCommonCount = 3
+                            }
+                        is TdApi.GetUserProfilePhotos -> TdApi.ChatPhotos(0, emptyArray())
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var loaded: ChatProfile? = null
+            flow.loadChatProfile(chatId) { loaded = it }
+            advanceUntilIdle()
+
+            assertNotNull(loaded)
+            assertEquals(3, loaded?.groupInCommonCount)
+        }
+
+    @Test
+    fun loadGroupsInCommon_usesCachedChatsAndFallsBackToGetChat() =
+        runTest(testDispatcher) {
+            val userId = 701L
+            val cachedGroupId = -10010L
+            val uncachedGroupId = -10020L
+            val missingGroupId = -10030L
+            var capturedQuery: TdApi.GetGroupsInCommon? = null
+            val getChatCalls = mutableListOf<Long>()
+
+            val cachedGroup = testChatModel(id = cachedGroupId, title = "Flip Phone Devs", chatType = ChatType.GROUP)
+            val chatMap = mutableMapOf(cachedGroupId to cachedGroup)
+
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetGroupsInCommon -> {
+                            capturedQuery = fn
+                            TdApi.Chats(3, longArrayOf(cachedGroupId, uncachedGroupId, missingGroupId))
+                        }
+                        is TdApi.GetChat -> {
+                            getChatCalls.add(fn.chatId)
+                            if (fn.chatId == uncachedGroupId) {
+                                TdApi.Chat().apply {
+                                    id = uncachedGroupId
+                                    title = "Weekend Hikers"
+                                    type = TdApi.ChatTypeSupergroup(99L, false)
+                                    unreadCount = 4
+                                }
+                            } else {
+                                TdApi.Error(404, "Chat not found")
+                            }
+                        }
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var resultChats: List<ChatModel>? = null
+            var resultError: String? = "sentinel"
+            flow.loadGroupsInCommon(userId = userId, offsetChatId = 5L, limit = 50) { chats, err ->
+                resultChats = chats
+                resultError = err
+            }
+            advanceUntilIdle()
+
+            assertNotNull(capturedQuery)
+            assertEquals(userId, capturedQuery?.userId)
+            assertEquals(5L, capturedQuery?.offsetChatId)
+            assertEquals(50, capturedQuery?.limit)
+            assertEquals(listOf(uncachedGroupId, missingGroupId), getChatCalls)
+            assertEquals(null, resultError)
+            assertEquals(2, resultChats?.size)
+            assertEquals(cachedGroup, resultChats?.get(0))
+            assertEquals(uncachedGroupId, resultChats?.get(1)?.id)
+            assertEquals("Weekend Hikers", resultChats?.get(1)?.title)
+            assertEquals(ChatType.GROUP, resultChats?.get(1)?.chatType)
+            assertEquals("WH", resultChats?.get(1)?.avatarLetters)
+            assertEquals(4, resultChats?.get(1)?.unreadCount)
+        }
+
+    @Test
+    fun loadGroupsInCommon_tdError_returnsEmptyListAndErrorMessage() =
+        runTest(testDispatcher) {
+            val flow =
+                createFlow(this, mutableMapOf()) { fn ->
+                    when (fn) {
+                        is TdApi.GetGroupsInCommon -> TdApi.Error(400, "USER_ID_INVALID")
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var resultChats: List<ChatModel>? = null
+            var resultError: String? = null
+            flow.loadGroupsInCommon(userId = 702L) { chats, err ->
+                resultChats = chats
+                resultError = err
+            }
+            advanceUntilIdle()
+
+            assertTrue(resultChats.orEmpty().isEmpty())
+            assertEquals("USER_ID_INVALID", resultError)
+        }
+
+    @Test
+    fun loadChatProfile_populatesBlockListStateFromTdChat() =
+        runTest(testDispatcher) {
+            val blockedMainId = 801L
+            val blockedStoriesId = 802L
+            val unblockedId = 803L
+            val chatMap =
+                mutableMapOf(
+                    blockedMainId to testChatModel(id = blockedMainId, title = "Blocked User", chatType = ChatType.DIRECT),
+                    blockedStoriesId to testChatModel(id = blockedStoriesId, title = "Stories User", chatType = ChatType.DIRECT),
+                    unblockedId to testChatModel(id = unblockedId, title = "Normal User", chatType = ChatType.DIRECT),
+                )
+            val flow =
+                createFlow(this, chatMap) { fn ->
+                    when (fn) {
+                        is TdApi.GetChat ->
+                            TdApi.Chat().apply {
+                                id = fn.chatId
+                                title = chatMap[fn.chatId]?.title ?: "User"
+                                type = TdApi.ChatTypePrivate(fn.chatId)
+                                blockList =
+                                    when (fn.chatId) {
+                                        blockedMainId -> TdApi.BlockListMain()
+                                        blockedStoriesId -> TdApi.BlockListStories()
+                                        else -> null
+                                    }
+                            }
+                        is TdApi.GetUser -> TdApi.User().apply { id = fn.userId }
+                        is TdApi.GetUserFullInfo -> TdApi.UserFullInfo()
+                        else -> TdApi.Ok()
+                    }
+                }
+
+            var mainProfile: ChatProfile? = null
+            var storiesProfile: ChatProfile? = null
+            var normalProfile: ChatProfile? = null
+            flow.loadChatProfile(blockedMainId) { mainProfile = it }
+            flow.loadChatProfile(blockedStoriesId) { storiesProfile = it }
+            flow.loadChatProfile(unblockedId) { normalProfile = it }
+            advanceUntilIdle()
+
+            assertEquals(BlockedChatLabel.MAIN, mainProfile?.blockListState)
+            assertEquals(BlockedChatLabel.STORIES, storiesProfile?.blockListState)
+            assertEquals(BlockedChatLabel.NONE, normalProfile?.blockListState)
         }
 }

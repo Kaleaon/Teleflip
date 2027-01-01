@@ -537,7 +537,7 @@ class SettingsSoftkeyFocusTest {
         assertEquals("Toggle", tvCenter.text.toString())
         assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
         assertEquals(R.id.btn_telegram_privacy, btnArchiveMute.nextFocusUpId)
-        assertEquals(R.id.btn_account_ttl, btnArchiveMute.nextFocusDownId)
+        assertEquals(R.id.btn_keep_unmuted_archived, btnArchiveMute.nextFocusDownId)
 
         val labelBefore = btnArchiveMute.text.toString()
         btnArchiveMute.performClick()
@@ -546,6 +546,48 @@ class SettingsSoftkeyFocusTest {
         assertEquals(Screen.SETTINGS, activity.currentScreen)
         assertEquals(labelBefore, btnArchiveMute.text.toString())
         assertTrue("Focus must remain on btn_archive_mute_non_contacts after click", btnArchiveMute.hasFocus())
+    }
+
+    @Test
+    fun testKeepArchivedButtonsShowToggleSoftkeyFocusChainAndPreserveFocusOnError() {
+        val activity = openSettingsActivity()
+        openCategory(activity, SettingsCategory.PRIVACY_SECURITY)
+        val btnKeepUnmuted = activity.findViewById<Button>(R.id.btn_keep_unmuted_archived)
+        val btnKeepFolderChats = activity.findViewById<Button>(R.id.btn_keep_folder_chats_archived)
+        val btnDefaultAutoDelete = activity.findViewById<Button>(R.id.btn_default_auto_delete)
+        val btnAccountTtl = activity.findViewById<Button>(R.id.btn_account_ttl)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertTrue(btnKeepUnmuted.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Toggle", tvCenter.text.toString())
+        assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
+        assertEquals(R.id.btn_archive_mute_non_contacts, btnKeepUnmuted.nextFocusUpId)
+        assertEquals(R.id.btn_keep_folder_chats_archived, btnKeepUnmuted.nextFocusDownId)
+
+        val unmutedLabelBefore = btnKeepUnmuted.text.toString()
+        btnKeepUnmuted.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(unmutedLabelBefore, btnKeepUnmuted.text.toString())
+        assertTrue("Focus must remain on btn_keep_unmuted_archived after click", btnKeepUnmuted.hasFocus())
+
+        assertTrue(btnKeepFolderChats.requestFocus())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Toggle", tvCenter.text.toString())
+        assertEquals("Toggle softkey", tvCenter.contentDescription.toString())
+        assertEquals(R.id.btn_keep_unmuted_archived, btnKeepFolderChats.nextFocusUpId)
+        assertEquals(R.id.btn_default_auto_delete, btnKeepFolderChats.nextFocusDownId)
+        assertEquals(R.id.btn_keep_folder_chats_archived, btnDefaultAutoDelete.nextFocusUpId)
+        assertEquals(R.id.btn_account_ttl, btnDefaultAutoDelete.nextFocusDownId)
+        assertEquals(R.id.btn_default_auto_delete, btnAccountTtl.nextFocusUpId)
+
+        val folderLabelBefore = btnKeepFolderChats.text.toString()
+        btnKeepFolderChats.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.SETTINGS, activity.currentScreen)
+        assertEquals(folderLabelBefore, btnKeepFolderChats.text.toString())
+        assertTrue("Focus must remain on btn_keep_folder_chats_archived after click", btnKeepFolderChats.hasFocus())
     }
 
     @Test
@@ -682,6 +724,9 @@ private fun expectedCategoryControls(
                 activity,
                 R.id.btn_telegram_privacy,
                 R.id.btn_archive_mute_non_contacts,
+                R.id.btn_keep_unmuted_archived,
+                R.id.btn_keep_folder_chats_archived,
+                R.id.btn_default_auto_delete,
                 R.id.btn_account_ttl,
                 R.id.btn_two_step,
                 R.id.btn_active_sessions,
@@ -701,6 +746,7 @@ private fun expectedCategoryControls(
                 R.id.btn_keypad_timeout,
                 R.id.btn_undo_timeout,
                 R.id.btn_quick_reaction,
+                R.id.btn_link_routing,
                 R.id.btn_single_key_shortcuts,
                 R.id.btn_keypad,
             )

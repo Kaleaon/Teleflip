@@ -98,6 +98,7 @@ class ConversationDpadFlow(
             R.id.btn_in_chat_search_list,
             R.id.btn_in_chat_search_close,
             -> handleInChatSearchBannerDpad(keyCode, focused, count)
+            R.id.layout_voice_chat_banner,
             R.id.layout_translation_banner,
             R.id.layout_pinned_banner,
             R.id.layout_saved_filter_banner,
@@ -386,7 +387,7 @@ class ConversationDpadFlow(
     private fun messageInlineFocusTargets(vh: RecyclerView.ViewHolder): List<View> =
         buildList {
             add(vh.itemView)
-            listOf(R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
+            listOf(R.id.tv_forwarded_header, R.id.tv_reply_quote, R.id.btn_transcribe, R.id.tv_reactions).forEach { id ->
                 val child = vh.itemView.findViewById<View>(id)
                 if (isViewVisible(child) && child?.isFocusable == true) {
                     add(child)

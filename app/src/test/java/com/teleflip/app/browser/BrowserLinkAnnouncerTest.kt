@@ -50,6 +50,27 @@ class BrowserLinkAnnouncerTest {
             )
         assertEquals(5, idx)
         assertEquals(BrowserFocusMetadata(5, "Menu", "button", listOf("collapsed")), meta)
+
+        val (singleIdx, singleMeta) =
+            BrowserLinkAnnouncer.parseStepSpatialResult(
+                """{"index":7,"name":"Settings","role":"link","states":["current"]}""",
+            )
+        assertEquals(7, singleIdx)
+        assertEquals(BrowserFocusMetadata(7, "Settings", "link", listOf("current")), singleMeta)
+    }
+
+    @Test
+    fun parseMetadataRejectsOversizedPayloadsAbove2048Chars() {
+        val huge100k = """{"index":0,"name":"${"a".repeat(100 * 1024)}","role":"link","states":[]}"""
+        assertNull(BrowserLinkAnnouncer.parseMetadata(huge100k))
+
+        val justOver = """{"index":0,"name":"${"b".repeat(BrowserLinkAnnouncer.MAX_METADATA_LENGTH)}","role":"link","states":[]}"""
+        assertNull(BrowserLinkAnnouncer.parseMetadata(justOver))
+
+        val boundedName = "c".repeat(BrowserFocusIndexer.MAX_LABEL_LENGTH)
+        val bounded = """{"index":3,"name":"$boundedName","role":"button","states":["expanded"]}"""
+        val parsed = BrowserLinkAnnouncer.parseMetadata(bounded)
+        assertEquals(BrowserFocusMetadata(3, boundedName, "button", listOf("expanded")), parsed)
     }
 
     @Test

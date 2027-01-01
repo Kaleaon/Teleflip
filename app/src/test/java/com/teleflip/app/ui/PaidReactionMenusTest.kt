@@ -12,6 +12,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.PaidReactorSummary
 import com.teleflip.app.telegram.ReactionMapper
 import com.teleflip.app.telegram.TelegramManager
@@ -404,10 +405,13 @@ class PaidReactionMenusTest {
                 time = "12:00",
                 isOutbound = false,
                 reactions = listOf(MessageReactionSummary(ReactionMapper.PAID_KEY, totalCount = 75, isChosen = true)),
-                paidReactors =
-                    listOf(
-                        PaidReactorSummary(senderId = 501L, senderName = "", starCount = 50L, isTop = true, isMe = true),
-                        PaidReactorSummary(senderId = 0L, senderName = "Anonymous", starCount = 25L, isTop = true, isAnonymous = true),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        paidReactors =
+                            listOf(
+                                PaidReactorSummary(senderId = 501L, senderName = "", starCount = 50L, isTop = true, isMe = true),
+                                PaidReactorSummary(senderId = 0L, senderName = "Anonymous", starCount = 25L, isTop = true, isAnonymous = true),
+                            ),
                     ),
             )
         telegramManager.setMessagesForTesting(mapOf(channelChat.id to listOf(msg)))
@@ -638,9 +642,12 @@ class PaidReactionMenusTest {
                 text = "Channel post",
                 time = "12:00",
                 isOutbound = false,
-                paidReactors =
-                    listOf(
-                        PaidReactorSummary(senderId = 501L, senderName = "", starCount = 50L, isTop = true, isMe = true),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        paidReactors =
+                            listOf(
+                                PaidReactorSummary(senderId = 501L, senderName = "", starCount = 50L, isTop = true, isMe = true),
+                            ),
                     ),
             )
 

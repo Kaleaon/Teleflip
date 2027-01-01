@@ -4,6 +4,7 @@ package com.teleflip.app.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.util.TypedValue
 import androidx.annotation.AttrRes
@@ -23,6 +24,7 @@ import java.util.Calendar
  * where he was. An unknown stored id falls back to TeleFlip Dark
  * (ThemePalettes.byId), so a stale preference can never break the UI.
  */
+@Suppress("TooManyFunctions")
 object ThemeApplier {
     /** The SharedPreferences file the general settings live in. */
     const val PREFS_NAME: String = "teleflip_prefs"
@@ -67,7 +69,7 @@ object ThemeApplier {
         return NightModePolicy.byId(prefs.getString(NightModePolicy.PREF_KEY, null)).id
     }
 
-    /** Persist a night-mode choice (the cycle only stores known ids). */
+    /** Persist a night-mode choice (the picker only stores known ids). */
     fun storeNightMode(
         context: Context,
         modeId: String,
@@ -78,17 +80,55 @@ object ThemeApplier {
             .apply()
     }
 
+    /** True when Android's system UI night mode is currently active. */
+    fun isSystemDark(context: Context): Boolean =
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    /** Stored scheduled night start hour (0-23), defaulting to 20 (8 PM). */
+    fun currentNightStartHour(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return NightModePolicy.normalizeHour(
+            prefs.getInt(NightModePolicy.PREF_KEY_START_HOUR, NightModePolicy.NIGHT_START_HOUR),
+        )
+    }
+
+    /** Stored scheduled night end hour (0-23), defaulting to 7 (7 AM). */
+    fun currentNightEndHour(context: Context): Int {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return NightModePolicy.normalizeHour(
+            prefs.getInt(NightModePolicy.PREF_KEY_END_HOUR, NightModePolicy.NIGHT_END_HOUR),
+        )
+    }
+
+    /** Persist custom scheduled night start and end hours (normalized 0-23). */
+    fun storeNightSchedule(
+        context: Context,
+        startHour: Int,
+        endHour: Int,
+    ) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(NightModePolicy.PREF_KEY_START_HOUR, NightModePolicy.normalizeHour(startHour))
+            .putInt(NightModePolicy.PREF_KEY_END_HOUR, NightModePolicy.normalizeHour(endHour))
+            .apply()
+    }
+
     /**
      * The palette that actually paints right now: the stored manual
-     * palette resolved through the night-mode setting at the local
-     * hour (parity §3.2). The stored manual choice is never
-     * rewritten, so Off restores it exactly.
+     * palette resolved through the night-mode setting using system
+     * dark mode and the configured local schedule (parity §3.2). The
+     * stored manual choice is never rewritten, so Off restores it
+     * exactly.
      */
     fun effectivePaletteId(context: Context): String =
         NightModePolicy.effectivePaletteId(
             manualPaletteId = currentPaletteId(context),
             modeId = currentNightModeId(context),
             hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+            systemDark = isSystemDark(context),
+            startHour = currentNightStartHour(context),
+            endHour = currentNightEndHour(context),
         )
 
     /**

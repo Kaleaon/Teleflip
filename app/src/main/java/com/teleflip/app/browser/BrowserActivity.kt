@@ -1,6 +1,5 @@
 package com.teleflip.app.browser
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -48,6 +47,7 @@ import com.teleflip.app.telegram.DownloadProgressFormatter
 import com.teleflip.app.ui.DialogFocusFlow
 import com.teleflip.app.ui.DialogHost
 import com.teleflip.app.ui.EdgeToEdge
+import com.teleflip.app.ui.FocusSearchGuard
 import com.teleflip.app.ui.FontSizeApplier
 import com.teleflip.app.ui.LabeledInputView
 import com.teleflip.app.ui.MenuOption
@@ -151,11 +151,7 @@ internal fun openExternally(
     context: Context,
     url: String,
 ) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    } catch (_: ActivityNotFoundException) {
-        StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
-    } catch (_: Exception) {
+    if (!NativeAppHandoffCoordinator.openExternally(context, url)) {
         StatusMessageDispatcher.showStatus(context, "No app can open this link", isError = true)
     }
 }
@@ -308,10 +304,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         // Stop the download thread promptly and drop UI callbacks; the
         // partial file is kept so the next tap of the same link resumes it.
         if (::modeControllers.isInitialized) modeControllers.invalidateLinkCollect()
-        val downloadStillRunning =
-            downloadController.detachAndCancel {
-                BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext)
-            }
+        val downloadStillRunning = downloadController.detachAndCancel { BrowserProcessTerminator.onDownloadIdleAfterDestroy(appContext) }
         if (::webView.isInitialized) {
             detachWebViewControllers(true)
             BrowserWebViewLifecycle.destroy(webViewContainer, webView)
@@ -336,7 +329,10 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         ) {
             return true
         }
-        if (addressBarFocused) return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) || super.dispatchKeyEvent(event)
+        if (addressBarFocused) {
+            return dispatchAddressBarKey(event, inputEngine, ::goFromAddressBar, ::focusWebView) ||
+                FocusSearchGuard.dispatch(event.keyCode) { super.dispatchKeyEvent(event) }
+        }
         val shortcutsEnabled = KeypadShortcutPolicy.isEnabled(this)
         if (
             dispatchPageKey(
@@ -351,7 +347,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         ) {
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return FocusSearchGuard.dispatch(event.keyCode) { super.dispatchKeyEvent(event) }
     }
 
     internal fun setupWebView() {
@@ -428,11 +424,19 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
                     val url = request.url.toString()
                     return when (BrowserUrlPolicy.actionFor(url)) {
                         BrowserUrlPolicy.UrlAction.LOAD_IN_WEBVIEW -> {
-                            view.loadUrl(url)
+                            if (!NativeAppHandoffCoordinator.tryOpenInNativeApp(this@BrowserActivity, url)) {
+                                view.loadUrl(url)
+                            }
                             true
                         }
                         BrowserUrlPolicy.UrlAction.OPEN_EXTERNALLY -> {
                             openExternally(this@BrowserActivity, url)
+                            true
+                        }
+                        BrowserUrlPolicy.UrlAction.OPEN_INTENT_URI -> {
+                            BrowserIntentUriHandler.handleIntentUri(this@BrowserActivity, url) { fallbackUrl ->
+                                view.loadUrl(fallbackUrl)
+                            }
                             true
                         }
                         BrowserUrlPolicy.UrlAction.BLOCK -> {
@@ -757,6 +761,8 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
      * failure and short streams alike, so the next tap resumes it.
      */
     internal fun resolveDownloadDirectory(): File = resolveBrowserDownloadDirectory(this)
+
+    internal fun resolveLinkRoutingMode(): LinkRoutingMode = ExternalLinkLauncher.resolveLinkRoutingMode(this)
 
     private fun startBrowserDownload(
         url: String,
@@ -1118,6 +1124,7 @@ class BrowserActivity : AppCompatActivity(), DialogHost {
         const val EXTRA_THEME_PALETTE_ID = "com.teleflip.app.browser.EXTRA_THEME_PALETTE_ID"
         const val EXTRA_FONT_SIZE_OPTION_ID = "com.teleflip.app.browser.EXTRA_FONT_SIZE_OPTION_ID"
         const val EXTRA_SD_DOWNLOADS_SELECTED = "sd_downloads_selected"
+        const val EXTRA_LINK_ROUTING_MODE = "com.teleflip.app.browser.EXTRA_LINK_ROUTING_MODE"
 
         /**
          * Device capability check: is there a System WebView package to host?

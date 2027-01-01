@@ -221,6 +221,73 @@ class GroupSettingsPolicyTest {
     }
 
     @Test
+    fun aggressiveAntiSpamAndHideMembersCapabilitiesGateOnNonChannelSupergroups() {
+        val supergroupCaps =
+            GroupSettingsPolicy.capabilitiesFor(
+                status = GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR,
+                adminCanChangeInfo = false,
+                isSupergroup = true,
+                isChannel = false,
+                canToggleAggressiveAntiSpam = true,
+                canHideMembers = true,
+            )
+        assertTrue(supergroupCaps.canToggleAggressiveAntiSpam)
+        assertTrue(supergroupCaps.canHideMembers)
+        assertTrue(supergroupCaps.hasAnySetting)
+
+        assertTrue(
+            GroupSettingsPolicy.canOpenSettings(
+                status = GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR,
+                adminCanChangeInfo = false,
+                isSupergroup = true,
+                isChannel = false,
+                canToggleAggressiveAntiSpam = true,
+            ),
+        )
+        assertTrue(
+            GroupSettingsPolicy.canOpenSettings(
+                status = GroupInfoEditPolicy.SelfStatus.ADMINISTRATOR,
+                adminCanChangeInfo = false,
+                isSupergroup = true,
+                isChannel = false,
+                canHideMembers = true,
+            ),
+        )
+
+        val channelCaps =
+            GroupSettingsPolicy.capabilitiesFor(
+                status = GroupInfoEditPolicy.SelfStatus.CREATOR,
+                adminCanChangeInfo = true,
+                isSupergroup = true,
+                isChannel = true,
+                canToggleAggressiveAntiSpam = true,
+                canHideMembers = true,
+            )
+        assertFalse(channelCaps.canToggleAggressiveAntiSpam)
+        assertFalse(channelCaps.canHideMembers)
+
+        val basicGroupCaps =
+            GroupSettingsPolicy.capabilitiesFor(
+                status = GroupInfoEditPolicy.SelfStatus.CREATOR,
+                adminCanChangeInfo = true,
+                isSupergroup = false,
+                isChannel = false,
+                canToggleAggressiveAntiSpam = true,
+                canHideMembers = true,
+            )
+        assertFalse(basicGroupCaps.canToggleAggressiveAntiSpam)
+        assertFalse(basicGroupCaps.canHideMembers)
+    }
+
+    @Test
+    fun aggressiveAntiSpamAndHideMembersRowLabelsMatchDesignCopy() {
+        assertEquals("Aggressive Anti-Spam: On", GroupSettingsLabels.aggressiveAntiSpamRowLabel(true))
+        assertEquals("Aggressive Anti-Spam: Off", GroupSettingsLabels.aggressiveAntiSpamRowLabel(false))
+        assertEquals("Hide Members: On", GroupSettingsLabels.hideMembersRowLabel(true))
+        assertEquals("Hide Members: Off", GroupSettingsLabels.hideMembersRowLabel(false))
+    }
+
+    @Test
     fun reactionModeStateCodesAlignWithAvailableReactionsLabel() {
         assertNull(AvailableReactionsLabel.metaSuffix(GroupSettingsPolicy.ReactionMode.ALL.stateCode).resolveForTest())
         assertEquals(

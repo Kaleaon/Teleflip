@@ -2,6 +2,7 @@ package com.teleflip.app.telegram
 
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageReactionSummary
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.PaidReactorSummary
 import com.teleflip.app.model.StarsPaymentErrorMatcher
 import kotlinx.coroutines.CoroutineScope
@@ -192,17 +193,20 @@ class PaidReactionFlowTest {
                 text = "Post",
                 time = "12:00",
                 isOutbound = false,
-                paidReactors =
-                    listOf(
-                        PaidReactorSummary(
-                            senderId = 101L,
-                            isChatSender = false,
-                            senderName = "Alice",
-                            starCount = 25L,
-                            isTop = true,
-                            isMe = true,
-                            isAnonymous = false,
-                        ),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        paidReactors =
+                            listOf(
+                                PaidReactorSummary(
+                                    senderId = 101L,
+                                    isChatSender = false,
+                                    senderName = "Alice",
+                                    starCount = 25L,
+                                    isTop = true,
+                                    isMe = true,
+                                    isAnonymous = false,
+                                ),
+                            ),
                     ),
             )
         val messages = MutableStateFlow(mapOf(-1004L to listOf(initialMessage)))

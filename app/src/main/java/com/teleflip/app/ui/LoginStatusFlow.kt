@@ -109,6 +109,7 @@ class LoginStatusFlow(
             }
             btnSubmit.text = defaultSubmitButtonLabel(currentAuth)
         }
+        loginFocusSoftkeys.updateLoginFocusChain()
     }
 
     private fun defaultSubmitButtonLabel(authState: AuthState): String =

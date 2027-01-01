@@ -133,6 +133,8 @@ class InlineBotResultAdapter(
         ) {
             tvBadge.text = item.type.badge
             tvTitle.text = item.title
+            tvSubtitle.maxLines =
+                if (itemView.hasFocus()) SUBTITLE_MAX_LINES_FOCUSED else SUBTITLE_MAX_LINES_DEFAULT
             val subtitleText = item.subtitle.resolve(itemView.context)
             if (subtitleText.isBlank()) {
                 tvSubtitle.visibility = View.GONE
@@ -141,6 +143,8 @@ class InlineBotResultAdapter(
                 tvSubtitle.text = subtitleText
             }
             itemView.setOnFocusChangeListener { _, hasFocus ->
+                tvSubtitle.maxLines =
+                    if (hasFocus) SUBTITLE_MAX_LINES_FOCUSED else SUBTITLE_MAX_LINES_DEFAULT
                 if (hasFocus) onFocused(item)
             }
             itemView.setOnClickListener { onSelected(item) }
@@ -153,6 +157,7 @@ class InlineBotResultAdapter(
         ) {
             tvBadge.text = "…"
             tvTitle.text = if (isLoading) "Loading more results…" else "Load more results"
+            tvSubtitle.maxLines = SUBTITLE_MAX_LINES_DEFAULT
             tvSubtitle.visibility = View.GONE
             itemView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) onFocused()
@@ -165,5 +170,7 @@ class InlineBotResultAdapter(
 
     companion object {
         private const val LOAD_MORE_ITEM_ID = Long.MIN_VALUE
+        private const val SUBTITLE_MAX_LINES_DEFAULT = 2
+        private const val SUBTITLE_MAX_LINES_FOCUSED = 4
     }
 }

@@ -3,7 +3,6 @@ package com.teleflip.app.telegram
 import android.content.Context
 import android.content.SharedPreferences
 import com.teleflip.app.model.BoundedCache
-import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.LiveMessageRetentionPolicy
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -206,20 +205,22 @@ class PollAndEffectPatchBenchmarkTest {
         poll: TdApi.Poll,
         options: List<PollOption>,
     ): MessageModel =
-        message.copy(
-            pollQuestion = poll.question.text,
-            pollOptions = options,
-            pollIsAnonymous = poll.isAnonymous,
-            pollIsClosed = poll.isClosed,
-            pollTotalVoters = poll.totalVoterCount,
-            pollMembersOnly = poll.membersOnly,
-            pollVoteRestriction = PollVoteRestrictionLabel.encode(poll.voteRestrictionReason),
-            pollCountryCodes = PollCountryCodesLabel.encode(poll.countryCodes),
-            pollAllowsRevoting = poll.allowsRevoting,
-            pollCanGetVoters = poll.canGetVoters,
-            pollResultsHidden = !poll.canSeeResults,
-            pollCloseDate = poll.closeDate,
-        )
+        message.withSecondaryMetadata { meta ->
+            meta.copy(
+                pollQuestion = poll.question.text,
+                pollOptions = options,
+                pollIsAnonymous = poll.isAnonymous,
+                pollIsClosed = poll.isClosed,
+                pollTotalVoters = poll.totalVoterCount,
+                pollMembersOnly = poll.membersOnly,
+                pollVoteRestriction = PollVoteRestrictionLabel.encode(poll.voteRestrictionReason),
+                pollCountryCodes = PollCountryCodesLabel.encode(poll.countryCodes),
+                pollAllowsRevoting = poll.allowsRevoting,
+                pollCanGetVoters = poll.canGetVoters,
+                pollResultsHidden = !poll.canSeeResults,
+                pollCloseDate = poll.closeDate,
+            )
+        }
 
     @Suppress("UNCHECKED_CAST")
     private fun measureIndexedUpdatePoll(
@@ -314,7 +315,7 @@ class PollAndEffectPatchBenchmarkTest {
         val modelFlow =
             MessageModelFlow(
                 messages = flow,
-                chats = MutableStateFlow(emptyList<ChatModel>()),
+                findChatById = { null },
                 availableMessageEffectIds = MutableStateFlow(emptyList()),
                 messageExtractFlow = MessageExtractFlow(resolveText = { it.resolveForTest() }),
                 extractMediaFileInfo = { Pair(0, null) },

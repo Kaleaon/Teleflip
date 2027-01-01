@@ -374,4 +374,49 @@ class EntityPickerAndReplyDraftFlowTest {
         manager.saveChatDraft(55L, "")
         assertNull(manager.getChatDraftState(55L))
     }
+
+    @Test
+    fun testSchemelessExternalUrlEntityNormalizesToHttpsOnConfirm() {
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        val openedUrls = mutableListOf<String>()
+        val notifications = mutableListOf<Pair<String, Boolean>>()
+        val menus =
+            TelegramFeatureMenus(
+                activity = activity,
+                manager = manager,
+                notify = { msg, isError -> notifications.add(msg to isError) },
+                openChat = {},
+                openMessage = { _, _ -> },
+                shareLocation = {},
+                openBrowserUrl = { openedUrls.add(it) },
+            )
+        val msg =
+            MessageModel(
+                id = 15L,
+                chatId = 5L,
+                senderName = "Alex",
+                text = "Watch youtube.com/watch?v=abc",
+                time = "10:42",
+                isOutbound = false,
+                formatting = listOf(MessageFormatting(6, 23, "url", url = "youtube.com/watch?v=abc")),
+            )
+
+        menus.entities(msg)
+        val confirm = ShadowDialog.getLatestDialog() as OptionsMenuDialog
+        confirm.onKeyDown(
+            android.view.KeyEvent.KEYCODE_2,
+            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_2),
+        )
+
+        assertTrue(notifications.none { it.first == "Unsupported link type" })
+        val startedIntent = shadowOf(activity).nextStartedActivity
+        if (openedUrls.isNotEmpty()) {
+            assertEquals(listOf("https://youtube.com/watch?v=abc"), openedUrls)
+        } else {
+            assertNotNull(startedIntent)
+            assertEquals(Intent.ACTION_VIEW, startedIntent.action)
+            assertEquals("https://youtube.com/watch?v=abc", startedIntent.data.toString())
+        }
+    }
 }

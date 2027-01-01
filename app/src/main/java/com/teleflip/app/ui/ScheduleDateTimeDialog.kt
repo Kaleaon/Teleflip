@@ -181,44 +181,34 @@ class ScheduleDateTimeDialog(
 
     private fun updateSoftkeys() {
         if (!::btnCancel.isInitialized) return
-        when {
-            btnCancel.hasFocus() ->
-                setupSoftkeys(
-                    left = "",
-                    center = "Cancel",
-                    right = "Back",
-                    onLeft = null,
-                    onCenter = { dismiss() },
-                    onRight = { dismiss() },
-                )
-            btnOk.hasFocus() ->
-                setupSoftkeys(
-                    left = "OK",
-                    center = "OK",
-                    right = "Back",
-                    onLeft = { submit() },
-                    onCenter = { submit() },
-                    onRight = { dismiss() },
-                )
-            dateInput.hasFocus() ->
-                setupSoftkeys(
-                    left = "OK",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { submit() },
-                    onCenter = { timeInput.requestFocus() },
-                    onRight = { dismiss() },
-                )
-            else ->
-                setupSoftkeys(
-                    left = "OK",
-                    center = "Select",
-                    right = "Back",
-                    onLeft = { submit() },
-                    onCenter = { submit() },
-                    onRight = { dismiss() },
-                )
-        }
+        applySoftkeyProfile(
+            DialogSoftkeyProfile.EditableForm(
+                isInputFocused = dateInput.hasFocus() || timeInput.hasFocus(),
+                onClear = { clearFocusedInput() },
+                onSubmit = { submit() },
+                onSelect = {
+                    commitAllKeypadEngines()
+                    when {
+                        btnOk.hasFocus() -> btnOk.performClick()
+                        btnCancel.hasFocus() -> btnCancel.performClick()
+                        else -> submit()
+                    }
+                },
+                onCancel = { dismiss() },
+            ),
+        )
+    }
+
+    private fun clearFocusedInput() {
+        val (target, engine) =
+            when {
+                dateInput.hasFocus() -> dateInput to dateEngine
+                timeInput.hasFocus() -> timeInput to timeEngine
+                else -> return
+            }
+        engine?.commitCurrentChar()
+        target.setText("")
+        target.requestFocus()
     }
 
     private fun submit() {

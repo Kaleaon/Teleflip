@@ -2,8 +2,13 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.core.app.ApplicationProvider
@@ -11,21 +16,30 @@ import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.share.ShareIntentParser
+import com.teleflip.app.storage.ChatCacheSizeOptions
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 34], qualifiers = "w320dp-h533dp-hdpi", application = Application::class)
@@ -120,6 +134,7 @@ class ShareDeepLinkDialogsTest {
             }
 
         dialogs.handleShareIntent(intent)
+        awaitCondition { pendingShareOf(dialogs) != null }
 
         assertEquals(
             ShareIntentParser.ParsedShare.MultiFileShare(
@@ -306,7 +321,7 @@ class ShareDeepLinkDialogsTest {
 
         // Complete second recipient with failure: partial failure toast and files deleted
         pendingCallbacks[1](Result.failure(RuntimeException("Blocked")))
-        ShadowLooper.idleMainLooper()
+        awaitCondition { !file1.exists() && !file2.exists() }
         org.junit.Assert.assertFalse(file1.exists())
         org.junit.Assert.assertFalse(file2.exists())
         assertEquals(listOf("Sent to 1 chats, 1 failed" to true), notifications)
@@ -366,6 +381,161 @@ class ShareDeepLinkDialogsTest {
         org.mockito.Mockito.verify(manager).sendMessage(1L, "Paid share", paidMessageStarCount = 0L)
         org.mockito.Mockito.verify(manager).sendMessage(2L, "Paid share", paidMessageStarCount = 50L)
         assertEquals(listOf("Sent to 2 chats" to false), notifications)
+    }
+
+    @Test
+    fun handleShareIntent_multiShareResolvesMimeTypesOffMainThread() {
+        val mainThread = Thread.currentThread().name
+        val authority = "com.teleflip.test.share.mime"
+        val provider = Robolectric.setupContentProvider(RecordingShareProvider::class.java, authority)
+        val activity = createActivity()
+        val dialogs = createDialogs(activity)
+        val firstUri = Uri.parse("content://$authority/photo1.jpg")
+        val secondUri = Uri.parse("content://$authority/photo2.jpg")
+        val intent =
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "*/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(firstUri, secondUri))
+            }
+
+        dialogs.handleShareIntent(intent)
+        awaitCondition { pendingShareOf(dialogs) != null }
+
+        assertNotNull(provider.getTypeThread.get())
+        assertNotEquals(mainThread, provider.getTypeThread.get())
+        val parsed = pendingShareOf(dialogs) as ShareIntentParser.ParsedShare.MultiFileShare
+        assertEquals(listOf(firstUri.toString(), secondUri.toString()), parsed.uris)
+    }
+
+    @Test
+    fun showSharePicker_singleFileComputesPreviewMetadataOffMainThread() {
+        val mainThread = Thread.currentThread().name
+        val authority = "com.teleflip.test.share.label"
+        val provider = Robolectric.setupContentProvider(RecordingShareProvider::class.java, authority)
+        val activity = createActivity()
+        val manager = mock(TelegramManager::class.java)
+        `when`(manager.authState).thenReturn(MutableStateFlow(AuthState.Ready))
+        `when`(manager.chats).thenReturn(MutableStateFlow(listOf(chat(1L, "Saved Messages"))))
+        val dialogs =
+            ShareDeepLinkDialogs(
+                activity = activity,
+                telegramManager = manager,
+                notify = { _, _ -> },
+                host =
+                    object : ShareDeepLinkHost {
+                        override fun holdProxyItem(item: ProxyItem) = Unit
+
+                        override fun isOnLoginScreen(): Boolean = false
+
+                        override fun refreshLoginConnection() = Unit
+
+                        override fun openTelegramLink(link: String) = Unit
+
+                        override fun openConversation(chat: ChatModel) = Unit
+                    },
+            )
+        val uri = Uri.parse("content://$authority/vacation.jpg")
+        val payload = "hello world".toByteArray()
+        Shadows.shadowOf(activity.contentResolver).registerInputStream(uri, ByteArrayInputStream(payload))
+        val intent =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uri)
+            }
+
+        dialogs.handleShareIntent(intent)
+        awaitCondition { ShadowDialog.getLatestDialog() is ChatPickerDialog }
+
+        val picker = ShadowDialog.getLatestDialog() as ChatPickerDialog
+        assertNotNull(provider.queryThread.get())
+        assertNotEquals(mainThread, provider.queryThread.get())
+        val subtitle = picker.findViewById<TextView>(R.id.tv_picker_subtitle)?.text?.toString()
+        assertEquals(
+            "vacation.jpg · ${ChatCacheSizeOptions.formatBytes(payload.size.toLong())}",
+            subtitle,
+        )
+        picker.dismiss()
+    }
+
+    @Test
+    fun sendSharedContent_deletesStagedFilesOffMainThread() {
+        val mainThread = Thread.currentThread().name
+        val activity = createActivity()
+        val dialogs = createDialogs(activity, authState = AuthState.Ready)
+        val deleteThread = AtomicReference<String?>()
+        val deleteLatch = CountDownLatch(1)
+        val rawFile = File.createTempFile("share_cleanup_", ".jpg", activity.cacheDir).apply { writeText("img") }
+        val trackedFile =
+            object : File(rawFile.absolutePath) {
+                override fun delete(): Boolean {
+                    deleteThread.set(Thread.currentThread().name)
+                    val deleted = super.delete()
+                    deleteLatch.countDown()
+                    return deleted
+                }
+            }
+
+        dialogs.sendSharedContent(
+            parsed = ShareIntentParser.ParsedShare.NothingToShare("empty"),
+            files = listOf(trackedFile),
+            targetChats = emptyList(),
+        )
+
+        assertTrue("Expected async staged file deletion", deleteLatch.await(3, TimeUnit.SECONDS))
+        assertNotEquals(mainThread, deleteThread.get())
+        org.junit.Assert.assertFalse(rawFile.exists())
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (!condition() && System.currentTimeMillis() < deadline) {
+            ShadowLooper.idleMainLooper()
+            Thread.sleep(10)
+        }
+        ShadowLooper.idleMainLooper()
+    }
+
+    class RecordingShareProvider : ContentProvider() {
+        val getTypeThread = AtomicReference<String?>()
+        val queryThread = AtomicReference<String?>()
+
+        override fun onCreate(): Boolean = true
+
+        override fun getType(uri: Uri): String {
+            getTypeThread.set(Thread.currentThread().name)
+            return "image/jpeg"
+        }
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor {
+            queryThread.set(Thread.currentThread().name)
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply {
+                addRow(arrayOf("vacation.jpg"))
+            }
+        }
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri? = null
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
     }
 
     private fun chat(

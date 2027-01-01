@@ -46,7 +46,7 @@ class ConnectedWebsitesDialogs(
                 negative = PromptAction("Back") { restoreSettingsButtonFocus() },
                 onCancel = { restoreSettingsButtonFocus() },
             ),
-        ).show()
+        ).showSingleInstance("connected-websites")
     }
 
     private fun showWebsitesListDialog(websites: List<ConnectedWebsiteModel>) {
@@ -77,7 +77,7 @@ class ConnectedWebsitesDialogs(
             title = "Connected Websites (${websites.size})",
             options = options,
             onCancel = { restoreSettingsButtonFocus() },
-        ).show()
+        ).showSingleInstance("connected-websites")
     }
 
     private fun confirmDisconnectWebsite(website: ConnectedWebsiteModel) {
@@ -142,8 +142,19 @@ class ConnectedWebsitesDialogs(
     private fun restoreSettingsButtonFocus() {
         if (isActivityGone()) return
         activity.findViewById<View>(R.id.btn_connected_websites)?.let { btn ->
-            if (btn.visibility == View.VISIBLE) {
-                btn.requestFocus()
+            // Post, don't request inline (slice 1017): dialog callbacks
+            // run during dismiss, and DialogFocusFlow's generic
+            // restore-to-pre-dialog-focus is itself posted from
+            // onDialogDismissed — an inline request here is clobbered
+            // when that runnable lands. Queuing after it makes this
+            // flow's explicit target win. Exposed by slice 1016's
+            // keyed replacement: the empty-state dialog now replaces
+            // the list, so the count reaches zero and the generic
+            // restore fires where it previously never did.
+            btn.post {
+                if (!isActivityGone() && btn.visibility == View.VISIBLE) {
+                    btn.requestFocus()
+                }
             }
         }
     }
