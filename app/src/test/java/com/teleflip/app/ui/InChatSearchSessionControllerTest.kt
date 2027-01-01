@@ -16,10 +16,12 @@ import com.teleflip.app.telegram.TelegramManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -372,6 +374,190 @@ class InChatSearchSessionControllerTest {
         assertTrue(controller.stepNext())
         verify(btnList).requestFocus()
         assertEquals(btnList, currentFocusView)
+    }
+
+    @Test
+    fun stepNextStopsAtFiftyResultCapAndClampsFinalPageLimit() {
+        val page1 = (1L..20L).map { result(it) }
+        val session =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = page1,
+                currentIndex = 19,
+                nextFromMessageId = 20L,
+                totalCount = 120,
+            )
+
+        controller.startSession(session)
+        assertEquals("20 of 20+", controller.activeSession?.counterText())
+
+        // Page 2: 20 more results -> 40 total, remaining capacity 10.
+        assertTrue(controller.stepNext())
+        assertEquals(1, searchRequests.size)
+        assertEquals(InChatSearchSessionController.PAGE_SIZE, searchRequests[0].limit)
+        pendingSearchCallback?.invoke(
+            SearchOutcome.Success(
+                items = (21L..40L).map { result(it) },
+                totalCount = 120,
+                nextFromMessageId = 40L,
+            ),
+        )
+        assertEquals(40, controller.activeSession?.results?.size)
+        assertEquals(10, controller.activeSession?.remainingCapacity)
+        assertEquals("21 of 40+", controller.activeSession?.counterText())
+
+        // Step to the end of page 2 (index 39).
+        repeat(19) { assertTrue(controller.stepNext()) }
+        assertEquals(39, controller.activeSession?.currentIndex)
+
+        // Page 3: final partial page should clamp limit to 10 (remainingCapacity).
+        assertTrue(controller.stepNext())
+        assertEquals(2, searchRequests.size)
+        assertEquals(10, searchRequests[1].limit)
+        // Even if TDLib returns more than 10 items with a non-zero cursor, session stops at 50 and clears cursor.
+        pendingSearchCallback?.invoke(
+            SearchOutcome.Success(
+                items = (41L..55L).map { result(it) },
+                totalCount = 120,
+                nextFromMessageId = 55L,
+            ),
+        )
+
+        val cappedSession = controller.activeSession!!
+        assertEquals(InChatSearchSession.MAX_RESULTS, cappedSession.results.size)
+        assertEquals(0, cappedSession.remainingCapacity)
+        assertEquals(0L, cappedSession.nextFromMessageId)
+        assertFalse(cappedSession.hasMorePages)
+        assertEquals(40, cappedSession.currentIndex)
+        assertEquals("41 of 50", cappedSession.counterText())
+
+        // Step to index 49 (50th match).
+        repeat(8) { assertTrue(controller.stepNext()) }
+        clearInvocations(btnNext)
+        assertTrue(controller.stepNext())
+        assertEquals(49, controller.activeSession?.currentIndex)
+        assertEquals("50 of 50", controller.activeSession?.counterText())
+        assertFalse(controller.activeSession!!.canStepNext)
+        verify(btnNext).isEnabled = false
+
+        // Stepping past the 50th match announces "Last match" without triggering another TDLib call.
+        assertTrue(controller.stepNext())
+        assertEquals(49, controller.activeSession?.currentIndex)
+        assertEquals("Last match", announcements.last())
+        assertEquals(2, searchRequests.size)
+    }
+
+    @Test
+    fun partialPageWithDuplicatesKeepsCursorActiveUntilCapReached() {
+        val initial = (1L..45L).map { result(it) }
+        val session =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = initial,
+                currentIndex = 44,
+                nextFromMessageId = 45L,
+                totalCount = 100,
+            )
+
+        controller.startSession(session)
+        assertEquals(5, controller.activeSession?.remainingCapacity)
+
+        // Request 1: clamped to 5. Return 2 duplicates + 3 unique items -> 48 total, cursor remains active.
+        assertTrue(controller.stepNext())
+        assertEquals(1, searchRequests.size)
+        assertEquals(5, searchRequests[0].limit)
+        pendingSearchCallback?.invoke(
+            SearchOutcome.Success(
+                items = listOf(result(44L), result(45L), result(46L), result(47L), result(48L)),
+                totalCount = 100,
+                nextFromMessageId = 48L,
+            ),
+        )
+
+        val afterPartial = controller.activeSession!!
+        assertEquals(48, afterPartial.results.size)
+        assertEquals(2, afterPartial.remainingCapacity)
+        assertEquals(48L, afterPartial.nextFromMessageId)
+        assertTrue(afterPartial.hasMorePages)
+        assertEquals("46 of 48+", afterPartial.counterText())
+
+        // Step to 48th match (index 47), then stepNext to fill the final 2 slots.
+        assertTrue(controller.stepNext())
+        assertTrue(controller.stepNext())
+        assertEquals(47, controller.activeSession?.currentIndex)
+
+        assertTrue(controller.stepNext())
+        assertEquals(2, searchRequests.size)
+        assertEquals(2, searchRequests[1].limit)
+        pendingSearchCallback?.invoke(
+            SearchOutcome.Success(
+                items = listOf(result(48L), result(49L), result(50L), result(51L)),
+                totalCount = 100,
+                nextFromMessageId = 51L,
+            ),
+        )
+
+        val finalSession = controller.activeSession!!
+        assertEquals(50, finalSession.results.size)
+        assertEquals(0, finalSession.remainingCapacity)
+        assertEquals(0L, finalSession.nextFromMessageId)
+        assertFalse(finalSession.hasMorePages)
+        assertEquals("49 of 50", finalSession.counterText())
+        assertEquals((1L..50L).toList(), finalSession.results.map { it.messageId })
+    }
+
+    @Test
+    fun startSessionNormalizesOversizedAndAtCapSessions() {
+        val oversized =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = (1L..65L).map { result(it) },
+                currentIndex = 60,
+                nextFromMessageId = 65L,
+                totalCount = 80,
+            )
+
+        controller.startSession(oversized)
+        val active = controller.activeSession!!
+        assertEquals(InChatSearchSession.MAX_RESULTS, active.results.size)
+        assertEquals(49, active.currentIndex)
+        assertEquals(0L, active.nextFromMessageId)
+        assertFalse(active.hasMorePages)
+        assertFalse(active.canStepNext)
+        assertEquals("50 of 50", active.counterText())
+        verify(btnNext).isEnabled = false
+
+        // Stepping next does not fetch more pages.
+        assertTrue(controller.stepNext())
+        assertEquals("Last match", announcements.last())
+        assertTrue(searchRequests.isEmpty())
+    }
+
+    @Test
+    fun appendPageReturnsEarlyWhenAlreadyAtCap() {
+        val fullSession =
+            InChatSearchSession(
+                chatId = 42L,
+                query = "dinner",
+                results = (1L..50L).map { result(it) },
+                currentIndex = 49,
+                nextFromMessageId = 0L,
+                totalCount = 50,
+            )
+
+        val unchanged = fullSession.appendPage(listOf(result(51L), result(52L)), newNextFromMessageId = 52L, newTotalCount = 50)
+        assertSame(fullSession, unchanged)
+        assertEquals(50, unchanged.results.size)
+        assertEquals(0L, unchanged.nextFromMessageId)
+
+        val withStaleCursor = fullSession.copy(nextFromMessageId = 50L)
+        val cleared = withStaleCursor.appendPage(listOf(result(51L)), newNextFromMessageId = 51L, newTotalCount = 60)
+        assertEquals(50, cleared.results.size)
+        assertEquals(0L, cleared.nextFromMessageId)
+        assertEquals(60, cleared.totalCount)
     }
 
     private fun wireMockButton(button: Button) {

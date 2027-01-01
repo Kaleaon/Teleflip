@@ -949,6 +949,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                     clearInChatSearch = { inChatSearchSessionController.clearSession(restoreFocus = true, announce = true) },
                     quickReactFocusedMessage = { quickReactFocusedMessage() },
                     jumpToForwardedSource = { msg -> jumpToForwardedSource(msg) },
+                    toggleVoiceOutputRoute = {
+                        voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.toggleFocusedOrActiveVoiceOutputRoute()
+                    },
                 ),
         )
     }
@@ -1095,6 +1098,12 @@ class MainActivity : AppCompatActivity(), DialogHost {
                             },
                             cycleActiveAudioSpeed = {
                                 voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.cycleActivePlaybackSpeed() != null
+                            },
+                            toggleActiveAudioRoute = {
+                                voicePlaybackFlowLazy.isInitialized() && voicePlaybackFlow.toggleActiveVoiceOutputRoute()
+                            },
+                            isSingleKeyShortcutsEnabled = {
+                                com.teleflip.app.input.KeypadShortcutPolicy.isEnabled(this@MainActivity)
                             },
                         ),
                 ),
@@ -2751,6 +2760,10 @@ class MainActivity : AppCompatActivity(), DialogHost {
                                     voicePlaybackFlow.syncSpeed(speed)
                                 }
                                 activeChat?.let { updateSoftkeysForFocusedMessage(it, msg) }
+                            }
+
+                            override fun toggleVoiceOutputRoute(msg: MessageModel) {
+                                voicePlaybackFlow.toggleOutputRouteForMessage(msg)
                             }
 
                             override fun isMediaSpoilerRevealed(messageId: Long): Boolean {
@@ -4764,6 +4777,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 R.id.btn_mcp_settings to "Open",
                 R.id.btn_mcp_control to "Open",
                 R.id.btn_voice_model to "Open",
+                R.id.btn_raise_to_listen to "Toggle",
                 R.id.btn_storage_location to "Select",
                 R.id.btn_theme to "Switch",
                 R.id.btn_night_mode to "Switch",

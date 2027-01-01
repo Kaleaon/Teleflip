@@ -49,6 +49,7 @@ class ConversationKeypadActions(
     val clearInChatSearch: () -> Boolean = { false },
     val quickReactFocusedMessage: () -> Boolean = { false },
     val jumpToForwardedSource: (MessageModel) -> Unit = {},
+    val toggleVoiceOutputRoute: () -> Boolean = { false },
 )
 
 class ConversationKeypadSoftkeyFlow(
@@ -59,6 +60,7 @@ class ConversationKeypadSoftkeyFlow(
     private val activeVoiceSeekKeys: MutableSet<Int> = mutableSetOf()
     private val activeSearchStepKeys: MutableSet<Int> = mutableSetOf()
     private var activeVoiceToggleKey: Boolean = false
+    private var activeVoiceRouteToggleKey: Boolean = false
     private var activeJumpToBottomKey: Boolean = false
     private var activeQuickReactionKey: Boolean = false
 
@@ -174,6 +176,31 @@ class ConversationKeypadSoftkeyFlow(
         }
     }
 
+    private fun handleVoiceRouteToggleKey(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_POUND) return false
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount > 0) {
+                    activeVoiceRouteToggleKey
+                } else if (state.etComposeInput()?.hasFocus() != true && actions.toggleVoiceOutputRoute()) {
+                    activeVoiceRouteToggleKey = true
+                    true
+                } else {
+                    false
+                }
+            }
+            KeyEvent.ACTION_UP -> {
+                val wasActive = activeVoiceRouteToggleKey
+                activeVoiceRouteToggleKey = false
+                wasActive
+            }
+            else -> false
+        }
+    }
+
     private fun handleConversationShortcutKey(
         keyCode: Int,
         event: KeyEvent,
@@ -181,6 +208,7 @@ class ConversationKeypadSoftkeyFlow(
         handleVoiceSeekKey(keyCode, event) ||
             handleInChatSearchKey(keyCode, event) ||
             handleVoiceToggleKey(keyCode, event) ||
+            handleVoiceRouteToggleKey(keyCode, event) ||
             handleJumpToBottomKey(keyCode, event) ||
             handleQuickReactionKey(keyCode, event)
 
@@ -193,6 +221,7 @@ class ConversationKeypadSoftkeyFlow(
             activeVoiceSeekKeys.clear()
             activeSearchStepKeys.clear()
             activeVoiceToggleKey = false
+            activeVoiceRouteToggleKey = false
             activeJumpToBottomKey = false
             activeQuickReactionKey = false
             return isKeypadKey

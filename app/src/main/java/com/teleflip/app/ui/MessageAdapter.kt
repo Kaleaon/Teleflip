@@ -29,7 +29,10 @@ import coil.size.Scale
 import com.teleflip.app.R
 import com.teleflip.app.accessibility.AccessibilityActionListener
 import com.teleflip.app.accessibility.AccessibilityActionManager
+import com.teleflip.app.input.KeypadShortcutPolicy
+import com.teleflip.app.media.RaiseToListenPolicy
 import com.teleflip.app.media.TgsDecoder
+import com.teleflip.app.media.VoiceOutputRoute
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.AuthorSignatureLabel
 import com.teleflip.app.model.AutoDeleteLabel
@@ -136,6 +139,7 @@ class MessageAdapter(
     private var playingMessageId: Long? = null
     private var pausedMessageId: Long? = null
     private var currentSpeed: Float = 1.0f
+    private var currentOutputRoute: VoiceOutputRoute = VoiceOutputRoute.SPEAKER
 
     /** Latest playback position per message id (phase110 step 2): current/total ms from VoicePlayer's 500 ms `onProgress` tick. */
     private val playbackProgressById = mutableMapOf<Long, Pair<Int, Int>>()
@@ -311,6 +315,15 @@ class MessageAdapter(
 
     fun setPlaybackSpeed(speed: Float) {
         currentSpeed = speed
+        val activeId = playingMessageId ?: pausedMessageId ?: return
+        val activePos = getPositionForMessageId(activeId)
+        if (activePos != -1) {
+            notifyItemChanged(activePos, PAYLOAD_PLAYBACK_STATE)
+        }
+    }
+
+    fun setOutputRoute(route: VoiceOutputRoute) {
+        currentOutputRoute = route
         val activeId = playingMessageId ?: pausedMessageId ?: return
         val activePos = getPositionForMessageId(activeId)
         if (activePos != -1) {
@@ -548,6 +561,9 @@ class MessageAdapter(
         private val tvForwarded: TextView? = itemView.findViewById(R.id.tv_forwarded_header)
         private val tvReplyQuote: TextView? = itemView.findViewById(R.id.tv_reply_quote)
         private val tvMedia: TextView = itemView.findViewById(R.id.tv_media_indicator)
+        private val layoutVoiceRouteStatus: LinearLayout? = itemView.findViewById(R.id.layout_voice_route_status)
+        private val tvVoiceRouteBadge: TextView? = itemView.findViewById(R.id.tv_voice_route_badge)
+        private val tvVoiceRaiseCue: TextView? = itemView.findViewById(R.id.tv_voice_raise_cue)
         private val ivPhoto: ImageView = itemView.findViewById(R.id.iv_message_photo)
         private val tvStarBadge: TextView? = itemView.findViewById(R.id.tv_star_badge)
         private val layoutDownloadProgress: LinearLayout? = itemView.findViewById(R.id.layout_download_progress)
@@ -617,6 +633,15 @@ class MessageAdapter(
                         val listened = TimestampedMediaLabel.voiceListenedSuffix(message.voiceNoteListened).resolve(itemView.context)
                         "🎤 [Voice Message] $icon$listened"
                     }
+                bindVoiceRouteStatusViews(
+                    container = layoutVoiceRouteStatus,
+                    badgeView = tvVoiceRouteBadge,
+                    cueView = tvVoiceRaiseCue,
+                    isActive = playingMessageId == message.id || pausedMessageId == message.id,
+                    outputRoute = currentOutputRoute,
+                )
+            } else {
+                layoutVoiceRouteStatus?.visibility = View.GONE
             }
         }
 
@@ -747,6 +772,9 @@ class MessageAdapter(
             val isMediaSpoilerHidden = !isViewOnceHidden && isUnrevealedMediaSpoiler(message, isMediaSpoilerRevealed(message.id))
 
             // Media attachment preview
+            if (message.mediaType !in setOf(MediaType.VOICE, MediaType.AUDIO)) {
+                layoutVoiceRouteStatus?.visibility = View.GONE
+            }
             when (message.mediaType) {
                 MediaType.VOICE, MediaType.AUDIO -> {
                     tvMedia.visibility = View.VISIBLE
@@ -765,6 +793,13 @@ class MessageAdapter(
                             val listened = TimestampedMediaLabel.voiceListenedSuffix(message.voiceNoteListened).resolve(context)
                             "🎤 [Voice Message] $icon$listened"
                         }
+                    bindVoiceRouteStatusViews(
+                        container = layoutVoiceRouteStatus,
+                        badgeView = tvVoiceRouteBadge,
+                        cueView = tvVoiceRaiseCue,
+                        isActive = isPlaying || isPaused,
+                        outputRoute = currentOutputRoute,
+                    )
 
                     val stateDesc =
                         ContentDescriptionFormatter.getVoiceStateDescription(
@@ -1144,29 +1179,7 @@ class MessageAdapter(
             tvTime.contentDescription =
                 metaContentDescription(context, message)
 
-            if (message.isOutbound) {
-                tvStatus.visibility = View.VISIBLE
-                when (message.status) {
-                    MessageStatus.SENDING -> {
-                        tvStatus.text = " 🕒"
-                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
-                    }
-                    MessageStatus.SENT -> {
-                        tvStatus.text = " ✓"
-                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
-                    }
-                    MessageStatus.READ -> {
-                        tvStatus.text = " ✓✓"
-                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocus))
-                    }
-                    MessageStatus.FAILED -> {
-                        tvStatus.text = " ⚠️"
-                        tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
-                    }
-                }
-            } else {
-                tvStatus.visibility = View.GONE
-            }
+            bindMessageStatusIndicator(tvStatus, message)
 
             AccessibilityActionManager.bindActions(itemView, message, messageAccessibilityActionListener)
 
@@ -1642,6 +1655,78 @@ private fun playbackStateText(
         isPlaying -> "⏸ Playing$position ($speedStr)"
         isPaused -> "⏸ Paused$position ($speedStr)"
         else -> "▶ Play (${message.durationSeconds}s)"
+    }
+}
+
+private fun bindMessageStatusIndicator(
+    tvStatus: TextView,
+    message: MessageModel,
+) {
+    if (!message.isOutbound) {
+        tvStatus.visibility = View.GONE
+        return
+    }
+    val context = tvStatus.context
+    tvStatus.visibility = View.VISIBLE
+    when (message.status) {
+        MessageStatus.SENDING -> {
+            tvStatus.text = " 🕒"
+            tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
+        }
+        MessageStatus.SENT -> {
+            tvStatus.text = " ✓"
+            tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextSecondary))
+        }
+        MessageStatus.READ -> {
+            tvStatus.text = " ✓✓"
+            tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfFocus))
+        }
+        MessageStatus.FAILED -> {
+            tvStatus.text = " ⚠️"
+            tvStatus.setTextColor(ThemeApplier.resolveColor(context, R.attr.tfTextError))
+        }
+    }
+}
+
+private fun bindVoiceRouteStatusViews(
+    container: LinearLayout?,
+    badgeView: TextView?,
+    cueView: TextView?,
+    isActive: Boolean,
+    outputRoute: VoiceOutputRoute,
+) {
+    if (container == null) return
+    if (!isActive) {
+        container.visibility = View.GONE
+        return
+    }
+    val context = container.context
+    val isEarpiece = outputRoute == VoiceOutputRoute.EARPIECE
+    val routeRes = if (isEarpiece) R.string.voice_route_earpiece else R.string.voice_route_speaker
+    badgeView?.text = context.getString(routeRes)
+    val cueRes =
+        resolveVoiceRaiseCueRes(
+            raiseEnabled = RaiseToListenPolicy.isEnabled(context),
+            shortcutsEnabled = KeypadShortcutPolicy.isEnabled(context),
+            isEarpiece = isEarpiece,
+        )
+    cueView?.text = context.getString(cueRes)
+    container.visibility = View.VISIBLE
+}
+
+private fun resolveVoiceRaiseCueRes(
+    raiseEnabled: Boolean,
+    shortcutsEnabled: Boolean,
+    isEarpiece: Boolean,
+): Int {
+    if (!shortcutsEnabled) {
+        return if (raiseEnabled) R.string.voice_raise_to_ear_auto_only else R.string.voice_raise_to_ear_off_only
+    }
+    return when {
+        raiseEnabled && isEarpiece -> R.string.voice_raise_to_ear_auto_for_speaker
+        raiseEnabled -> R.string.voice_raise_to_ear_auto_for_earpiece
+        isEarpiece -> R.string.voice_raise_to_ear_off_for_speaker
+        else -> R.string.voice_raise_to_ear_off_for_earpiece
     }
 }
 

@@ -12,6 +12,7 @@ import com.teleflip.app.browser.MessageEntityKind
 import com.teleflip.app.location.LocationHelper
 import com.teleflip.app.mcp.McpConfig
 import com.teleflip.app.mcp.McpMessageAssistMenuPolicy
+import com.teleflip.app.media.VoiceOutputRoute
 import com.teleflip.app.media.VoicePlayer
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
@@ -76,6 +77,7 @@ interface MessageAssistHost {
 }
 
 /** Media/voice host seams for [MessageOptionsDialogs]. */
+@Suppress("ComplexInterface")
 interface MessageMediaHost {
     fun openMediaViewer(msg: MessageModel)
 
@@ -91,6 +93,8 @@ interface MessageMediaHost {
         msg: MessageModel,
         speed: Float,
     )
+
+    fun toggleVoiceOutputRoute(msg: MessageModel) = Unit
 
     fun isMediaSpoilerRevealed(messageId: Long): Boolean
 
@@ -164,6 +168,11 @@ class MessageOptionsDialogs(
         options.add(
             MenuOption(options.size + 1, UiText.resource(R.string.menu_message_options_dialogs_speed_2_0x)) {
                 hosts.media.setVoiceSpeed(msg, 2.0f)
+            },
+        )
+        options.add(
+            voiceRouteMenuOption(options.size + 1, voicePlayer().currentOutputRoute) {
+                hosts.media.toggleVoiceOutputRoute(msg)
             },
         )
     }
@@ -920,6 +929,20 @@ private fun codeOptionSubtitle(codeEntities: List<MessageEntity>): String =
     } else {
         "${codeEntities.size} code items"
     }
+
+private fun voiceRouteMenuOption(
+    id: Int,
+    route: VoiceOutputRoute,
+    onToggle: () -> Unit,
+): MenuOption {
+    val labelRes =
+        if (route == VoiceOutputRoute.EARPIECE) {
+            R.string.menu_message_options_dialogs_switch_to_speaker
+        } else {
+            R.string.menu_message_options_dialogs_switch_to_earpiece
+        }
+    return MenuOption(id, UiText.resource(labelRes)) { onToggle() }
+}
 
 private fun copyTextToClipboard(
     activity: AppCompatActivity,

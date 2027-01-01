@@ -48,6 +48,8 @@ class AudioMiniPlayerDpadActions(
     val focusIfVisible: () -> Boolean = { false },
     val seekActiveAudio: (Int) -> Boolean = { false },
     val cycleActiveAudioSpeed: () -> Boolean = { false },
+    val toggleActiveAudioRoute: () -> Boolean = { false },
+    val isSingleKeyShortcutsEnabled: () -> Boolean = { true },
 )
 
 class FocusNavigationActions(
@@ -117,6 +119,13 @@ class FocusNavigationFlow(
             KeyEvent.KEYCODE_STAR -> {
                 if (event.repeatCount == 0) {
                     actions.audioMiniPlayer.cycleActiveAudioSpeed()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_POUND -> {
+                if (!actions.audioMiniPlayer.isSingleKeyShortcutsEnabled()) return false
+                if (event.repeatCount == 0) {
+                    actions.audioMiniPlayer.toggleActiveAudioRoute()
                 }
                 true
             }
