@@ -16,8 +16,19 @@ object VoiceWaveformEncoder {
 
     fun encode(samples: List<Int>): ByteArray {
         if (samples.isEmpty()) return byteArrayOf()
+        return encodeResampled(resample(samples))
+    }
 
-        val resampled = resample(samples)
+    fun encode(
+        samples: IntArray,
+        count: Int = samples.size,
+    ): ByteArray {
+        val effectiveCount = count.coerceAtMost(samples.size)
+        if (effectiveCount <= 0) return byteArrayOf()
+        return encodeResampled(resample(samples, effectiveCount))
+    }
+
+    private fun encodeResampled(resampled: IntArray): ByteArray {
         val peak = resampled.maxOrNull() ?: 0
         val byteCount = (resampled.size * BITS_PER_SAMPLE + BITS_PER_BYTE - 1) / BITS_PER_BYTE
         val output = ByteArray(byteCount)
@@ -35,6 +46,31 @@ object VoiceWaveformEncoder {
 
     private fun resample(samples: List<Int>): IntArray {
         val count = samples.size
+        if (count <= MAX_BARS) {
+            return IntArray(count) { index -> samples[index].coerceAtLeast(0) }
+        }
+        return IntArray(MAX_BARS) { bar ->
+            val start = (bar.toLong() * count / MAX_BARS).toInt()
+            val end =
+                (((bar + 1).toLong() * count) / MAX_BARS)
+                    .toInt()
+                    .coerceAtLeast(start + 1)
+                    .coerceAtMost(count)
+            var bucketPeak = 0
+            for (idx in start until end) {
+                val value = samples[idx].coerceAtLeast(0)
+                if (value > bucketPeak) {
+                    bucketPeak = value
+                }
+            }
+            bucketPeak
+        }
+    }
+
+    private fun resample(
+        samples: IntArray,
+        count: Int,
+    ): IntArray {
         if (count <= MAX_BARS) {
             return IntArray(count) { index -> samples[index].coerceAtLeast(0) }
         }

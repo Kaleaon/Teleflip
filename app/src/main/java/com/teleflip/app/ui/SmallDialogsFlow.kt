@@ -89,7 +89,7 @@ class SmallDialogsFlow(
                 },
             ).apply {
                 subtitleBanner = replyBanner
-                hintActionLabel = if (quicks.isEmpty()) "Add" else "Send"
+                hintActionLabel = if (quicks.isEmpty() && options.size <= 1) "Add" else "Send"
                 secondaryHint = "Empty compose Center key opens Quick Replies"
             }
         dialogRef = dialog
@@ -180,6 +180,7 @@ class SmallDialogsFlow(
      * each row toggles one action on/off and re-renders in place.
      */
     private fun showQuickActionsMenu(chat: ChatModel) {
+        var dialogRef: OptionsMenuDialog? = null
         val enabled = QuickActionRepository.load(activity)
         val options =
             QuickActionPolicy.ALL_ACTIONS.mapIndexed { index, action ->
@@ -198,15 +199,19 @@ class SmallDialogsFlow(
                     ),
                 ) {
                     QuickActionRepository.toggle(activity, action)
+                    dialogRef?.dismiss()
                     showQuickActionsMenu(chat)
                 }
             }
-        OptionsMenuDialog(
-            context = activity,
-            title = "Quick Actions",
-            options = options,
-            onCancel = { showManageQuickRepliesMenu(chat) },
-        ).show()
+        val dialog =
+            OptionsMenuDialog(
+                context = activity,
+                title = "Quick Actions",
+                options = options,
+                onCancel = { showManageQuickRepliesMenu(chat) },
+            )
+        dialogRef = dialog
+        dialog.show()
     }
 
     private fun showAddQuickReplyDialog(chat: ChatModel) {

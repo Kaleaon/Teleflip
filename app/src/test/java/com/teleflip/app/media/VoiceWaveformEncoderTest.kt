@@ -95,6 +95,54 @@ class VoiceWaveformEncoderTest {
         assertTrue("Trailing pause should stay 0", decoded.subList(60, 100).all { it == 0 })
     }
 
+    @Test
+    fun encodeIntArray_matchesListOverloadAcrossEmptyShortAndDownsampledInputs() {
+        val inputs =
+            listOf(
+                emptyList(),
+                listOf(0, 0, 0, 0, 0, 0, 0, 0),
+                listOf(-100, 0, -5, 1000),
+                listOf(12345),
+                listOf(3100, 0, 1600, 1500, 100, 3100, 800, 400),
+                List(100) { idx -> (idx * 300) % 25_000 },
+                List(250) { idx ->
+                    when {
+                        idx in 25..49 -> 20_000
+                        idx in 125..149 -> 10_000
+                        else -> 0
+                    }
+                },
+            )
+        for (list in inputs) {
+            val array = list.toIntArray()
+            assertArrayEquals(
+                "IntArray overload must match List<Int> overload for size=${list.size}",
+                VoiceWaveformEncoder.encode(list),
+                VoiceWaveformEncoder.encode(array),
+            )
+        }
+    }
+
+    @Test
+    fun encodeIntArray_respectsExplicitCountAndDoesNotMutateInput() {
+        val buffer = intArrayOf(-50, 500, 1_000, 2_000, 30_000, 30_000)
+        val snapshot = buffer.copyOf()
+
+        val encoded = VoiceWaveformEncoder.encode(buffer, count = 4)
+
+        assertArrayEquals("Input IntArray must not be mutated", snapshot, buffer)
+        assertArrayEquals(
+            VoiceWaveformEncoder.encode(listOf(-50, 500, 1_000, 2_000)),
+            encoded,
+        )
+        assertEquals(0, VoiceWaveformEncoder.encode(buffer, count = 0).size)
+        assertEquals(0, VoiceWaveformEncoder.encode(buffer, count = -3).size)
+        assertArrayEquals(
+            VoiceWaveformEncoder.encode(buffer.toList()),
+            VoiceWaveformEncoder.encode(buffer, count = buffer.size + 10),
+        )
+    }
+
     private fun decodeFiveBit(
         bytes: ByteArray,
         sampleCount: Int,

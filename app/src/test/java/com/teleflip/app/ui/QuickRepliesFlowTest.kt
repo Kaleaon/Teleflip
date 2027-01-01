@@ -120,8 +120,10 @@ class QuickRepliesFlowTest {
         assertEquals("Send", dialog.findViewById<TextView>(R.id.tv_softkey_center).text.toString())
         assertEquals("Back", dialog.findViewById<TextView>(R.id.tv_softkey_right).text.toString())
 
-        // Digit key 2 sends the second default phrase with reply context and clears reply mode
-        dialog.onKeyDown(KeyEvent.KEYCODE_2, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_2))
+        // Pinned quick actions (sticker, photo) sit above the phrases,
+        // so digit key 4 sends the second default phrase with reply
+        // context and clears reply mode
+        dialog.onKeyDown(KeyEvent.KEYCODE_4, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_4))
         ShadowLooper.idleMainLooper()
 
         assertTrue(clearedReplyMode)
@@ -176,7 +178,7 @@ class QuickRepliesFlowTest {
         flow.showQuickRepliesMenu(directChat)
         ShadowLooper.idleMainLooper()
         val dialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        dialog.onKeyDown(KeyEvent.KEYCODE_1, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_1))
+        dialog.onKeyDown(KeyEvent.KEYCODE_3, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_3))
         ShadowLooper.idleMainLooper()
 
         assertEquals(false, clearedReplyMode)
@@ -227,7 +229,10 @@ class QuickRepliesFlowTest {
         assertEquals("Unsent draft text", composeDraft.text.toString())
         val returnedDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
         assertNotNull(returnedDialog)
-        assertEquals(QuickReplyPolicy.DEFAULT_QUICK_REPLIES, extractOptions(returnedDialog!!).map { it.title })
+        assertEquals(
+            listOf("Send Sticker / GIF", "Send Photo") + QuickReplyPolicy.DEFAULT_QUICK_REPLIES,
+            extractOptions(returnedDialog!!).map { it.title },
+        )
     }
 
     @Test
@@ -357,7 +362,7 @@ class QuickRepliesFlowTest {
         flow.showQuickRepliesMenu(directChat)
         ShadowLooper.idleMainLooper()
         val quickDialog = ShadowDialog.getLatestDialog() as OptionsMenuDialog
-        assertEquals(listOf("One", "Two"), extractOptions(quickDialog).map { it.title })
+        assertEquals(listOf("Send Sticker / GIF", "Send Photo", "One", "Two"), extractOptions(quickDialog).map { it.title })
     }
 
     @Suppress("UNCHECKED_CAST")

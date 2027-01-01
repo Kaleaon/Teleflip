@@ -1434,6 +1434,7 @@ data class ChatProfile(
     val isContact: Boolean = false,
     val profilePhotos: List<ProfilePhotoItem> = emptyList(),
     val groupInCommonCount: Int = 0,
+    val blockListState: Int = BlockedChatLabel.NONE,
 )
 
 data class StickerItem(

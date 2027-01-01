@@ -442,9 +442,10 @@ class ChatMuteBlockedUsersDialogs(
         return options
     }
 
-    private fun confirmUnblockUser(
+    fun confirmUnblockUser(
         userId: Long,
         name: String,
+        onCompleted: (() -> Unit)? = null,
     ) {
         PromptDialog(
             activity,
@@ -456,7 +457,10 @@ class ChatMuteBlockedUsersDialogs(
                         telegramManager.unblockUser(userId) { success, err ->
                             if (success) {
                                 notify("Unblocked $name", false)
-                                showBlockedUsersDialog()
+                                if (isSettingsScreen()) {
+                                    showBlockedUsersDialog()
+                                }
+                                onCompleted?.invoke()
                             } else {
                                 notify(UserErrorFormatter.formatCallbackError(err, "Failed to unblock"), true)
                             }
@@ -498,6 +502,7 @@ class ChatMuteBlockedUsersDialogs(
     fun confirmBlockUser(
         userId: Long,
         name: String,
+        onCompleted: (() -> Unit)? = null,
     ) {
         PromptDialog(
             activity,
@@ -512,6 +517,7 @@ class ChatMuteBlockedUsersDialogs(
                                 if (isSettingsScreen()) {
                                     showBlockedUsersDialog()
                                 }
+                                onCompleted?.invoke()
                             } else {
                                 notify(UserErrorFormatter.formatCallbackError(err, "Failed to block"), true)
                             }

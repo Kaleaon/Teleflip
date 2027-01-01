@@ -8,25 +8,26 @@ import org.junit.Test
 
 class DraftGuardPolicyTest {
     @Test
-    fun sendInsideOpenWindowWithUnchangedDraftIsBlocked() {
+    fun firstSendWithUnchangedDraftIsBlocked() {
         assertTrue(
             DraftGuardPolicy.shouldBlockSendOnOpen(
                 restoredDraft = "hello",
                 currentText = "hello",
-                openedAtMs = 1_000L,
-                nowMs = 1_100L,
+                guardArmed = true,
             ),
         )
     }
 
     @Test
-    fun sendAfterOpenWindowIsAllowed() {
+    fun sendAfterGuardDisarmedIsAllowed() {
+        // The guard is not time-based: a freeze during open cannot
+        // expire it. Only the caller disarming it after blocking the
+        // first attempt lets the deliberate second press through.
         assertFalse(
             DraftGuardPolicy.shouldBlockSendOnOpen(
                 restoredDraft = "hello",
                 currentText = "hello",
-                openedAtMs = 1_000L,
-                nowMs = 1_000L + DraftGuardPolicy.OPEN_SEND_GUARD_MS + 1L,
+                guardArmed = false,
             ),
         )
     }
@@ -37,8 +38,7 @@ class DraftGuardPolicyTest {
             DraftGuardPolicy.shouldBlockSendOnOpen(
                 restoredDraft = "hello",
                 currentText = "hello there",
-                openedAtMs = 1_000L,
-                nowMs = 1_100L,
+                guardArmed = true,
             ),
         )
     }
@@ -49,8 +49,7 @@ class DraftGuardPolicyTest {
             DraftGuardPolicy.shouldBlockSendOnOpen(
                 restoredDraft = "",
                 currentText = "hello",
-                openedAtMs = 1_000L,
-                nowMs = 1_100L,
+                guardArmed = true,
             ),
         )
     }

@@ -435,6 +435,7 @@ class ConversationRenderFlow(
         binding.restoredDraftText = savedDraft
         binding.openedAtMs = System.currentTimeMillis()
         binding.composeEditedSinceRestore = false
+        binding.draftSendGuardArmed = savedDraft.isNotBlank()
         if (savedDraft.isNotBlank()) {
             viewsC.etComposeInput()?.setText(savedDraft)
             viewsC.etComposeInput()?.setSelection(savedDraft.length)
@@ -475,7 +476,9 @@ class ConversationRenderFlow(
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
-                    binding.composeEditedSinceRestore = true
+                    if (s?.toString().orEmpty().trim() != binding.restoredDraftText.trim()) {
+                        binding.composeEditedSinceRestore = true
+                    }
                     siblingsB.inlineBotDrawerController().onComposeTextChanged(s?.toString().orEmpty())
                     composeState.draftSyncJob()?.cancel()
                     if (composeState.activeEditMessage() == null) {

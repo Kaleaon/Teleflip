@@ -214,6 +214,7 @@ import com.teleflip.app.ui.MessageComposeHost
 import com.teleflip.app.ui.MessageMediaHost
 import com.teleflip.app.ui.MessageOptionsDialogs
 import com.teleflip.app.ui.MessageOptionsHosts
+import com.teleflip.app.ui.MessageShareLauncher
 import com.teleflip.app.ui.OpenConversationActions
 import com.teleflip.app.ui.OpenConversationFlow
 import com.teleflip.app.ui.OpenConversationState
@@ -521,6 +522,9 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 }
             }
             forwardSaveDialogsProvider = { forwardSaveDialogs }
+            shareMessagesHandler = { msgs, onLaunched ->
+                messageShareLauncher.shareMessages(msgs, onLaunched)
+            }
             onSwitchInline = { targetChat, prefill ->
                 if (targetChat != null && (currentScreen != Screen.CONVERSATION || activeChat?.id != targetChat.id)) {
                     openConversation(targetChat)
@@ -2655,6 +2659,16 @@ class MainActivity : AppCompatActivity(), DialogHost {
         }
     private val chatFolderAppearanceDialogs: ChatFolderAppearanceDialogs by chatFolderAppearanceDialogsLazy
 
+    private val messageShareLauncher: MessageShareLauncher by lazy {
+        MessageShareLauncher(
+            activity = this,
+            notify = { text, error -> showToast(text, error) },
+            withDownloadedMedia = { msg, onReady, onFailure ->
+                mediaMessageActions.withDownloadedMediaOrFail(msg, onFailure, onReady)
+            },
+        )
+    }
+
     // CODE-01 slice 15: per-message actions menu, extracted into
     // ui/MessageOptionsDialogs (same lazy-holder pattern).
     private val messageOptionsDialogs: MessageOptionsDialogs by lazy {
@@ -2756,6 +2770,7 @@ class MainActivity : AppCompatActivity(), DialogHost {
                 ),
             openDocument = { msg -> mediaMessageActions.openDocument(msg) },
             savedMessagesDialogs = { savedMessagesDialogs },
+            shareMessage = { msg -> messageShareLauncher.shareMessage(msg) },
         )
     }
 
@@ -5379,19 +5394,18 @@ class MainActivity : AppCompatActivity(), DialogHost {
         effectId: Long = 0L,
     ) {
         // Opening a chat must never send its restored draft (Joe,
-        // Dec 31, 2026): a send landing inside the open guard window
-        // with the draft unchanged is the opening press, not a
-        // deliberate Send.
+        // Dec 31, 2026): the first send attempt with the draft
+        // unchanged is the opening press, not a deliberate Send.
         val binding = screenBindingHost.current<ConversationBinding>()
         if (binding != null &&
             binding.chatId == chat.id &&
             DraftGuardPolicy.shouldBlockSendOnOpen(
                 restoredDraft = binding.restoredDraftText,
                 currentText = etComposeInput?.text?.toString().orEmpty(),
-                openedAtMs = binding.openedAtMs,
-                nowMs = System.currentTimeMillis(),
+                guardArmed = binding.draftSendGuardArmed,
             )
         ) {
+            binding.draftSendGuardArmed = false
             showToast("Draft restored - press Send again to send it", false)
             return
         }
