@@ -1,14 +1,17 @@
 package com.teleflip.app.model
 
 import com.teleflip.app.R
+import org.drinkless.tdlib.TdApi
 
 /**
  * Display label for media-timestamp entities (e.g. "1:23" in
- * a caption) that point at this message's own media. TDLib
- * carries it in `Message.hasTimestampedMedia`; it was
- * dropped everywhere, so nothing said whether a timestamp
- * link would seek this message's media or the replied-to
- * message's. Display only.
+ * a caption) that point at this message's own media. TDLib's
+ * `Message.hasTimestampedMedia` only discriminates own media
+ * from the replied-to message's — it is set on media with no
+ * timestamp in the caption at all — so extraction gates it
+ * on an actual media-timestamp entity before storing it in
+ * the model flag this label reads (Joe, Jan 1 2027: the
+ * label showed when it shouldn't). Display only.
  */
 object TimestampedMediaLabel {
     /**
@@ -17,6 +20,51 @@ object TimestampedMediaLabel {
      * entities do not refer to this message's media.
      */
     fun metaSuffix(hasTimestampedMedia: Boolean): UiText? = if (hasTimestampedMedia) UiText.resource(R.string.label_timestamped_media_timestamp_links) else null
+
+    /**
+     * True when the content actually carries a media-timestamp
+     * entity ("1:23") in its text/caption [formatting] or in a
+     * link preview's description. This is the presence half of
+     * the label gate described above.
+     */
+    fun hasMediaTimestampEntity(
+        content: TdApi.MessageContent?,
+        formatting: List<MessageFormatting>,
+    ): Boolean {
+        if (formatting.any { it.kind == "timestamp" }) return true
+        val description = (content as? TdApi.MessageText)?.linkPreview?.description ?: return false
+        val textLength = description.text.orEmpty().length
+        return description.entities.orEmpty().any { entity ->
+            entity.type is TdApi.TextEntityTypeMediaTimestamp &&
+                entity.offset >= 0 &&
+                entity.length > 0 &&
+                entity.offset.toLong() + entity.length <= textLength
+        }
+    }
+
+    /**
+     * True when a media-timestamp entity in this content's
+     * caption necessarily points at this message's own media
+     * (caption-bearing media), as opposed to a text message
+     * whose timestamp may point at the replied-to media.
+     * Used on live content updates, which carry no
+     * hasTimestampedMedia discriminator of their own.
+     */
+    fun captionTimestampRefersToOwnMedia(
+        content: TdApi.MessageContent?,
+        formatting: List<MessageFormatting>,
+    ): Boolean =
+        when (content) {
+            is TdApi.MessagePhoto,
+            is TdApi.MessageVideo,
+            is TdApi.MessageAnimation,
+            is TdApi.MessageDocument,
+            is TdApi.MessageAudio,
+            is TdApi.MessageVoiceNote,
+            is TdApi.MessagePaidMedia,
+            -> hasMediaTimestampEntity(content, formatting)
+            else -> false
+        }
 
     /**
      * Video-row suffix for a sender-set start point
