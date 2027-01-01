@@ -10,12 +10,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSelectPolicy
-import com.teleflip.app.model.UiText
 import com.teleflip.app.model.UserErrorFormatter
 import com.teleflip.app.storage.DownloadDirectory
 import com.teleflip.app.storage.MediaSaveTarget
@@ -94,43 +92,28 @@ class ForwardSaveDialogs(
         sendCopy: Boolean = false,
         removeCaption: Boolean = false,
     ) {
-        val options = mutableListOf<MenuOption>()
         val hasCaption = msg.mediaType != MediaType.NONE && msg.mediaCaption.isNotBlank()
-
-        val senderLabel = if (sendCopy) "✓ Hide Sender Name" else "Hide Sender Name"
-        options.add(
-            MenuOption(options.size + 1, senderLabel) {
-                showForwardCustomizationDialog(
-                    msg = msg,
+        ForwardComposeDialog(
+            context = activity,
+            config =
+                ForwardComposeConfig(
                     targetChats = targetChats,
-                    sendCopy = !sendCopy,
-                    removeCaption = removeCaption,
-                )
-            },
-        )
-
-        if (hasCaption) {
-            val captionLabel = if (removeCaption) "✓ Remove Caption" else "Remove Caption"
-            options.add(
-                MenuOption(options.size + 1, captionLabel) {
-                    showForwardCustomizationDialog(
-                        msg = msg,
-                        targetChats = targetChats,
-                        sendCopy = sendCopy,
-                        removeCaption = !removeCaption,
-                    )
-                },
-            )
-        }
-
-        options.add(
-            MenuOption(options.size + 1, UiText.resource(R.string.menu_forward_save_dialogs_send_message)) {
-                fanOutSingleForward(msg, targetChats, sendCopy, removeCaption)
-            },
-        )
-
-        val titleSuffix = if (targetChats.size == 1) targetChats.first().title else "${targetChats.size} chats"
-        OptionsMenuDialog(activity, "Forward Options ($titleSuffix)", options).show()
+                    payloadSummary = "1 message",
+                    showSenderToggle = true,
+                    showCaptionToggle = hasCaption,
+                    initialSendCopy = sendCopy,
+                    initialRemoveCaption = removeCaption,
+                    onSend = { result ->
+                        fanOutSingleForward(
+                            msg = msg,
+                            targetChats = targetChats,
+                            sendCopy = result.sendCopy,
+                            removeCaption = result.removeCaption,
+                            comment = result.comment,
+                        )
+                    },
+                ),
+        ).show()
     }
 
     private fun fanOutSingleForward(
@@ -138,28 +121,47 @@ class ForwardSaveDialogs(
         targetChats: List<ChatModel>,
         sendCopy: Boolean,
         removeCaption: Boolean,
+        comment: String = "",
     ) {
+        val trimmedComment = ForwardComposeDialog.normalizeComment(comment)
         val remaining = AtomicInteger(targetChats.size)
         val succeeded = AtomicInteger(0)
         val failed = AtomicInteger(0)
+        val commentFailed = AtomicInteger(0)
         targetChats.forEach { targetChat ->
-            telegramManager.forwardMessage(
-                fromChatId = msg.chatId,
-                toChatId = targetChat.id,
-                messageId = msg.id,
-                sendCopy = sendCopy,
-                removeCaption = removeCaption,
-            ) { success ->
-                if (success) succeeded.incrementAndGet() else failed.incrementAndGet()
-                if (remaining.decrementAndGet() == 0) {
-                    activity.runOnUiThread {
-                        if (!isActivityInactive()) {
-                            val (label, isError) =
-                                ChatPickerPolicy.formatForwardSummary(1, targetChats, succeeded.get(), failed.get())
-                            notify(label, isError)
+            val dispatchForward = {
+                telegramManager.forwardMessage(
+                    fromChatId = msg.chatId,
+                    toChatId = targetChat.id,
+                    messageId = msg.id,
+                    sendCopy = sendCopy,
+                    removeCaption = removeCaption,
+                ) { success ->
+                    if (success) succeeded.incrementAndGet() else failed.incrementAndGet()
+                    if (remaining.decrementAndGet() == 0) {
+                        activity.runOnUiThread {
+                            if (!isActivityInactive()) {
+                                val (label, isError) =
+                                    ChatPickerPolicy.formatForwardSummary(
+                                        messageCount = 1,
+                                        targetChats = targetChats,
+                                        succeeded = succeeded.get(),
+                                        failed = failed.get(),
+                                        commentFailed = commentFailed.get(),
+                                    )
+                                notify(label, isError)
+                            }
                         }
                     }
                 }
+            }
+            if (trimmedComment.isNotEmpty()) {
+                telegramManager.sendForwardComment(targetChat.id, trimmedComment) { commentOk, _ ->
+                    if (!commentOk) commentFailed.incrementAndGet()
+                    dispatchForward()
+                }
+            } else {
+                dispatchForward()
             }
         }
     }
@@ -199,46 +201,30 @@ class ForwardSaveDialogs(
         sendCopy: Boolean = false,
         removeCaption: Boolean = false,
     ) {
-        val options = mutableListOf<MenuOption>()
         val hasCaption = MessageSelectPolicy.hasAnyCaption(messages)
-
-        val senderLabel = if (sendCopy) "✓ Hide Sender Name" else "Hide Sender Name"
-        options.add(
-            MenuOption(options.size + 1, senderLabel) {
-                showBatchForwardCustomizationDialog(
-                    fromChatId = fromChatId,
-                    messages = messages,
+        val payloadSummary = if (messages.size == 1) "1 message" else "${messages.size} messages"
+        ForwardComposeDialog(
+            context = activity,
+            config =
+                ForwardComposeConfig(
                     targetChats = targetChats,
-                    sendCopy = !sendCopy,
-                    removeCaption = removeCaption,
-                )
-            },
-        )
-
-        if (hasCaption) {
-            val captionLabel = if (removeCaption) "✓ Remove Caption" else "Remove Caption"
-            options.add(
-                MenuOption(options.size + 1, captionLabel) {
-                    showBatchForwardCustomizationDialog(
-                        fromChatId = fromChatId,
-                        messages = messages,
-                        targetChats = targetChats,
-                        sendCopy = sendCopy,
-                        removeCaption = !removeCaption,
-                    )
-                },
-            )
-        }
-
-        val sendLabel = if (messages.size == 1) "Send Message" else "Send ${messages.size} Messages"
-        options.add(
-            MenuOption(options.size + 1, sendLabel) {
-                fanOutBatchForward(fromChatId, messages, targetChats, sendCopy, removeCaption)
-            },
-        )
-
-        val titleSuffix = if (targetChats.size == 1) targetChats.first().title else "${targetChats.size} chats"
-        OptionsMenuDialog(activity, "Forward Options ($titleSuffix)", options).show()
+                    payloadSummary = payloadSummary,
+                    showSenderToggle = true,
+                    showCaptionToggle = hasCaption,
+                    initialSendCopy = sendCopy,
+                    initialRemoveCaption = removeCaption,
+                    onSend = { result ->
+                        fanOutBatchForward(
+                            fromChatId = fromChatId,
+                            messages = messages,
+                            targetChats = targetChats,
+                            sendCopy = result.sendCopy,
+                            removeCaption = result.removeCaption,
+                            comment = result.comment,
+                        )
+                    },
+                ),
+        ).show()
     }
 
     private fun fanOutBatchForward(
@@ -247,49 +233,69 @@ class ForwardSaveDialogs(
         targetChats: List<ChatModel>,
         sendCopy: Boolean,
         removeCaption: Boolean,
+        comment: String = "",
     ) {
+        val trimmedComment = ForwardComposeDialog.normalizeComment(comment)
         val sortedIds = messages.map { it.id }.sorted().toLongArray()
         val remaining = AtomicInteger(targetChats.size)
         val succeeded = AtomicInteger(0)
         val failed = AtomicInteger(0)
+        val commentFailed = AtomicInteger(0)
         var lastSingleError: String? = null
         var singleAcceptedCount = sortedIds.size
         targetChats.forEach { targetChat ->
-            telegramManager.features.forward(
-                fromChatId = fromChatId,
-                destinationId = targetChat.id,
-                ids = sortedIds,
-                sendCopy = sendCopy,
-                removeCaption = removeCaption,
-            ) { result ->
-                result.fold(
-                    onSuccess = { accepted ->
-                        succeeded.incrementAndGet()
-                        singleAcceptedCount = accepted.messages.filterNotNull().size.coerceAtLeast(sortedIds.size)
-                    },
-                    onFailure = { err ->
-                        failed.incrementAndGet()
-                        lastSingleError = UserErrorFormatter.formatCallbackError(err, "Could not forward messages")
-                    },
-                )
-                if (remaining.decrementAndGet() == 0) {
-                    activity.runOnUiThread {
-                        if (!isActivityInactive()) {
-                            val (label, isError) =
-                                if (targetChats.size == 1 && failed.get() > 0 && lastSingleError != null) {
-                                    lastSingleError!! to true
-                                } else {
-                                    ChatPickerPolicy.formatForwardSummary(
-                                        messageCount = if (targetChats.size == 1) singleAcceptedCount else sortedIds.size,
-                                        targetChats = targetChats,
-                                        succeeded = succeeded.get(),
-                                        failed = failed.get(),
-                                    )
-                                }
-                            notify(label, isError)
+            val dispatchForward = {
+                telegramManager.features.forward(
+                    fromChatId = fromChatId,
+                    destinationId = targetChat.id,
+                    ids = sortedIds,
+                    sendCopy = sendCopy,
+                    removeCaption = removeCaption,
+                ) { result ->
+                    result.fold(
+                        onSuccess = { accepted ->
+                            succeeded.incrementAndGet()
+                            singleAcceptedCount = accepted.messages.filterNotNull().size.coerceAtLeast(sortedIds.size)
+                        },
+                        onFailure = { err ->
+                            failed.incrementAndGet()
+                            lastSingleError = UserErrorFormatter.formatCallbackError(err, "Could not forward messages")
+                        },
+                    )
+                    if (remaining.decrementAndGet() == 0) {
+                        activity.runOnUiThread {
+                            if (!isActivityInactive()) {
+                                val (label, isError) =
+                                    if (targetChats.size == 1 && failed.get() > 0 && lastSingleError != null) {
+                                        appendForwardCommentFailureNote(
+                                            baseLabel = lastSingleError!!,
+                                            baseIsError = true,
+                                            targetCount = 1,
+                                            forwardFailed = failed.get(),
+                                            commentFailed = commentFailed.get(),
+                                        )
+                                    } else {
+                                        ChatPickerPolicy.formatForwardSummary(
+                                            messageCount = if (targetChats.size == 1) singleAcceptedCount else sortedIds.size,
+                                            targetChats = targetChats,
+                                            succeeded = succeeded.get(),
+                                            failed = failed.get(),
+                                            commentFailed = commentFailed.get(),
+                                        )
+                                    }
+                                notify(label, isError)
+                            }
                         }
                     }
                 }
+            }
+            if (trimmedComment.isNotEmpty()) {
+                telegramManager.sendForwardComment(targetChat.id, trimmedComment) { commentOk, _ ->
+                    if (!commentOk) commentFailed.incrementAndGet()
+                    dispatchForward()
+                }
+            } else {
+                dispatchForward()
             }
         }
     }

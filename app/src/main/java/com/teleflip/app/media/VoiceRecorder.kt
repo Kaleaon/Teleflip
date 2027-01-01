@@ -6,12 +6,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.teleflip.app.IdleTimeoutExecutors
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.storage.VoiceRecordingCachePruner
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 
 enum class VoiceRecorderError {
     PERMISSION_DENIED,
@@ -25,7 +25,23 @@ enum class VoiceRecorderError {
 data class VoiceRecording(
     val file: File,
     val durationSeconds: Int,
-)
+    val waveform: ByteArray = byteArrayOf(),
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is VoiceRecording) return false
+        return file == other.file &&
+            durationSeconds == other.durationSeconds &&
+            waveform.contentEquals(other.waveform)
+    }
+
+    override fun hashCode(): Int {
+        var result = file.hashCode()
+        result = 31 * result + durationSeconds
+        result = 31 * result + waveform.contentHashCode()
+        return result
+    }
+}
 
 class VoiceRecorder(private val context: Context) {
     private val tag = "VoiceRecorder"
@@ -44,6 +60,7 @@ class VoiceRecorder(private val context: Context) {
 
     private var starting = false
     private var recordingSessionId: Long = 0
+    internal val amplitudeCollector = BoundedAmplitudeCollector()
 
     internal var mediaRecorderFactory: () -> MediaRecorder = { createMediaRecorder() }
     internal var outputDirProvider: () -> File = {
@@ -51,6 +68,8 @@ class VoiceRecorder(private val context: Context) {
     }
     internal var clockMillis: () -> Long = { System.currentTimeMillis() }
     internal var workerExecutor: ExecutorService = sharedWorkerExecutor
+    internal var amplitudePollIntervalMs: Long = AMPLITUDE_POLL_MS
+    internal var maxAmplitudePollIntervalMs: Long = MAX_AMPLITUDE_POLL_MS
 
     private val handler = Handler(Looper.getMainLooper())
     internal var mainPoster: (() -> Unit) -> Unit = { action -> handler.post(action) }
@@ -82,6 +101,57 @@ class VoiceRecorder(private val context: Context) {
                 handler.postDelayed(this, TICK_MS)
             }
         }
+
+    private fun nextAmplitudePollDelayMsLocked(): Long {
+        val baseInterval = amplitudePollIntervalMs.coerceAtLeast(1L)
+        val pollWeight = amplitudeCollector.pollStride(baseInterval, maxAmplitudePollIntervalMs)
+        return baseInterval * pollWeight
+    }
+
+    private val amplitudePollRunnable =
+        object : Runnable {
+            override fun run() {
+                val sessionId: Long
+                val pollWeight: Int
+                val nextDelayMs: Long
+                synchronized(stateLock) {
+                    if (!isRecording || isPaused) return
+                    sessionId = recordingSessionId
+                    val baseInterval = amplitudePollIntervalMs.coerceAtLeast(1L)
+                    pollWeight = amplitudeCollector.pollStride(baseInterval, maxAmplitudePollIntervalMs)
+                    nextDelayMs = baseInterval * pollWeight
+                }
+                workerExecutor.execute {
+                    sampleAmplitudeOnWorker(sessionId, pollWeight)
+                }
+                handler.postDelayed(this, nextDelayMs)
+            }
+        }
+
+    private fun readAmplitudeSafely(rec: MediaRecorder): Int? =
+        try {
+            rec.maxAmplitude.coerceAtLeast(0)
+        } catch (e: RuntimeException) {
+            Log.w(tag, "Failed to sample max amplitude: ${e.message}")
+            null
+        }
+
+    private fun sampleAmplitudeOnWorker(
+        sessionId: Long,
+        pollWeight: Int,
+    ) {
+        val rec =
+            synchronized(stateLock) {
+                if (!isRecording || isPaused || sessionId != recordingSessionId) return
+                recorder
+            } ?: return
+        val amplitude = readAmplitudeSafely(rec) ?: return
+        synchronized(stateLock) {
+            if (isRecording && !isPaused && sessionId == recordingSessionId) {
+                amplitudeCollector.add(amplitude, pollWeight)
+            }
+        }
+    }
 
     private fun createMediaRecorder(): MediaRecorder {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -131,8 +201,10 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            amplitudeCollector.reset()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         workerExecutor.execute {
             releaseRecorderOnWorker(rec, file, shouldStop = wasRecording, deleteFile = true)
         }
@@ -185,9 +257,11 @@ class VoiceRecorder(private val context: Context) {
             createdRecorder = mediaRecorder
             configureAndStartMediaRecorder(mediaRecorder, file, sessionId)
 
+            val initialPollDelayMs: Long
             val committed =
                 synchronized(stateLock) {
                     if (sessionId != recordingSessionId) {
+                        initialPollDelayMs = amplitudePollIntervalMs
                         false
                     } else {
                         currentFile = file
@@ -199,6 +273,8 @@ class VoiceRecorder(private val context: Context) {
                         startTimeMillis = clockMillis()
                         onTickListener = onTick
                         onErrorListener = onError
+                        amplitudeCollector.reset()
+                        initialPollDelayMs = nextAmplitudePollDelayMsLocked()
                         true
                     }
                 }
@@ -206,7 +282,11 @@ class VoiceRecorder(private val context: Context) {
                 releaseRecorderOnWorker(mediaRecorder, file, shouldStop = true, deleteFile = true)
                 false
             } else {
-                postToMain { handler.post(tickerRunnable) }
+                postToMain {
+                    handler.post(tickerRunnable)
+                    handler.removeCallbacks(amplitudePollRunnable)
+                    handler.postDelayed(amplitudePollRunnable, initialPollDelayMs)
+                }
                 true
             }
         } catch (e: Exception) {
@@ -221,6 +301,7 @@ class VoiceRecorder(private val context: Context) {
                         recordingSessionId++
                         onTickListener = null
                         onErrorListener = null
+                        amplitudeCollector.reset()
                     }
                     activeSession
                 }
@@ -309,13 +390,18 @@ class VoiceRecorder(private val context: Context) {
         }
         if (rec == null) return false
         return try {
+            val prePauseSample = readAmplitudeSafely(rec)
             rec.pause()
             synchronized(stateLock) {
                 if (!isRecording || sessionId != recordingSessionId) return false
+                if (prePauseSample != null) {
+                    amplitudeCollector.add(prePauseSample, weight = 1)
+                }
                 accumulatedDurationMillis = currentElapsedMillisLocked()
                 isPaused = true
             }
             handler.removeCallbacks(tickerRunnable)
+            handler.removeCallbacks(amplitudePollRunnable)
             true
         } catch (e: RuntimeException) {
             Log.e(tag, "Failed to pause recording: ${e.message}")
@@ -343,14 +429,18 @@ class VoiceRecorder(private val context: Context) {
         if (rec == null) return false
         return try {
             rec.resume()
+            val resumePollDelayMs: Long
             synchronized(stateLock) {
                 if (!isRecording || sessionId != recordingSessionId) return false
                 startTimeMillis = clockMillis()
                 isPaused = false
+                resumePollDelayMs = nextAmplitudePollDelayMsLocked()
             }
             postToMain {
                 handler.removeCallbacks(tickerRunnable)
                 handler.post(tickerRunnable)
+                handler.removeCallbacks(amplitudePollRunnable)
+                handler.postDelayed(amplitudePollRunnable, resumePollDelayMs)
             }
             true
         } catch (e: RuntimeException) {
@@ -386,8 +476,10 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            amplitudeCollector.reset()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         releaseRecorderOnWorker(rec, file, shouldStop = wasRecording, deleteFile = true)
         if (callback != null) {
             postToMain { callback.invoke(error, message) }
@@ -396,6 +488,7 @@ class VoiceRecorder(private val context: Context) {
 
     fun stopRecording(onResult: (VoiceRecording?) -> Unit) {
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         workerExecutor.execute {
             val result = stopRecordingOnWorker()
             postToMain { onResult(result) }
@@ -403,11 +496,27 @@ class VoiceRecorder(private val context: Context) {
     }
 
     private fun stopRecordingOnWorker(): VoiceRecording? {
+        val preStopRec: MediaRecorder?
+        val preStopWasPaused: Boolean
+        val preStopSessionId: Long
+        synchronized(stateLock) {
+            if (!isRecording) return null
+            preStopRec = recorder
+            preStopWasPaused = isPaused
+            preStopSessionId = recordingSessionId
+        }
+        val finalSample =
+            if (preStopRec != null && !preStopWasPaused) {
+                readAmplitudeSafely(preStopRec)
+            } else {
+                null
+            }
         val rec: MediaRecorder?
         val durationSec: Int
         val file: File?
+        val waveform: ByteArray
         synchronized(stateLock) {
-            if (!isRecording) return null
+            if (!isRecording || preStopSessionId != recordingSessionId) return null
             durationSec = maxOf(1, (currentElapsedMillisLocked() / 1000L).toInt())
             isRecording = false
             isPaused = false
@@ -421,12 +530,17 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            if (finalSample != null) {
+                amplitudeCollector.add(finalSample, weight = 1)
+            }
+            waveform = amplitudeCollector.encodeAndReset()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         releaseRecorderOnWorker(rec, file, shouldStop = true, deleteFile = false)
 
         return if (file != null && file.exists() && file.length() > 0L) {
-            VoiceRecording(file, durationSec)
+            VoiceRecording(file, durationSec, waveform)
         } else {
             file?.delete()
             null
@@ -455,8 +569,10 @@ class VoiceRecorder(private val context: Context) {
             recorder = null
             file = currentFile
             currentFile = null
+            amplitudeCollector.reset()
         }
         handler.removeCallbacks(tickerRunnable)
+        handler.removeCallbacks(amplitudePollRunnable)
         workerExecutor.execute {
             releaseRecorderOnWorker(rec, file, shouldStop = wasRecording, deleteFile = true)
             if (onComplete != null) {
@@ -504,14 +620,106 @@ class VoiceRecorder(private val context: Context) {
 
     companion object {
         private const val TICK_MS = 500L
+        private const val AMPLITUDE_POLL_MS = 100L
+        private const val MAX_AMPLITUDE_POLL_MS = 2_000L
         private const val AUDIO_BIT_RATE = 32000
         private const val AUDIO_SAMPLE_RATE = 44100
 
         private val sharedWorkerExecutor: ExecutorService =
-            Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "VoiceRecorderWorker").apply {
-                    isDaemon = true
-                }
-            }
+            IdleTimeoutExecutors.newSingleThreadExecutor("VoiceRecorderWorker")
+    }
+}
+
+internal class BoundedAmplitudeCollector(
+    val capacity: Int = 2 * VoiceWaveformEncoder.MAX_BARS,
+) {
+    init {
+        require(capacity >= 2 && capacity % 2 == 0) {
+            "Collector capacity must be an even integer >= 2, got $capacity"
+        }
+    }
+
+    internal val buffer = IntArray(capacity)
+
+    var count: Int = 0
+        private set
+
+    var stride: Int = 1
+        private set
+
+    internal var pendingTicks: Int = 0
+        private set
+
+    private var pendingMax: Int = 0
+
+    fun add(
+        sample: Int,
+        weight: Int = 1,
+    ) {
+        val clamped = sample.coerceAtLeast(0)
+        val effectiveWeight = weight.coerceAtLeast(1)
+        if (stride == 1 && pendingTicks == 0) {
+            appendSlot(clamped)
+            return
+        }
+        if (pendingTicks == 0 || clamped > pendingMax) {
+            pendingMax = clamped
+        }
+        pendingTicks += effectiveWeight
+        if (pendingTicks >= stride) {
+            val bucketPeak = pendingMax
+            pendingMax = 0
+            pendingTicks = 0
+            appendSlot(bucketPeak)
+        }
+    }
+
+    fun pollStride(
+        baseIntervalMs: Long,
+        maxIntervalMs: Long,
+    ): Int {
+        val safeBase = baseIntervalMs.coerceAtLeast(1L)
+        val safeMax = maxIntervalMs.coerceAtLeast(safeBase)
+        var effective = 1
+        while (effective < stride && effective <= Int.MAX_VALUE / 2 && safeBase <= safeMax / (effective * 2L)) {
+            effective *= 2
+        }
+        return effective
+    }
+
+    fun encodeAndReset(): ByteArray {
+        if (pendingTicks > 0) {
+            buffer[count++] = pendingMax
+            pendingMax = 0
+            pendingTicks = 0
+        }
+        val waveform = VoiceWaveformEncoder.encode(buffer, count)
+        reset()
+        return waveform
+    }
+
+    fun reset() {
+        count = 0
+        stride = 1
+        pendingMax = 0
+        pendingTicks = 0
+    }
+
+    private fun appendSlot(value: Int) {
+        buffer[count++] = value
+        if (count == capacity) {
+            foldInPlace()
+        }
+    }
+
+    private fun foldInPlace() {
+        val half = capacity / 2
+        for (i in 0 until half) {
+            buffer[i] = maxOf(buffer[i * 2], buffer[i * 2 + 1])
+        }
+        count = half
+        if (stride <= Int.MAX_VALUE / 2) {
+            stride *= 2
+        }
     }
 }

@@ -15,6 +15,7 @@ import com.teleflip.app.model.ListLoadOutcome
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MemberModerationContext
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.SessionModel
 import com.teleflip.app.telegram.AccountSecurityFlow
@@ -159,10 +160,13 @@ class DestructiveActionGuardsTest {
                 time = "12:00",
                 isOutbound = true,
                 mediaType = MediaType.POLL,
-                pollQuestion = "Lunch?",
-                pollOptions = listOf(PollOption(text = "Tacos", id = "0"), PollOption(text = "Pizza", id = "1")),
-                pollIsAnonymous = true,
-                pollIsClosed = false,
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        pollQuestion = "Lunch?",
+                        pollOptions = listOf(PollOption(text = "Tacos", id = "0"), PollOption(text = "Pizza", id = "1")),
+                        pollIsAnonymous = true,
+                        pollIsClosed = false,
+                    ),
             )
 
         actions.showPollVoteMenu(pollMsg)

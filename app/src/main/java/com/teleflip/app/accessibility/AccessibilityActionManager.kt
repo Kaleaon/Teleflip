@@ -7,6 +7,7 @@ import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.teleflip.app.R
+import com.teleflip.app.browser.MessageEntities
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -139,7 +140,7 @@ class DefaultMessageActionProvider : AccessibilityActionProvider<MessageModel> {
         }
 
         // Open a link in the message (if it contains one)
-        if (item.formatting.orEmpty().any { it.kind == "url" }) {
+        if (MessageEntities.hasUrl(item)) {
             actions.addMessageAction(R.id.action_message_open_link, "Open Link", listener)
         }
 
@@ -214,6 +215,7 @@ object AccessibilityActionManager {
         var item: Any? = null,
         var entityClass: Class<*>? = null,
         var listener: AccessibilityActionListener<Any>? = null,
+        var extraActions: List<AccessibilityAction<Any>> = emptyList(),
     )
 
     private class LazyAccessibilityActionDelegate(
@@ -226,7 +228,7 @@ object AccessibilityActionManager {
             super.onInitializeAccessibilityNodeInfo(host, info)
             val item = state.item ?: return
             val entityClass = state.entityClass ?: return
-            val actions = resolveActions(entityClass, item, state.listener)
+            val actions = resolveActions(entityClass, item, state.listener) + state.extraActions
             for (action in actions) {
                 info.addAction(
                     AccessibilityNodeInfoCompat.AccessibilityActionCompat(action.id, action.label),
@@ -243,7 +245,7 @@ object AccessibilityActionManager {
             val entityClass = state.entityClass
             val matched =
                 if (item != null && entityClass != null) {
-                    resolveActions(entityClass, item, state.listener).find { it.id == action }
+                    (resolveActions(entityClass, item, state.listener) + state.extraActions).find { it.id == action }
                 } else {
                     null
                 }
@@ -255,11 +257,18 @@ object AccessibilityActionManager {
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
     fun <T : Any> bindActions(
         view: View,
         item: T?,
         listener: AccessibilityActionListener<T>? = null,
+    ) = bindActions(view, item, listener, emptyList())
+
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> bindActions(
+        view: View,
+        item: T?,
+        listener: AccessibilityActionListener<T>?,
+        extraActions: List<AccessibilityAction<T>>,
     ) {
         if (item == null) {
             clearActions(view)
@@ -267,11 +276,13 @@ object AccessibilityActionManager {
         }
 
         val typedListener = listener as? AccessibilityActionListener<Any>
+        val typedExtras = extraActions as List<AccessibilityAction<Any>>
         val existingState = view.getTag(R.id.tag_accessibility_action_state) as? BoundActionState
         if (existingState != null) {
             existingState.item = item
             existingState.entityClass = item::class.java
             existingState.listener = typedListener
+            existingState.extraActions = typedExtras
             return
         }
 
@@ -280,6 +291,7 @@ object AccessibilityActionManager {
                 item = item,
                 entityClass = item::class.java,
                 listener = typedListener,
+                extraActions = typedExtras,
             )
         try {
             ViewCompat.setAccessibilityDelegate(view, LazyAccessibilityActionDelegate(state))
@@ -294,6 +306,7 @@ object AccessibilityActionManager {
         state.item = null
         state.entityClass = null
         state.listener = null
+        state.extraActions = emptyList()
     }
 
     @Suppress("UNCHECKED_CAST")

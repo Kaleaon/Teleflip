@@ -1,5 +1,6 @@
 package com.teleflip.app.telegram
 
+import com.teleflip.app.media.VoiceWaveformEncoder
 import com.teleflip.app.model.BoundedCache
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
@@ -219,6 +220,45 @@ class ViewOnceLifecycleTest {
         assertNull(voiceNormal.selfDestructType)
         assertTrue(videoNoteViewOnce.selfDestructType is TdApi.MessageSelfDestructTypeImmediately)
         assertNull(videoNoteNormal.selfDestructType)
+    }
+
+    @Test
+    fun sendVoiceNoteForwardsWaveformBytesAndDefaultsToEmpty() {
+        val dispatched = CopyOnWriteArrayList<TdApi.SendMessage>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val mediaNoteFlow =
+            MediaNoteFlow(
+                scope = scope,
+                tag = "Test",
+                sendQuery = { TdApi.Ok() },
+                createSendOptions = { _, _, _ -> TdApi.MessageSendOptions() },
+                sendChatAction = { _, _ -> },
+                dispatchMessage = { dispatched.add(it) },
+                reportOperationError = {},
+            )
+
+        val expectedWaveform = VoiceWaveformEncoder.encode(listOf(0, 8_000, 16_000, 32_000))
+        mediaNoteFlow.sendVoiceNote(
+            chatId = 10L,
+            filePath = "/tmp/with_wave.m4a",
+            durationSeconds = 4,
+            waveform = expectedWaveform,
+        )
+        mediaNoteFlow.sendVoiceNote(
+            chatId = 10L,
+            filePath = "/tmp/default_wave.m4a",
+            durationSeconds = 2,
+        )
+
+        assertEquals(2, dispatched.size)
+        val withWaveform = dispatched[0].inputMessageContent as TdApi.InputMessageVoiceNote
+        val defaultWaveform = dispatched[1].inputMessageContent as TdApi.InputMessageVoiceNote
+        assertTrue("Expected non-empty waveform bytes", withWaveform.voiceNote.waveform.isNotEmpty())
+        assertTrue(
+            "Expected exact waveform bytes forwarded to InputVoiceNote",
+            expectedWaveform.contentEquals(withWaveform.voiceNote.waveform),
+        )
+        assertEquals(0, defaultWaveform.voiceNote.waveform.size)
     }
 
     @Test

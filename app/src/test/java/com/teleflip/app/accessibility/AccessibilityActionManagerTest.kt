@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.teleflip.app.R
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
+import com.teleflip.app.model.LinkPreviewSummary
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
 import com.teleflip.app.model.MessageSearchResult
@@ -173,6 +174,27 @@ class AccessibilityActionManagerTest {
         assertFalse("Empty voice message should not have Copy Text action", voiceActions.any { it.id == R.id.action_message_copy })
         assertTrue("Voice message should have Transcribe Voice action", voiceActions.any { it.id == R.id.action_message_transcribe })
         assertTrue("Voice message should have Play Voice action", voiceActions.any { it.id == R.id.action_message_play_voice })
+
+        val previewOnlyLinkMessage =
+            sampleMessage.copy(
+                id = 459L,
+                linkPreview = LinkPreviewSummary(url = "https://teleflip.app/preview", title = "TeleFlip"),
+            )
+        val previewLinkActions = provider.getActions(previewOnlyLinkMessage)
+        val openLinkAction = previewLinkActions.find { it.id == R.id.action_message_open_link }
+        assertNotNull("Preview-only URL message should expose Open Link action", openLinkAction)
+        assertEquals("Open Link", openLinkAction?.label)
+
+        val blankPreviewMessage =
+            sampleMessage.copy(
+                id = 460L,
+                linkPreview = LinkPreviewSummary(url = "   ", title = "Blank Preview"),
+            )
+        val blankPreviewActions = provider.getActions(blankPreviewMessage)
+        assertFalse(
+            "Blank link preview URL should not expose Open Link action",
+            blankPreviewActions.any { it.id == R.id.action_message_open_link },
+        )
     }
 
     @Test

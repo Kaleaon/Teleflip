@@ -126,11 +126,10 @@ class ForwardSaveMultiTargetTest {
         capturedConfig!!.onChatsChosen(listOf(targetA, targetB))
         shadowOf(Looper.getMainLooper()).idle()
 
-        val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull("Expected Forward Options dialog", optionsDialog)
-        optionsDialog!!.onKeyDown(
-            android.view.KeyEvent.KEYCODE_2,
-            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_2),
+        val composeDialog = ShadowDialog.getLatestDialog() as? ForwardComposeDialog
+        assertNotNull("Expected ForwardComposeDialog", composeDialog)
+        composeDialog!!.dispatchKeyEvent(
+            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_SOFT_LEFT),
         )
         shadowOf(Looper.getMainLooper()).idle()
 
@@ -199,11 +198,10 @@ class ForwardSaveMultiTargetTest {
         capturedConfig!!.onChatsChosen(listOf(targetA, targetB))
         shadowOf(Looper.getMainLooper()).idle()
 
-        val optionsDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
-        assertNotNull(optionsDialog)
-        optionsDialog!!.onKeyDown(
-            android.view.KeyEvent.KEYCODE_2,
-            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_2),
+        val composeDialog = ShadowDialog.getLatestDialog() as? ForwardComposeDialog
+        assertNotNull("Expected ForwardComposeDialog", composeDialog)
+        composeDialog!!.dispatchKeyEvent(
+            android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_SOFT_LEFT),
         )
         shadowOf(Looper.getMainLooper()).idle()
 

@@ -189,7 +189,9 @@ object AdbReporter {
 
     /**
      * Enqueues a previous-run exit report (crash-report port
-     * P-02/P-06, spec §5.4): a CRASH report with component
+     * P-02/P-06, spec §5.4): a report of [kind] (CRASH unless the
+     * marker classifies the ending as expected reclaim — see
+     * [CleanShutdownMarker.reportKindFor]) with component
      * "SystemExit", the exit's message and trace, the recent log
      * tail, and the current breadcrumbs — then triggers the
      * after-capture flush, like [reportError]/[reportCrash].
@@ -200,8 +202,9 @@ object AdbReporter {
     internal fun enqueueSystemExitReport(
         message: String,
         stackTrace: String?,
+        kind: ReportKind = ReportKind.CRASH,
     ) {
-        enqueueReport(ReportKind.CRASH, SYSTEM_EXIT_COMPONENT, message, stackTrace)
+        enqueueReport(kind, SYSTEM_EXIT_COMPONENT, message, stackTrace)
         afterCaptureFlush()
     }
 
@@ -883,7 +886,11 @@ private fun executeStartupInspection(
                 startupToken,
             )
         if (finding != null && finding.reportOwed) {
-            AdbReporter.enqueueSystemExitReport(CleanShutdownMarker.messageFor(finding), null)
+            AdbReporter.enqueueSystemExitReport(
+                CleanShutdownMarker.messageFor(finding),
+                null,
+                CleanShutdownMarker.reportKindFor(finding),
+            )
         }
     } catch (_: Throwable) {
         // Throwable, not Exception (1.1.4): a linkage Error in

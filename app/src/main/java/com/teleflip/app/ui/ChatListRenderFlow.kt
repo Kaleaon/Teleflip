@@ -11,6 +11,7 @@ import com.teleflip.app.R
 import com.teleflip.app.Screen
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.telegram.TelegramManager
 
 /** Live screen/chat state for [ChatListRenderFlow], as providers. */
@@ -52,6 +53,8 @@ interface ChatListRenderHost {
     fun focusChatAt(position: Int)
 
     fun updateActiveCallOverlay()
+
+    fun lockAppNow() {}
 }
 
 /** Tab/filter/softkey wiring [ChatListRenderFlow] still delegates to. */
@@ -97,22 +100,7 @@ class ChatListRenderFlow(
         state.setActiveChat(null)
         host.cancelActiveVoiceOperations()
 
-        val tvConnectionStatus = view.findViewById<TextView>(R.id.tv_connection_status)
-        tvConnectionStatus?.text = telegramManager().connectionState.value
-        tvConnectionStatus?.setOnClickListener {
-            ConnectionStatusPolicy.showConnectionRecoveryMenu(
-                context = activity,
-                telegramManager = telegramManager(),
-            )
-        }
-        tvConnectionStatus?.setOnFocusChangeListener { _, _ ->
-            if (state.currentScreen() == Screen.CHAT_LIST &&
-                activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() != true &&
-                activity.findViewById<View>(R.id.layout_audio_mini_player)?.hasFocus() != true
-            ) {
-                tabs.applyChatListSoftkeys()
-            }
-        }
+        bindHeaderControls(view)
 
         val rvChats = binding.rvChats
         rvChats?.layoutManager = LinearLayoutManager(activity)
@@ -193,5 +181,34 @@ class ChatListRenderFlow(
             }
         }
         host.updateActiveCallOverlay()
+    }
+
+    private fun bindHeaderControls(view: View) {
+        val headerFocusListener =
+            View.OnFocusChangeListener { _, _ ->
+                if (state.currentScreen() == Screen.CHAT_LIST &&
+                    activity.findViewById<View>(R.id.layout_active_call_overlay)?.hasFocus() != true &&
+                    activity.findViewById<View>(R.id.layout_audio_mini_player)?.hasFocus() != true
+                ) {
+                    tabs.applyChatListSoftkeys()
+                }
+            }
+
+        val btnQuickLock = view.findViewById<View>(R.id.btn_quick_lock)
+        btnQuickLock?.visibility = if (PasscodeManager.isEnabled(activity)) View.VISIBLE else View.GONE
+        btnQuickLock?.setOnClickListener {
+            host.lockAppNow()
+        }
+        btnQuickLock?.onFocusChangeListener = headerFocusListener
+
+        val tvConnectionStatus = view.findViewById<TextView>(R.id.tv_connection_status)
+        tvConnectionStatus?.text = telegramManager().connectionState.value
+        tvConnectionStatus?.setOnClickListener {
+            ConnectionStatusPolicy.showConnectionRecoveryMenu(
+                context = activity,
+                telegramManager = telegramManager(),
+            )
+        }
+        tvConnectionStatus?.onFocusChangeListener = headerFocusListener
     }
 }

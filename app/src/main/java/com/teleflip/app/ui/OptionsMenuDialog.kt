@@ -342,15 +342,17 @@ class OptionsMenuDialog(
                 }
             },
             onRight = {
-                onCancel?.invoke()
+                // Dismiss first (slice 1014): onCancel often re-shows
+                // the parent menu, which the stack guard must admit.
                 dismiss()
+                onCancel?.invoke()
             },
         )
     }
 
     override fun handleBackPress() {
-        onCancel?.invoke()
         dismiss()
+        onCancel?.invoke()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -494,6 +496,7 @@ class OptionsMenuDialog(
     companion object {
         private const val PAGE_SIZE = 9
         private const val HEADER_MAX_HEIGHT_PERCENT = 45
+        private const val DISABLED_OPTION_ALPHA = 0.5f
     }
 
     inner class MenuAdapter : RecyclerView.Adapter<MenuAdapter.OptionViewHolder>() {
@@ -520,7 +523,8 @@ class OptionsMenuDialog(
                 holder.tvShortcut.visibility = View.GONE
             }
             holder.tvLabel.text = resolvedTitle
-            holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive))
+            holder.tvLabel.setTextColor(resolveOptionTextColor(opt.isDestructive, opt.isInteractive))
+            holder.itemView.alpha = if (opt.isInteractive) 1f else DISABLED_OPTION_ALPHA
             if (opt.singleLineTitle) {
                 holder.tvLabel.maxLines = 1
                 holder.tvLabel.ellipsize = TextUtils.TruncateAt.END
@@ -573,10 +577,17 @@ class OptionsMenuDialog(
             }
         }
 
-        private fun resolveOptionTextColor(isDestructive: Boolean): Int =
+        private fun resolveOptionTextColor(
+            isDestructive: Boolean,
+            isInteractive: Boolean,
+        ): Int =
             ThemeApplier.resolveColor(
                 context,
-                if (isDestructive) R.attr.tfTextError else R.attr.tfTextPrimary,
+                when {
+                    isDestructive -> R.attr.tfTextError
+                    !isInteractive -> R.attr.tfTextSecondary
+                    else -> R.attr.tfTextPrimary
+                },
             )
 
         override fun getItemCount(): Int = visibleOptions.size

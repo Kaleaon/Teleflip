@@ -97,7 +97,16 @@ class AuthFlow(
     }
 
     private fun handleClientUnavailable() {
-        com.teleflip.app.report.AdbReporter.reportError(tag, "Authorization submission attempted while TDLib client is unavailable")
+        // Slice 1010: warning only, no bug report. Every auth entry
+        // point funnels here, so the old ERROR report queued a bug
+        // report per login tap against a still-starting, init-error,
+        // or locked client. The root cause is already reported at
+        // client creation (ClientLifecycleFlow); the guidance text
+        // below is what the user needs.
+        com.teleflip.app.report.AdbReporter.reportWarning(
+            tag,
+            "Authorization submission attempted while TDLib client is unavailable",
+        )
         val msg = "Telegram client unavailable. Please check connection or tap Retry Connection."
         when (val curr = authState.value) {
             is AuthState.WaitPhoneNumber -> authState.value = curr.copy(errorMessage = msg)

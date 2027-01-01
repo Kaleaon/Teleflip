@@ -33,6 +33,7 @@ class MediaNoteFlow(
         chatId: Long,
         filePath: String,
         durationSeconds: Int,
+        waveform: ByteArray = byteArrayOf(),
         disableNotification: Boolean = false,
         schedulingState: TdApi.MessageSchedulingState? = null,
         replyToMessageId: Long = 0L,
@@ -45,7 +46,7 @@ class MediaNoteFlow(
                 TdApi.InputVoiceNote().apply {
                     this.voiceNote = TdApi.InputFileLocal(filePath)
                     this.duration = durationSeconds
-                    this.waveform = byteArrayOf()
+                    this.waveform = waveform
                 }
             val voiceContent =
                 TdApi.InputMessageVoiceNote().apply {

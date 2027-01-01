@@ -447,5 +447,43 @@ class MainThreadIoOffloadTest {
         }
     }
 
+    @Test
+    fun sendTextAsDocumentWritesCacheFileOffCallingThread() {
+        val callingThread = Thread.currentThread().name
+        val sendThread = AtomicReference<String?>()
+        val sentFilePath = AtomicReference<String?>()
+        val sendLatch = CountDownLatch(1)
+        val mockClient = mock(org.drinkless.tdlib.Client::class.java)
+        org.mockito.Mockito.doAnswer { invocation ->
+            val fn = invocation.getArgument<org.drinkless.tdlib.TdApi.Function<*>>(0)
+            if (fn is org.drinkless.tdlib.TdApi.SendMessage) {
+                val doc = fn.inputMessageContent as? org.drinkless.tdlib.TdApi.InputMessageDocument
+                val local = doc?.document?.document as? org.drinkless.tdlib.TdApi.InputFileLocal
+                if (local != null) {
+                    sendThread.set(Thread.currentThread().name)
+                    sentFilePath.set(local.path)
+                    sendLatch.countDown()
+                }
+            }
+            Unit
+        }.`when`(mockClient).send(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())
+
+        val manager = TelegramManager(context)
+        manager.setTdClientForTesting(mockClient)
+        val payload = "A".repeat(4200)
+        try {
+            manager.sendTextAsDocument(chatId = 99L, text = payload)
+            assertTrue("Expected sendTextAsDocument to dispatch off calling thread", sendLatch.await(5, TimeUnit.SECONDS))
+            assertNotNull(sendThread.get())
+            assertNotEquals("sendTextAsDocument must not write on calling thread", callingThread, sendThread.get())
+            val writtenFile = File(sentFilePath.get()!!)
+            assertTrue("Expected .txt cache file to exist", writtenFile.exists())
+            assertEquals(payload, writtenFile.readText(Charsets.UTF_8))
+            writtenFile.delete()
+        } finally {
+            TelegramManager.resetInstanceForTesting()
+        }
+    }
+
     class TestLifecycleActivity : AppCompatActivity()
 }

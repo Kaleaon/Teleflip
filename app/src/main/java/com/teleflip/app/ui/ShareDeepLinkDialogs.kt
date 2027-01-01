@@ -15,17 +15,44 @@ import com.teleflip.app.browser.DeepLinkRouter
 import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ProxyItem
 import com.teleflip.app.model.UserErrorFormatter
+import com.teleflip.app.report.CoroutineFailureHandler
 import com.teleflip.app.security.PasscodeManager
 import com.teleflip.app.share.ShareIntentParser
 import com.teleflip.app.storage.ChatCacheSizeOptions
+import com.teleflip.app.storage.StagedUploadCachePruner
 import com.teleflip.app.storage.StorageManager
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.QrLoginLinkValidator
 import com.teleflip.app.telegram.TelegramManager
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private val shareFileCleanupScope =
+    CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineFailureHandler.handler("ShareFileCleanup"),
+    )
+
+internal fun deleteShareFilesAsync(files: List<File>) {
+    if (files.isEmpty()) return
+    val snapshot = files.toList()
+    shareFileCleanupScope.launch {
+        snapshot.forEach {
+            StagedUploadCachePruner.unmarkActive(it)
+            it.delete()
+        }
+    }
+}
+
+private data class CopiedShareFiles(
+    val files: List<File>,
+    val totalBytes: Long,
+    val label: String?,
+)
 
 /** Host seams for [ShareDeepLinkDialogs]. */
 interface ShareDeepLinkHost {
@@ -71,6 +98,9 @@ class ShareDeepLinkDialogs(
     // tg://login?token=... deep link held while locked or signed out,
     // prompted for confirmation once unlocked and AuthState.Ready.
     private var pendingQrLoginLink: String? = null
+
+    private var shareParseJob: Job? = null
+    private var shareCopyJob: Job? = null
 
     fun handleDeepLinkIntent(intent: Intent?) {
         val data = intent?.data ?: return
@@ -193,23 +223,58 @@ class ShareDeepLinkDialogs(
     // Shares and deep links never overlap; the handlers stay separate
     // so a share can never be mistaken for a proxy link.
     fun handleShareIntent(intent: Intent?) {
-        if (!ShareIntentParser.isShareAction(intent?.action)) return
-        intent ?: return
+        if (intent == null || !ShareIntentParser.isShareAction(intent.action)) return
+        shareParseJob?.cancel()
+        shareParseJob = null
+        val action = intent.action
+        val type = intent.type
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+        val singleStreamUri =
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.toString()
         val streamUris =
             IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        val parsed =
-            ShareIntentParser.parse(
-                ShareIntentParser.ShareIntentInput(
-                    action = intent.action,
-                    type = intent.type,
-                    text = intent.getStringExtra(Intent.EXTRA_TEXT),
-                    subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
-                    streamUri =
-                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.toString(),
-                    streamUris = streamUris?.map { it.toString() },
-                    streamMimeTypes = streamUris?.map { activity.contentResolver.getType(it) },
-                ),
-            )
+        if (streamUris.isNullOrEmpty()) {
+            val parsed =
+                ShareIntentParser.parse(
+                    ShareIntentParser.ShareIntentInput(
+                        action = action,
+                        type = type,
+                        text = text,
+                        subject = subject,
+                        streamUri = singleStreamUri,
+                        streamUris = streamUris?.map { it.toString() },
+                        streamMimeTypes = streamUris?.let { emptyList() },
+                    ),
+                )
+            handleParsedShare(parsed)
+        } else {
+            shareParseJob =
+                activity.lifecycleScope.launch {
+                    val streamMimeTypes =
+                        withContext(Dispatchers.IO) {
+                            streamUris.map { activity.contentResolver.getType(it) }
+                        }
+                    shareParseJob = null
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
+                    val parsed =
+                        ShareIntentParser.parse(
+                            ShareIntentParser.ShareIntentInput(
+                                action = action,
+                                type = type,
+                                text = text,
+                                subject = subject,
+                                streamUri = singleStreamUri,
+                                streamUris = streamUris.map { it.toString() },
+                                streamMimeTypes = streamMimeTypes,
+                            ),
+                        )
+                    handleParsedShare(parsed)
+                }
+        }
+    }
+
+    private fun handleParsedShare(parsed: ShareIntentParser.ParsedShare) {
         when (parsed) {
             is ShareIntentParser.ParsedShare.NothingToShare -> {
                 PromptDialog(
@@ -275,28 +340,29 @@ class ShareDeepLinkDialogs(
                 }
             }
             is ShareIntentParser.ParsedShare.SingleFileShare -> {
-                copyShareFiles(listOf(parsed.uri to parsed.mimeType)) { files ->
-                    if (files == null) {
+                copyShareFiles(
+                    uriAndMimeTypes = listOf(parsed.uri to parsed.mimeType),
+                    labelSpec = parsed.uri to parsed.kind,
+                ) { copied ->
+                    if (copied == null) {
                         notify(activity.getString(R.string.share_cannot_read_file), true)
                         return@copyShareFiles
                     }
-                    val file = files.single()
                     val preview =
-                        "${shareFileLabel(parsed.uri, parsed.kind)} · ${ChatCacheSizeOptions.formatBytes(file.length())}"
-                    openShareChatPicker(parsed, files, preview)
+                        "${copied.label} · ${ChatCacheSizeOptions.formatBytes(copied.totalBytes)}"
+                    openShareChatPicker(parsed, copied.files, preview)
                 }
             }
             is ShareIntentParser.ParsedShare.MultiFileShare -> {
-                copyShareFiles(parsed.uris.map { it to parsed.mimeType }) { files ->
-                    if (files == null) {
+                copyShareFiles(parsed.uris.map { it to parsed.mimeType }) { copied ->
+                    if (copied == null) {
                         notify(activity.getString(R.string.share_cannot_read_file), true)
                         return@copyShareFiles
                     }
-                    val totalBytes = files.sumOf { it.length() }
                     val countLabel = if (parsed.kind == ShareIntentParser.ShareFileKind.Image) "photos" else "files"
                     val preview =
-                        "${files.size} $countLabel · ${ChatCacheSizeOptions.formatBytes(totalBytes)}"
-                    openShareChatPicker(parsed, files, preview)
+                        "${copied.files.size} $countLabel · ${ChatCacheSizeOptions.formatBytes(copied.totalBytes)}"
+                    openShareChatPicker(parsed, copied.files, preview)
                 }
             }
             is ShareIntentParser.ParsedShare.NothingToShare -> {
@@ -318,40 +384,58 @@ class ShareDeepLinkDialogs(
     // (any partial copies are already deleted in that case).
     private fun copyShareFiles(
         uriAndMimeTypes: List<Pair<String, String>>,
-        onCopied: (List<File>?) -> Unit,
+        labelSpec: Pair<String, ShareIntentParser.ShareFileKind>? = null,
+        onCopied: (CopiedShareFiles?) -> Unit,
     ) {
-        activity.lifecycleScope.launch {
-            val files = mutableListOf<File>()
-            try {
-                withContext(Dispatchers.IO) {
-                    uriAndMimeTypes.forEach { (uriString, mimeType) ->
-                        val uri = Uri.parse(uriString)
-                        val ext =
-                            MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
-                        val file =
-                            File.createTempFile(
-                                "share_",
-                                ".$ext",
-                                StorageManager.getCacheDirectory(activity),
-                            )
-                        files.add(file)
-                        val stream = activity.contentResolver.openInputStream(uri) ?: error("Cannot read shared file")
-                        stream.use { source ->
-                            file.outputStream().use { target ->
-                                source.copyTo(target)
+        shareCopyJob?.cancel()
+        shareCopyJob =
+            activity.lifecycleScope.launch {
+                val files = mutableListOf<File>()
+                try {
+                    val copied =
+                        withContext(Dispatchers.IO) {
+                            var totalBytes = 0L
+                            uriAndMimeTypes.forEach { (uriString, mimeType) ->
+                                val uri = Uri.parse(uriString)
+                                val ext =
+                                    MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
+                                val file =
+                                    File.createTempFile(
+                                        "share_",
+                                        ".$ext",
+                                        StorageManager.getCacheSubdirectory(activity, StagedUploadCachePruner.SUBDIR_NAME),
+                                    )
+                                files.add(file)
+                                val stream =
+                                    activity.contentResolver.openInputStream(uri) ?: error("Cannot read shared file")
+                                stream.use { source ->
+                                    file.outputStream().use { target ->
+                                        source.copyTo(target)
+                                    }
+                                }
+                                val fileLength = file.length()
+                                require(fileLength > 0) { "Shared file is empty" }
+                                totalBytes += fileLength
                             }
+                            val label = labelSpec?.let { (uri, kind) -> shareFileLabel(uri, kind) }
+                            CopiedShareFiles(files = files, totalBytes = totalBytes, label = label)
                         }
-                        require(file.length() > 0) { "Shared file is empty" }
+                    shareCopyJob = null
+                    if (activity.isFinishing || activity.isDestroyed) {
+                        deleteShareFilesAsync(copied.files)
+                        return@launch
+                    }
+                    onCopied(copied)
+                } catch (error: Exception) {
+                    shareCopyJob = null
+                    deleteShareFilesAsync(files)
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    Log.e("TeleFlip", "Failed to copy shared file: ${error.message}", error)
+                    if (!activity.isFinishing && !activity.isDestroyed) {
+                        onCopied(null)
                     }
                 }
-                onCopied(files)
-            } catch (error: Exception) {
-                files.forEach { it.delete() }
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                Log.e("TeleFlip", "Failed to copy shared file: ${error.message}", error)
-                onCopied(null)
             }
-        }
     }
 
     // Display name for a shared file's preview line (spec §2d): the
@@ -407,20 +491,26 @@ class ShareDeepLinkDialogs(
     ) {
         val chats = telegramManager.chats.value
         if (chats.isEmpty()) {
-            files.forEach { it.delete() }
+            deleteShareFilesAsync(files)
             notify(activity.getString(R.string.share_no_chats), true)
             return
         }
-        showChatPickerDialog(
-            ChatPickerConfig(
-                title = activity.getString(R.string.share_picker_title),
-                subtitle = preview,
-                chats = chats,
-                confirmLabel = "Send",
-                onChatsChosen = { selected -> sendSharedContent(parsed, files, selected) },
-                onCancel = { files.forEach { it.delete() } },
-            ),
-        )
+        files.forEach(StagedUploadCachePruner::markActive)
+        try {
+            showChatPickerDialog(
+                ChatPickerConfig(
+                    title = activity.getString(R.string.share_picker_title),
+                    subtitle = preview,
+                    chats = chats,
+                    confirmLabel = "Send",
+                    onChatsChosen = { selected -> sendSharedContent(parsed, files, selected) },
+                    onCancel = { deleteShareFilesAsync(files) },
+                ),
+            )
+        } catch (e: Exception) {
+            files.forEach(StagedUploadCachePruner::unmarkActive)
+            throw e
+        }
         AccessibilityAnnouncer.announce(activity.window?.decorView, activity.getString(R.string.share_choose_chat))
     }
 

@@ -1535,6 +1535,7 @@ private fun assertSseSpeakMultiLineData() {
     val b64 = Base64.getEncoder().encodeToString(raw)
     val innerText = McpJsonRpc.jsonEscape("""{"audio_base64":"$b64","mime_type":"audio/wav"}""")
     val result = "\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"$innerText\"}]}"
+    val longWs = " \t".repeat(16_384)
     val split =
         "data: {\"jsonrpc\":\"2.0\",\"id\":2,\r\n" +
             "data: $result}\r\n\r\n"
@@ -1545,7 +1546,18 @@ private fun assertSseSpeakMultiLineData() {
             "data: $result\n" +
             "data: }\n" +
             "data: [DONE]\n"
-    for (body in listOf(split, pretty)) {
+    val arrayContinuation =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":\n" +
+            "data: [{\"type\":\"text\",\"text\":\"$innerText\"}]}}\n" +
+            "data: [DONE]$longWs\r\n"
+    val doneTrailingEof =
+        "data: {\n" +
+            "data: \"jsonrpc\":\"2.0\",\"id\":2,\n" +
+            "data: $result\n" +
+            "data: }\n" +
+            "data: [DONE]$longWs"
+    val doneTrailingNl = "$doneTrailingEof\n"
+    for (body in listOf(split, pretty, arrayContinuation, doneTrailingNl, doneTrailingEof)) {
         val out = ByteArrayOutputStream()
         val response = parseSpeakStreamResponse(ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)), out, 2)
         assertEquals(SpeakStreamResponse.Audio("audio/wav", null), response)
@@ -1583,6 +1595,20 @@ private fun assertSseSpeakMultiLineData() {
         SpeakStreamResponse.RpcError(-32601, "Method not found"),
         parseSpeakStreamResponse(ByteArrayInputStream(junkRun.toByteArray(Charsets.UTF_8)), ByteArrayOutputStream(), 2),
     )
+    // [DONE] followed by a long run of spaces/tabs and trailing
+    // junk is not a terminator: it must drain in O(1) memory
+    // and let the valid frame after the blank line still land.
+    val doneTrailingJunk =
+        "data: {\"jsonrpc\":\"2.0\",\"id\":2,\n" +
+            "data: \"error\":{\"code\":-1,\"message\":\"no\"}}\n" +
+            "data: [DONE]${longWs}junk\n\n" +
+            "data: $own\n\n"
+    val doneJunkOut = ByteArrayOutputStream()
+    assertEquals(
+        SpeakStreamResponse.Audio("audio/wav", null),
+        parseSpeakStreamResponse(ByteArrayInputStream(doneTrailingJunk.toByteArray(Charsets.UTF_8)), doneJunkOut, 2),
+    )
+    assertArrayEquals(raw, doneJunkOut.toByteArray())
     // Junk after a complete frame on its own line fails
     // that frame; its audio already streamed and cannot
     // be taken back, so the own frame behind it must not

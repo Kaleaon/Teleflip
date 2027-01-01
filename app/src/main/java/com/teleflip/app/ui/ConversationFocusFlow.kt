@@ -91,7 +91,8 @@ class ConversationFocusFlow(
     private fun isCallsTabView(view: View): Boolean = view.id == R.id.tab_calls_all || view.id == R.id.tab_calls_missed
 
     private fun isConversationBannerView(view: View): Boolean =
-        view.id == R.id.layout_chat_action_banner ||
+        view.id == R.id.layout_voice_chat_banner ||
+            view.id == R.id.layout_chat_action_banner ||
             view.id == R.id.layout_translation_banner ||
             view.id == R.id.layout_saved_filter_banner ||
             view.id == R.id.layout_pinned_banner ||
@@ -99,6 +100,7 @@ class ConversationFocusFlow(
 
     private fun isMessageInlineControlView(view: View): Boolean =
         when (view.id) {
+            R.id.tv_forwarded_header,
             R.id.tv_reply_quote,
             R.id.btn_transcribe,
             R.id.tv_reactions,
@@ -112,6 +114,7 @@ class ConversationFocusFlow(
             R.id.btn_in_chat_search_next,
             R.id.btn_in_chat_search_list,
             R.id.btn_in_chat_search_close,
+            R.id.layout_voice_chat_banner,
             R.id.layout_chat_action_banner,
             R.id.btn_action_banner_primary,
             R.id.btn_action_banner_secondary,

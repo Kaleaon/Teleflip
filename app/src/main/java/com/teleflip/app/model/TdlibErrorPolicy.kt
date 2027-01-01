@@ -56,6 +56,69 @@ object TdlibErrorPolicy {
             "user not found",
             "flood_wait",
             "slowmode_wait",
+            // Slice 1007 audit: formatUserError below already maps
+            // these ordinary server answers to plain guidance, but
+            // classify left them UNEXPECTED, so the generic branch
+            // filed a bug report for a wrong login code, a too-long
+            // message, an expired invite, and the like. Every token
+            // here has a userErrorMappings entry; connection and
+            // timeout answers stay reportable, as they can still
+            // mean a client-side fault.
+            "phone_number_invalid",
+            "phone_number_banned",
+            "phone_number_flood",
+            "phone_number_unoccupied",
+            "phone_code_expired",
+            "phone_code_invalid",
+            "phone_code_empty",
+            "phone_code_hash_empty",
+            "password_hash_invalid",
+            "password_recovery_na",
+            "password_recovery_expired",
+            "email_invalid",
+            "email_not_allowed",
+            "email_verify_expired",
+            "code_invalid",
+            "firstname_invalid",
+            "lastname_invalid",
+            "auth_token_expired",
+            "auth_token_invalid",
+            "session_password_needed",
+            "auth_restart",
+            "chat_write_forbidden",
+            "chat_admin_required",
+            "right_forbidden",
+            "not enough rights",
+            "chat_restricted",
+            "user_privacy_restricted",
+            "peer_flood",
+            "chat_send_",
+            "chat_id_invalid",
+            "peer_id_invalid",
+            "message_id_invalid",
+            "user_id_invalid",
+            "username_not_occupied",
+            "username_invalid",
+            "file_reference_expired",
+            "message_too_long",
+            "message_not_modified",
+            "message_edit_time_expired",
+            "invite_hash_expired",
+            "invite_hash_invalid",
+            "user_already_participant",
+            "channels_too_much",
+            "story_period_invalid",
+            "premium_account_required",
+            "stories_too_much",
+            "story_not_found",
+            "story_id_invalid",
+            "chat_forwards_restricted",
+            "story_cannot_be_forwarded",
+            // Slice 1008: the one mapped user-facing answer the
+            // 1007 audit missed — messaging someone who blocked
+            // the account is ordinary, popup only, no report.
+            // (Connection/init/lock mappings stay reportable.)
+            "user_is_blocked",
         )
 
     // Background-sweep answers: log-only, no popup either. Dec 20
@@ -66,6 +129,14 @@ object TdlibErrorPolicy {
     private val silentPhrases =
         listOf(
             "supergroup not found",
+            // Dec 10 2026, 1.1.5 on the Schok (issue #155): a
+            // query issued in the startup window before
+            // setTdlibParameters landed answered 400
+            // "Initialization parameters are needed" and filed an
+            // ERROR report. The client is still starting; the
+            // parameters call is already on its way, so this is
+            // log-only, never a report or a popup.
+            "initialization parameters are needed",
         )
 
     // Dec 24 2026, 1.2.3 on the Schok: code-500 "Request aborted"

@@ -8,6 +8,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.MainActivity
 import com.teleflip.app.R
@@ -16,6 +17,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.telegram.AuthState
 import com.teleflip.app.telegram.TelegramManager
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -32,6 +34,7 @@ import org.robolectric.annotation.LooperMode
 
 private class TestDialog(context: Context) : BaseDialog(context)
 
+@Suppress("LargeClass")
 @RunWith(AndroidJUnit4::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 class DialogFocusRestoreTest {
@@ -39,7 +42,13 @@ class DialogFocusRestoreTest {
 
     @Before
     fun setUp() {
+        TelegramManager.resetInstanceForTesting()
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    }
+
+    @After
+    fun tearDown() {
+        TelegramManager.resetInstanceForTesting()
     }
 
     @Test
@@ -148,6 +157,31 @@ class DialogFocusRestoreTest {
         assertNotNull("An interactive view should gain focus when trigger view is detached", focused)
         assertNotEquals("Focus must not rest on mainContainer", mainContainer, focused)
         assertEquals("Interactive fallback view inside mainContainer should gain focus", fallbackButton, focused)
+    }
+
+    @Test
+    fun testDetachedTriggerOnChatListRestoresSelectedTabOpenSoftkeyAndTabDpad() {
+        activity.telegramManager.setAuthStateForTesting(AuthState.Ready)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Screen.CHAT_LIST, activity.currentScreen)
+
+        val mainContainer = activity.findViewById<FrameLayout>(R.id.main_container)
+        showAndDismissDialogWithDetachedTrigger(mainContainer)
+
+        assertFalse("mainContainer must stay non-focusable on Chat List", mainContainer.isFocusable)
+        assertFalse("mainContainer must stay non-focusable in touch mode on Chat List", mainContainer.isFocusableInTouchMode)
+        val tabAll = activity.findViewById<View>(R.id.tab_all)
+        val tabUnread = activity.findViewById<View>(R.id.tab_unread)
+        val statusView = activity.findViewById<View>(R.id.tv_connection_status)
+        val tvCenter = activity.findViewById<TextView>(R.id.tv_softkey_center)
+
+        assertEquals("Chat List detached trigger should restore focus to selected tab", tabAll, currentFocusedView())
+        assertFalse("tv_connection_status must not steal focus on dialog dismiss", statusView.hasFocus())
+        assertEquals("Center softkey should read Open after restoring tab focus", "Open", tvCenter.text.toString())
+
+        val handled = dispatchKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue("DPAD_RIGHT should be handled on Chat List after dialog dismissal", handled)
+        assertEquals("DPAD_RIGHT should switch focus to Unread tab", tabUnread, currentFocusedView())
     }
 
     @Test

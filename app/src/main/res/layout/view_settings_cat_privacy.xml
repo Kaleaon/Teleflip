@@ -30,6 +30,48 @@
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
         android:nextFocusUp="@id/btn_telegram_privacy"
+        android:nextFocusDown="@id/btn_keep_unmuted_archived"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_keep_unmuted_archived"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_keep_unmuted_archived"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_archive_mute_non_contacts"
+        android:nextFocusDown="@id/btn_keep_folder_chats_archived"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_keep_folder_chats_archived"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_keep_folder_chats_archived"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_keep_unmuted_archived"
+        android:nextFocusDown="@id/btn_default_auto_delete"
+        android:layout_marginBottom="10dp" />
+
+    <Button
+        android:id="@+id/btn_default_auto_delete"
+        style="@style/Widget.TeleFlip.Button.Action42"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/layout_view_settings_default_auto_delete"
+        android:textColor="?attr/tfTextPrimary"
+        android:textSize="13sp"
+        android:background="@drawable/bg_item_selector"
+        android:focusable="true"
+        android:nextFocusUp="@id/btn_keep_folder_chats_archived"
         android:nextFocusDown="@id/btn_account_ttl"
         android:layout_marginBottom="10dp" />
 
@@ -43,7 +85,7 @@
         android:textSize="13sp"
         android:background="@drawable/bg_item_selector"
         android:focusable="true"
-        android:nextFocusUp="@id/btn_archive_mute_non_contacts"
+        android:nextFocusUp="@id/btn_default_auto_delete"
         android:nextFocusDown="@id/btn_two_step"
         android:layout_marginBottom="10dp" />
 
