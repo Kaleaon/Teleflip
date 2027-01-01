@@ -138,6 +138,40 @@
             android:visibility="gone"
             android:layout_marginBottom="2dp" />
 
+        <!-- Active Voice Route Chip & Raise-to-Ear Cue (non-focusable status) -->
+        <LinearLayout
+            android:id="@+id/layout_voice_route_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:visibility="gone"
+            android:layout_marginBottom="3dp">
+
+            <TextView
+                android:id="@+id/tv_voice_route_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_voice_route_badge"
+                android:text="@string/voice_route_speaker"
+                android:textColor="?attr/tfFocus"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:focusable="false" />
+
+            <TextView
+                android:id="@+id/tv_voice_raise_cue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/voice_raise_to_ear_auto_for_earpiece"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:focusable="false" />
+        </LinearLayout>
+
         <!-- Container for Photo/Media Preview and Star Badge Overlay -->
         <FrameLayout
             android:id="@+id/layout_media_container"

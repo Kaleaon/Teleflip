@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
 import com.teleflip.app.Screen
+import com.teleflip.app.media.VoiceOutputRoute
 import com.teleflip.app.media.formatElapsedTotal
 import com.teleflip.app.model.MediaType
 import java.util.Locale
@@ -27,6 +28,7 @@ data class ActiveAudioPlaybackState(
     val durationMs: Int = 0,
     val isPaused: Boolean = false,
     val speed: Float = 1.0f,
+    val outputRoute: VoiceOutputRoute = VoiceOutputRoute.SPEAKER,
 )
 
 /** Pure formatting helpers for the persistent top audio mini-player bar. */
@@ -59,6 +61,10 @@ object AudioMiniPlayerFormatter {
         return if (badge != null) "$timeText · $badge" else timeText
     }
 
+    fun routeBadgeText(route: VoiceOutputRoute): String {
+        return if (route == VoiceOutputRoute.EARPIECE) "Earpiece" else "Speaker"
+    }
+
     fun contentDescription(state: ActiveAudioPlaybackState): String {
         val status = if (state.isPaused) "Paused" else "Playing"
         val title = titleText(state).replace(" · ", ", ")
@@ -69,10 +75,16 @@ object AudioMiniPlayerFormatter {
                 formatElapsedTotal(state.elapsedMs, 0).substringBefore(" / ")
             }
         val badge = speedBadge(state.speed)
-        return if (badge != null) {
-            "$status $title, $time, $badge speed"
+        val base =
+            if (badge != null) {
+                "$status $title, $time, $badge speed"
+            } else {
+                "$status $title, $time"
+            }
+        return if (state.outputRoute == VoiceOutputRoute.EARPIECE) {
+            "$base, Earpiece"
         } else {
-            "$status $title, $time"
+            base
         }
     }
 }
@@ -172,6 +184,16 @@ class AudioMiniPlayerOverlay(
                 AudioMiniPlayerFormatter.titleText(state)
             bar.findViewById<TextView>(R.id.tv_audio_mini_time)?.text =
                 AudioMiniPlayerFormatter.timeAndSpeedText(state)
+            bar.findViewById<TextView>(R.id.tv_audio_mini_route)?.let { routeView ->
+                val routeRes =
+                    if (state.outputRoute == VoiceOutputRoute.EARPIECE) {
+                        R.string.voice_route_earpiece
+                    } else {
+                        R.string.voice_route_speaker
+                    }
+                routeView.text = activity.getString(routeRes)
+                routeView.visibility = View.VISIBLE
+            }
             bar.contentDescription = AudioMiniPlayerFormatter.contentDescription(state)
             if (bar.hasFocus()) {
                 applySoftkeys(state)

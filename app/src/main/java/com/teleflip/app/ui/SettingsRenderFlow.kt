@@ -560,6 +560,7 @@ class SettingsRenderFlow(
         val btnNetworkUsage = container.findViewById<Button>(R.id.btn_network_usage)
         val btnClearCache = container.findViewById<Button>(R.id.btn_clear_cache)
         val btnVoiceModel = container.findViewById<Button>(R.id.btn_voice_model)
+        val btnRaiseToListen = container.findViewById<Button>(R.id.btn_raise_to_listen)
 
         fun updateStorageLabels() {
             binding.storageLabelsJob?.cancel()
@@ -638,6 +639,11 @@ class SettingsRenderFlow(
         btnVoiceModel?.setOnClickListener {
             voiceModel.onSettingsClick { label -> btnVoiceModel.text = label }
         }
+        bindRaiseToListenButton(
+            activity = activity,
+            button = btnRaiseToListen,
+            showToast = actionsA.showToast,
+        )
     }
 
     private fun bindBackupCategory(
@@ -990,6 +996,30 @@ private fun bindSingleKeyShortcutsButton(
             if (newState) "Single-key shortcuts enabled" else "Single-key shortcuts disabled",
             false,
         )
+    }
+}
+
+private fun bindRaiseToListenButton(
+    activity: AppCompatActivity,
+    button: Button?,
+    showToast: (String, Boolean) -> Unit,
+) {
+    fun render(enabled: Boolean) {
+        button?.text = com.teleflip.app.media.RaiseToListenPolicy.settingsLabel(enabled)
+        applySettingsSwitch(button, enabled, com.teleflip.app.media.RaiseToListenPolicy.accessibilityLabel())
+    }
+    render(com.teleflip.app.media.RaiseToListenPolicy.isEnabled(activity))
+    button?.setOnClickListener {
+        val newState = !com.teleflip.app.media.RaiseToListenPolicy.isEnabled(activity)
+        com.teleflip.app.media.RaiseToListenPolicy.setEnabled(activity, newState)
+        render(newState)
+        val msgRes =
+            if (newState) {
+                R.string.voice_raise_to_listen_enabled_toast
+            } else {
+                R.string.voice_raise_to_listen_disabled_toast
+            }
+        showToast(activity.getString(msgRes), false)
     }
 }
 
