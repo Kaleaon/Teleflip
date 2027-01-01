@@ -14,6 +14,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.PowerManager
 import android.util.Log
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 
 /** Output route for voice/audio note playback. */
@@ -163,7 +164,7 @@ class VoiceAudioRouteController(
         try {
             if (route == VoiceOutputRoute.EARPIECE) {
                 am.mode = AudioManager.MODE_IN_COMMUNICATION
-                if (sdkVersionProvider() >= Build.VERSION_CODES.S) {
+                if (isAtLeastSdk(Build.VERSION_CODES.S)) {
                     selectEarpieceApi31(am)
                 } else {
                     setSpeakerphoneLegacy(am, enabled = false)
@@ -180,7 +181,7 @@ class VoiceAudioRouteController(
     fun restoreNormalAudioMode() {
         val am = audioManagerProvider() ?: return
         try {
-            if (sdkVersionProvider() >= Build.VERSION_CODES.S) {
+            if (isAtLeastSdk(Build.VERSION_CODES.S)) {
                 clearCommunicationDeviceApi31(am)
             } else {
                 setSpeakerphoneLegacy(am, enabled = false)
@@ -335,15 +336,17 @@ class VoiceAudioRouteController(
             null
         }
 
+    @ChecksSdkIntAtLeast(parameter = 0)
+    private fun isAtLeastSdk(apiLevel: Int): Boolean = sdkVersionProvider() >= apiLevel
+
     private fun isExternalOutputType(type: Int): Boolean {
-        val sdk = sdkVersionProvider()
         return type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
             type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
             type == AudioDeviceInfo.TYPE_USB_HEADSET ||
             type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
             type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-            (sdk >= Build.VERSION_CODES.P && type == AudioDeviceInfo.TYPE_HEARING_AID) ||
-            (sdk >= Build.VERSION_CODES.S && (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+            (isAtLeastSdk(Build.VERSION_CODES.P) && type == AudioDeviceInfo.TYPE_HEARING_AID) ||
+            (isAtLeastSdk(Build.VERSION_CODES.S) && (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
     }
 
     @Suppress("DEPRECATION")
