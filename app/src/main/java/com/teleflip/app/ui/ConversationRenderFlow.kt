@@ -432,6 +432,9 @@ class ConversationRenderFlow(
 
         val savedDraftState = state.telegramManager().getChatDraftState(chat.id)
         val savedDraft = savedDraftState?.text ?: state.telegramManager().getChatDraft(chat.id)
+        binding.restoredDraftText = savedDraft
+        binding.openedAtMs = System.currentTimeMillis()
+        binding.composeEditedSinceRestore = false
         if (savedDraft.isNotBlank()) {
             viewsC.etComposeInput()?.setText(savedDraft)
             viewsC.etComposeInput()?.setSelection(savedDraft.length)
@@ -472,14 +475,20 @@ class ConversationRenderFlow(
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
+                    binding.composeEditedSinceRestore = true
                     siblingsB.inlineBotDrawerController().onComposeTextChanged(s?.toString().orEmpty())
                     composeState.draftSyncJob()?.cancel()
                     if (composeState.activeEditMessage() == null) {
+                        // Capture the text now: s is the live Editable,
+                        // and reading it after the delay could see a
+                        // cleared/replaced compose box and overwrite
+                        // the saved draft with the wrong text.
+                        val capturedText = s?.toString()?.trim().orEmpty()
                         composeState.setDraftSyncJob(
                             activity.lifecycleScope.launch {
                                 delay(500L)
                                 if (composeState.activeEditMessage() != null) return@launch
-                                val text = s?.toString()?.trim().orEmpty()
+                                val text = capturedText
                                 val replyMsg = composeState.activeReplyMessage()
                                 val replyQuote = if (replyMsg != null) composeState.activeReplyQuote() else null
                                 state.telegramManager().saveChatDraft(

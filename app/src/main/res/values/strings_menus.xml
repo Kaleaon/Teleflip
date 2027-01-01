@@ -507,6 +507,10 @@
     <string name="menu_small_dialogs_flow_move_up">⬆️ Move Up</string>
     <string name="menu_small_dialogs_flow_move_down">⬇️ Move Down</string>
     <string name="menu_small_dialogs_flow_delete">🗑️ Delete</string>
+    <string name="menu_small_dialogs_flow_quick_actions">⚡ Quick Actions</string>
+    <string name="menu_small_dialogs_flow_quick_action_toggle">%1$s: %2$s</string>
+    <string name="menu_small_dialogs_flow_quick_action_on">On</string>
+    <string name="menu_small_dialogs_flow_quick_action_off">Off</string>
 
     <!-- StarGiftDialogs.kt -->
     <string name="menu_star_gift_dialogs_next_page">Next Page ►</string>

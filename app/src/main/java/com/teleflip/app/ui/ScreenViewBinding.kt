@@ -188,6 +188,15 @@ class ConversationBinding(
     var messageAdapter: MessageAdapter? = null
     var composeInputEngine: KeypadInputEngine? = null
     var draftSyncJob: Job? = null
+
+    // Draft-guard state (Joe, Dec 31, 2026): the draft restored when
+    // this conversation opened, when it opened, and whether the user
+    // has edited the compose box since. DraftGuardPolicy uses these
+    // to keep an opening key press from sending the draft and to
+    // keep Back from erasing a draft nobody touched.
+    var restoredDraftText: String = ""
+    var openedAtMs: Long = 0L
+    var composeEditedSinceRestore: Boolean = false
     var inlineBotDrawer: InlineBotDrawerBinding? = null
 
     override fun commitInputEngines() {

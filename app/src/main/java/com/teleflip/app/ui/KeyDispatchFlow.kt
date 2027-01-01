@@ -173,7 +173,15 @@ class KeyDispatchFlow(
             }
         }
 
-        // D-Pad Center / Enter Key
+        // D-Pad Center / Enter Key release: never leak to the focused
+        // view. The DOWN that opens a chat is consumed here, but its
+        // UP used to fall through to whatever gained focus in the new
+        // screen -- on a chat with a restored draft that could be the
+        // Send button, auto-sending the draft on open (Joe, Dec 31
+        // 2026). Center acts on DOWN only, so the release is ours.
+        if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_UP) {
+            return true
+        }
         if (SoftkeyUtils.isCenterKey(keyCode) && event.action == KeyEvent.ACTION_DOWN) {
             // A held Center key repeats DOWN events, and each repeat would
             // re-run the softkey action — for a play/pause toggle that means

@@ -52,7 +52,7 @@ class ChatCacheTest {
         CachedMessage(
             id = id,
             chatId = chatId,
-            senderName = "Pyn \"the fox\"",
+            senderName = "Fox \"the fox\"",
             text = "line one\nline two ☃",
             time = "06:21",
             isOutbound = true,
