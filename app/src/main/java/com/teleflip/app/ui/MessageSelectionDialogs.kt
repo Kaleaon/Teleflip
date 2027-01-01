@@ -26,6 +26,7 @@ class MessageSelectionDialogs(
     private val confirm: (String, String, () -> Unit) -> Unit,
     private val notify: (String, Boolean) -> Unit,
     private val forwardDialogsProvider: () -> ForwardSaveDialogs,
+    private val shareMessages: (List<MessageModel>, () -> Unit) -> Unit = { _, _ -> },
 ) {
     fun show(
         chat: ChatModel,
@@ -104,10 +105,13 @@ class MessageSelectionDialogs(
                 MenuOption(2, UiText.resource(R.string.menu_message_selection_dialogs_copy_text)) {
                     copySelected(selectedMessages, pickerDialog)
                 },
-                MenuOption(3, UiText.resource(R.string.menu_message_selection_dialogs_save_to_saved_messages)) {
+                MenuOption(3, UiText.resource(R.string.menu_message_selection_dialogs_share_selected)) {
+                    shareMessages(selectedMessages) { pickerDialog.dismiss() }
+                },
+                MenuOption(4, UiText.resource(R.string.menu_message_selection_dialogs_save_to_saved_messages)) {
                     saveSelectedToSavedMessages(chat, selectedMessages, pickerDialog)
                 },
-                MenuOption(4, UiText.resource(R.string.menu_message_selection_dialogs_delete_selected), isDestructive = true) {
+                MenuOption(5, UiText.resource(R.string.menu_message_selection_dialogs_delete_selected), isDestructive = true) {
                     showDeleteSelectedMenu(chat, selectedMessages, pickerDialog)
                 },
             )
