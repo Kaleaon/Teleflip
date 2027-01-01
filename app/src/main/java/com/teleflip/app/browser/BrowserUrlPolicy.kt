@@ -25,15 +25,18 @@ object BrowserUrlPolicy {
         /** http/https (or about:blank): load it in the WebView. */
         LOAD_IN_WEBVIEW,
 
-        /** tel:/mailto:/sms:/tg:: hand it to the OS via ACTION_VIEW. */
+        /** tel:/mailto:/sms:/smsto:/tg:/geo:/market:: hand it to the OS via ACTION_VIEW. */
         OPEN_EXTERNALLY,
+
+        /** intent:: parse, sanitize, and launch via Intent.URI_INTENT_SCHEME with web fallback. */
+        OPEN_INTENT_URI,
 
         /** Anything else: do not load, tell Joe the link type is unsupported. */
         BLOCK,
     }
 
     /** Schemes handed to the OS instead of the WebView. */
-    private val EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "smsto", "tg")
+    private val EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "smsto", "tg", "geo", "market")
 
     fun actionFor(rawUrl: String): UrlAction {
         val url = rawUrl.trim()
@@ -43,6 +46,7 @@ object BrowserUrlPolicy {
         if (colon <= 0) return UrlAction.BLOCK
         return when (url.substring(0, colon).lowercase()) {
             "http", "https" -> UrlAction.LOAD_IN_WEBVIEW
+            "intent" -> UrlAction.OPEN_INTENT_URI
             in EXTERNAL_SCHEMES -> UrlAction.OPEN_EXTERNALLY
             else -> UrlAction.BLOCK
         }

@@ -430,6 +430,7 @@ private fun copyChatSecondaryMetadata(
         cannotBeReported = !chat.canBeReported,
         defaultDisableNotification = chat.defaultDisableNotification,
         videoChatState = videoChatStateOf(chat.videoChat),
+        videoChatGroupCallId = videoChatGroupCallIdOf(chat.videoChat),
         videoChatHasDefaultParticipant = videoChatHasDefaultParticipantOf(chat.videoChat),
         pendingJoinRequestCount = chat.pendingJoinRequests?.totalCount ?: 0,
         hasEmojiStatus = chat.emojiStatus != null,
@@ -522,6 +523,7 @@ private fun hasChatVideoOrEmojiSecondaryChange(
     chat: TdApi.Chat,
 ): Boolean =
     base.videoChatState != videoChatStateOf(chat.videoChat) ||
+        base.videoChatGroupCallId != videoChatGroupCallIdOf(chat.videoChat) ||
         base.videoChatHasDefaultParticipant != videoChatHasDefaultParticipantOf(chat.videoChat) ||
         base.pendingJoinRequestCount != (chat.pendingJoinRequests?.totalCount ?: 0) ||
         base.hasEmojiStatus != (chat.emojiStatus != null) ||
@@ -596,6 +598,9 @@ internal fun videoChatStateOf(videoChat: TdApi.VideoChat?): Int =
         videoChat.hasParticipants -> VideoChatLabel.LIVE
         else -> VideoChatLabel.EMPTY
     }
+
+/** Active or scheduled group call id for a TDLib video chat, or 0 when none. */
+internal fun videoChatGroupCallIdOf(videoChat: TdApi.VideoChat?): Int = videoChat?.groupCallId ?: 0
 
 /** True when an existing video chat has a default participant. */
 internal fun videoChatHasDefaultParticipantOf(vc: TdApi.VideoChat?): Boolean = vc != null && vc.groupCallId != 0 && vc.defaultParticipantId != null

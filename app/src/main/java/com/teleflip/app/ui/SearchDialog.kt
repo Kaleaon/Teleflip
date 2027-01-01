@@ -11,6 +11,7 @@ import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.teleflip.app.R
+import com.teleflip.app.accessibility.AccessibilityAction
 import com.teleflip.app.accessibility.AccessibilityAnnouncer
 import com.teleflip.app.accessibility.AccessibilitySemantics
 import com.teleflip.app.input.KeypadInputEngine
@@ -77,7 +78,7 @@ class SearchDialog(
     internal lateinit var recentsHelper: SearchRecentsViewHelper
 
     internal var keypadEngine: KeypadInputEngine? = null
-    private lateinit var keyRouter: SearchDialogKeyRouter
+    internal lateinit var keyRouter: SearchDialogKeyRouter
 
     internal var chatAdapter: ChatListAdapter? = null
     internal var messageSearchAdapter: MessageSearchResultAdapter? = null
@@ -188,14 +189,20 @@ class SearchDialog(
         errorHelper = SearchErrorViewHelper.attach(this) { retryCurrentSearch() }
         progressBar = findViewById(R.id.progress_search)
         recentsHelper =
-            SearchRecentsViewHelper.attach(this) { query ->
-                keypadEngine?.commitCurrentChar()
-                etSearchInput.setText(query)
-                etSearchInput.setSelection(query.length)
-                currentQuery = query
-                etSearchInput.requestFocus()
-                triggerImmediateSearch()
-            }
+            SearchRecentsViewHelper.attach(
+                dialog = this,
+                onQuerySelected = { query ->
+                    keypadEngine?.commitCurrentChar()
+                    etSearchInput.setText(query)
+                    etSearchInput.setSelection(query.length)
+                    currentQuery = query
+                    etSearchInput.requestFocus()
+                    triggerImmediateSearch()
+                },
+                onQueryRemoved = { query, index -> removeRecentQueryForDialog(this, query, index) },
+                onClearRecentQueries = { clearRecentQueriesForDialog(this) },
+                onClearRecentChats = { clearRecentChatsForDialog(this, telegramManager) },
+            )
         configureScopedSearchHeader(scopedChat, tvSearchTitle, layoutTabs, layoutFilters, btnFilterSender)
     }
 
@@ -204,8 +211,11 @@ class SearchDialog(
         rvResults.itemAnimator = null
         val (chats, messages) =
             createSearchAdapters(
+                context = context,
                 isChatScoped = isChatScoped,
+                isBlankRecentChatsState = { isBlankGlobalChatsState && recentsHelper.isClearRecentChatsVisible() },
                 onChatSelected = { openSelectedChat(it) },
+                onRemoveRecentChat = { chat -> removeRecentChatForDialog(this, telegramManager, chat) },
                 onMessageSelected = { result ->
                     val resolvedIndex = messageSearchAdapter?.indexOfMessageId(result.messageId) ?: 0
                     dispatchOpenMessageMatch(result, resolvedIndex.coerceAtLeast(0))
@@ -242,6 +252,9 @@ class SearchDialog(
         triggerImmediateSearch()
     }
 
+    internal val isBlankGlobalChatsState: Boolean
+        get() = !isChatScoped && currentTab == SearchTab.CHATS && currentQuery.trim().isEmpty()
+
     internal fun handleClearPress() {
         keypadEngine?.commitCurrentChar()
         val hasFilters =
@@ -250,6 +263,7 @@ class SearchDialog(
                 currentSenderUserId != null
         if (etSearchInput.text?.isNotEmpty() == true) {
             etSearchInput.setText("")
+            etSearchInput.requestFocus()
         } else if (hasFilters) {
             currentAttachmentFilter = SearchFilterPolicy.AttachmentFilter.ALL
             currentDateBounds = SearchFilterPolicy.DateBounds()
@@ -258,8 +272,12 @@ class SearchDialog(
             updateSearchFilterChips(this, btnFilterType, btnFilterDate, btnFilterSender)
             AccessibilityAnnouncer.announce(layoutFilters, "Filters cleared")
             triggerImmediateSearch()
+            etSearchInput.requestFocus()
+        } else if (isBlankGlobalChatsState && handleBlankRecentsClearPressForDialog(this, telegramManager)) {
+            return
+        } else {
+            etSearchInput.requestFocus()
         }
-        etSearchInput.requestFocus()
     }
 
     internal fun visibleFilterViews(): List<View> {
@@ -610,7 +628,7 @@ class SearchDialog(
 
     internal fun handleCenterPress(): Boolean {
         val focused = currentFocus
-        if (isFilterView(focused) || recentsHelper.isChipView(focused) || errorHelper.isActionableErrorView(focused)) {
+        if (isFilterView(focused) || recentsHelper.isRecentControlView(focused) || errorHelper.isActionableErrorView(focused)) {
             focused?.performClick()
             return true
         }
@@ -754,23 +772,54 @@ private fun dispatchParallelChatSearch(
 }
 
 private fun createSearchAdapters(
+    context: Context,
     isChatScoped: Boolean,
+    isBlankRecentChatsState: () -> Boolean,
     onChatSelected: (ChatModel) -> Unit,
+    onRemoveRecentChat: (ChatModel) -> Unit,
     onMessageSelected: (MessageSearchResult) -> Unit,
     onRetryLoadMore: () -> Unit,
 ): Pair<ChatListAdapter, MessageSearchResultAdapter> {
+    val removeRecentLabel = context.getString(R.string.ui_searchrecentsviewhelper_remove_chat_action)
     val chatAdapter =
         ChatListAdapter(
             onChatSelected = onChatSelected,
             onChatAction = { actionId, chat ->
-                if (actionId == R.id.action_chat_open) {
-                    onChatSelected(chat)
-                    true
-                } else {
-                    false
+                when (actionId) {
+                    R.id.action_chat_open -> {
+                        onChatSelected(chat)
+                        true
+                    }
+                    R.id.action_search_remove_recent_chat -> {
+                        if (isBlankRecentChatsState()) {
+                            onRemoveRecentChat(chat)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    else -> false
                 }
             },
-        )
+            onChatLongPressed = { chat ->
+                if (isBlankRecentChatsState()) {
+                    onRemoveRecentChat(chat)
+                }
+            },
+        ).apply {
+            extraAccessibilityActions = { _ ->
+                if (isBlankRecentChatsState()) {
+                    listOf(
+                        AccessibilityAction(R.id.action_search_remove_recent_chat, removeRecentLabel) { chat ->
+                            onRemoveRecentChat(chat)
+                            true
+                        },
+                    )
+                } else {
+                    emptyList()
+                }
+            }
+        }
     val messageAdapter =
         MessageSearchResultAdapter(
             onItemClick = onMessageSelected,

@@ -7,6 +7,7 @@ import com.teleflip.app.model.ChatModel
 import com.teleflip.app.model.ChatType
 import com.teleflip.app.model.MediaType
 import com.teleflip.app.model.MessageModel
+import com.teleflip.app.model.MessageSecondaryMetadata
 import com.teleflip.app.model.MessageStatus
 import com.teleflip.app.model.PollOption
 import com.teleflip.app.model.resolveForTest
@@ -488,17 +489,20 @@ class TelegramParityFeaturesTest {
                 time = "12:00",
                 isOutbound = true,
                 mediaType = MediaType.POLL,
-                pollQuestion = "Favorite colors?",
-                pollOptions =
-                    listOf(
-                        PollOption("Red", voterCount = 2, votePercentage = 50, isChosen = true),
-                        PollOption("Blue", voterCount = 1, votePercentage = 25, isChosen = false),
-                        PollOption("Green", voterCount = 1, votePercentage = 25, isChosen = false),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        pollQuestion = "Favorite colors?",
+                        pollOptions =
+                            listOf(
+                                PollOption("Red", voterCount = 2, votePercentage = 50, isChosen = true),
+                                PollOption("Blue", voterCount = 1, votePercentage = 25, isChosen = false),
+                                PollOption("Green", voterCount = 1, votePercentage = 25, isChosen = false),
+                            ),
+                        pollIsAnonymous = false,
+                        pollIsClosed = false,
+                        pollIsQuiz = false,
+                        pollAllowsMultipleAnswers = true,
                     ),
-                pollIsAnonymous = false,
-                pollIsClosed = false,
-                pollIsQuiz = false,
-                pollAllowsMultipleAnswers = true,
             )
 
         actions.showPollVoteMenu(multiPoll)
@@ -550,16 +554,21 @@ class TelegramParityFeaturesTest {
                 time = "12:00",
                 isOutbound = false,
                 mediaType = MediaType.POLL,
-                pollQuestion = "Quiz?",
-                pollOptions =
-                    listOf(
-                        PollOption("A", voterCount = 2, votePercentage = 100, isChosen = true),
-                        PollOption("B", voterCount = 0, votePercentage = 0, isChosen = false),
+                secondaryMetadata =
+                    MessageSecondaryMetadata(
+                        pollQuestion = "Quiz?",
+                        pollOptions =
+                            listOf(
+                                PollOption("A", voterCount = 2, votePercentage = 100, isChosen = true),
+                                PollOption("B", voterCount = 0, votePercentage = 0, isChosen = false),
+                            ),
                     ),
             )
 
         // Open anonymous quiz: no retract, no voters, no multi-select submit
-        actions.showPollVoteMenu(basePoll.copy(pollIsQuiz = true, pollIsAnonymous = true, pollIsClosed = false))
+        actions.showPollVoteMenu(
+            basePoll.withSecondaryMetadata { it.copy(pollIsQuiz = true, pollIsAnonymous = true, pollIsClosed = false) },
+        )
         val quizTitles = dialogs.last().second.map { it.titleText?.resolveForTest() ?: it.title }
         assertTrue(quizTitles.any { it.startsWith("✓ Vote: A") })
         assertFalse(quizTitles.any { it.contains("Retract") })
@@ -568,13 +577,17 @@ class TelegramParityFeaturesTest {
 
         // Closed anonymous poll: toast only, no new dialog
         val countBeforeClosedAnon = dialogs.size
-        actions.showPollVoteMenu(basePoll.copy(pollIsClosed = true, pollIsAnonymous = true))
+        actions.showPollVoteMenu(
+            basePoll.withSecondaryMetadata { it.copy(pollIsClosed = true, pollIsAnonymous = true) },
+        )
         assertEquals(countBeforeClosedAnon, dialogs.size)
         assertEquals("This poll is closed", toasts.last().first)
 
         // Closed public poll: opens voter option list instead of closed toast
         val toastCountBeforeClosedPublic = toasts.size
-        actions.showPollVoteMenu(basePoll.copy(pollIsClosed = true, pollIsAnonymous = false))
+        actions.showPollVoteMenu(
+            basePoll.withSecondaryMetadata { it.copy(pollIsClosed = true, pollIsAnonymous = false) },
+        )
         assertEquals(toastCountBeforeClosedPublic, toasts.size)
         assertEquals(countBeforeClosedAnon + 1, dialogs.size)
         assertEquals("Voters: Quiz?", dialogs.last().first)

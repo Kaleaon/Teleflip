@@ -59,6 +59,7 @@ class OverlaySoftkeySiblings(
     val callsScreen: (() -> CallsScreen)? = null,
     val chatListSelectionFlow: () -> ChatListSelectionFlow? = { null },
     val audioMiniPlayerActions: (() -> AudioMiniPlayerActions)? = null,
+    val groupVoiceChatScreen: (() -> GroupVoiceChatScreen)? = null,
 )
 
 /** Host seams [OverlaySoftkeySync] needs back into
@@ -163,13 +164,21 @@ class OverlaySoftkeySync(
         val overlayView = activity.findViewById<View>(R.id.layout_active_call_overlay)
         if (overlayView != null) {
             overlayView.setOnClickListener {
-                siblings.inCallScreen().returnToCall()
+                val groupCall = telegramManager().activeGroupCall.value
+                if (isGroupCallOverlayEligible(groupCall)) {
+                    siblings.groupVoiceChatScreen?.invoke()?.returnToGroupCall()
+                } else {
+                    siblings.inCallScreen().returnToCall()
+                }
             }
             overlayView.setOnFocusChangeListener { _, hasFocus ->
                 if (hasFocus) {
                     val call = telegramManager().activeCall.value
+                    val groupCall = telegramManager().activeGroupCall.value
                     if (isCallOverlayEligible(call)) {
                         applyActiveCallOverlaySoftkeys(call!!)
+                    } else if (isGroupCallOverlayEligible(groupCall)) {
+                        applyActiveGroupCallOverlaySoftkeys(groupCall!!)
                     }
                 } else if (isHostScreenForOverlay() && !isAudioMiniPlayerFocused()) {
                     syncCurrentScreenSoftkeys()
@@ -182,6 +191,7 @@ class OverlaySoftkeySync(
     fun isHostScreenForOverlay(): Boolean =
         state.activeDialogCount() <= 0 &&
             state.currentScreen() != Screen.IN_CALL &&
+            state.currentScreen() != Screen.GROUP_VOICE_CHAT &&
             state.currentScreen() != Screen.PASSCODE_LOCK &&
             state.currentScreen() != Screen.LOGIN
 
@@ -190,6 +200,8 @@ class OverlaySoftkeySync(
             call.state != CallState.DISCARDED &&
             call.state != CallState.ERROR &&
             isHostScreenForOverlay()
+
+    fun isGroupCallOverlayEligible(call: com.teleflip.app.model.ActiveGroupCall?): Boolean = call != null && call.isOngoing && isHostScreenForOverlay()
 
     fun isActiveCallOverlayVisible(): Boolean = activity.findViewById<View>(R.id.layout_active_call_overlay)?.visibility == View.VISIBLE
 
@@ -211,6 +223,13 @@ class OverlaySoftkeySync(
         val overlayView = activity.findViewById<View>(R.id.layout_active_call_overlay) ?: return false
         return overlayView.visibility == View.VISIBLE &&
             (overlayView.requestFocus() || overlayView.requestFocusFromTouch())
+    }
+
+    fun focusQuickLockIfVisible(): Boolean {
+        val lockView = activity.findViewById<View>(R.id.btn_quick_lock) ?: return false
+        return lockView.visibility == View.VISIBLE &&
+            lockView.isFocusable &&
+            (lockView.requestFocus() || lockView.requestFocusFromTouch())
     }
 
     fun focusConnectionStatusIfVisible(): Boolean {
@@ -243,6 +262,24 @@ class OverlaySoftkeySync(
         }
     }
 
+    fun applyActiveGroupCallOverlaySoftkeys(call: com.teleflip.app.model.ActiveGroupCall) {
+        val centerRes =
+            when {
+                !call.canUnmuteSelf && call.isHandRaised -> R.string.group_voice_chat_btn_lower_hand
+                !call.canUnmuteSelf -> R.string.group_voice_chat_btn_raise_hand
+                call.isMuted -> R.string.group_voice_chat_btn_unmute
+                else -> R.string.group_voice_chat_btn_mute
+            }
+        siblings.softkeyManager().update(
+            left = activity.getString(R.string.menu_voice_chat_title),
+            center = activity.getString(centerRes),
+            right = activity.getString(R.string.group_voice_chat_btn_leave),
+            onLeft = { siblings.groupVoiceChatScreen?.invoke()?.returnToGroupCall() },
+            onCenter = { siblings.groupVoiceChatScreen?.invoke()?.handleMuteOrRaiseHand() },
+            onRight = { telegramManager().groupCalls.leaveGroupCall() },
+        )
+    }
+
     fun applyChatListSoftkeys() {
         val selection = siblings.chatListSelectionFlow()
         val isSelectionMode = selection?.isSelectionMode == true
@@ -264,7 +301,12 @@ class OverlaySoftkeySync(
         tvTitle?.text = ChatListSelectionPolicy.DEFAULT_APP_TITLE
         tvHint?.text = ChatListSelectionPolicy.DEFAULT_HINT_TEXT
         val currentFocused = activity.currentFocus ?: activity.window?.decorView?.findFocus()
-        val centerLabel = if (currentFocused?.id == R.id.tv_connection_status) "Status" else "Open"
+        val centerLabel =
+            when (currentFocused?.id) {
+                R.id.btn_quick_lock -> "Lock"
+                R.id.tv_connection_status -> "Status"
+                else -> "Open"
+            }
         siblings.softkeyManager().update(
             left = "Options",
             center = centerLabel,
@@ -280,7 +322,10 @@ class OverlaySoftkeySync(
         val rv = views.rvChats()
         val selection = siblings.chatListSelectionFlow()
         val isSelectionMode = selection?.isSelectionMode == true
-        if (focusHost.isTabViewFocused() || focusedView.id == R.id.tv_connection_status) {
+        if (focusHost.isTabViewFocused() ||
+            focusedView.id == R.id.tv_connection_status ||
+            focusedView.id == R.id.btn_quick_lock
+        ) {
             focusedView.performClick()
         } else if (rv != null) {
             val itemView = rv.findContainingItemView(focusedView)
@@ -342,16 +387,9 @@ class OverlaySoftkeySync(
         }
     }
 
-    fun focusCurrentScreenTopTarget() {
+    fun focusCurrentScreenTopTarget(includeConnectionStatus: Boolean = false) {
         when (state.currentScreen()) {
-            Screen.CHAT_LIST -> {
-                if (!focusConnectionStatusIfVisible()) {
-                    focusHost.focusSelectedTabView()
-                    if (!focusHost.isTabViewFocused() && (views.chatListAdapter()?.itemCount ?: 0) > 0) {
-                        focusHost.focusChatAt(0)
-                    }
-                }
-            }
+            Screen.CHAT_LIST -> focusChatListTopTarget(includeConnectionStatus)
             Screen.CALLS -> siblings.callsScreen?.invoke()?.focusTopTarget()
             Screen.CONVERSATION -> focusConversationTopTarget()
             Screen.PROFILE -> {
@@ -365,6 +403,21 @@ class OverlaySoftkeySync(
                 topTarget?.requestFocus()
             }
             else -> {}
+        }
+    }
+
+    private fun focusChatListTopTarget(includeConnectionStatus: Boolean) {
+        if (includeConnectionStatus && (focusQuickLockIfVisible() || focusConnectionStatusIfVisible())) {
+            return
+        }
+        focusHost.focusSelectedTabView()
+        if (!focusHost.isTabViewFocused()) {
+            if ((views.chatListAdapter()?.itemCount ?: 0) > 0) {
+                focusHost.focusChatAt(0)
+            }
+            if (!includeConnectionStatus && views.rvChats()?.hasFocus() != true && !focusQuickLockIfVisible()) {
+                focusConnectionStatusIfVisible()
+            }
         }
     }
 
@@ -390,6 +443,7 @@ class OverlaySoftkeySync(
     fun updateActiveCallOverlay() {
         val overlayView = activity.findViewById<View>(R.id.layout_active_call_overlay) ?: return
         val call = telegramManager().activeCall.value
+        val groupCall = telegramManager().activeGroupCall.value
 
         if (isCallOverlayEligible(call)) {
             val activeCall = call!!
@@ -417,6 +471,25 @@ class OverlaySoftkeySync(
 
             if (overlayView.hasFocus()) {
                 applyActiveCallOverlaySoftkeys(activeCall)
+            }
+        } else if (isGroupCallOverlayEligible(groupCall)) {
+            val activeGroup = groupCall!!
+            overlayView.visibility = View.VISIBLE
+            val tvName = overlayView.findViewById<TextView>(R.id.tv_overlay_name)
+            val tvStatus = overlayView.findViewById<TextView>(R.id.tv_overlay_status)
+            tvName?.text = activeGroup.callTitle.ifBlank { activeGroup.chatTitle }
+            val duration = siblings.groupVoiceChatScreen?.invoke()?.formatDuration(activeGroup.durationSec) ?: "00:00"
+            tvStatus?.text =
+                if (activeGroup.state == com.teleflip.app.model.GroupCallConnectionState.JOINING) {
+                    activity.getString(R.string.group_voice_chat_overlay_joining)
+                } else {
+                    activity.getString(R.string.group_voice_chat_overlay_status, duration)
+                }
+            overlayView.setOnClickListener {
+                siblings.groupVoiceChatScreen?.invoke()?.returnToGroupCall()
+            }
+            if (overlayView.hasFocus()) {
+                applyActiveGroupCallOverlaySoftkeys(activeGroup)
             }
         } else {
             val hadFocus = overlayView.hasFocus()

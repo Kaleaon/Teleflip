@@ -205,8 +205,8 @@ class BrowserFocusIndexerJsTest {
             """
             ${formControlHarnessHeader()}
             window.__teleflip.collect();
-            var rangeMeta = JSON.parse(window.__teleflip.inspect(0));
-            var selectMeta = JSON.parse(window.__teleflip.inspect(1));
+            var rangeMeta = window.__teleflip.inspect(0);
+            var selectMeta = window.__teleflip.inspect(1);
 
             // Mutate DOM order and re-index while dialogs would be open
             mockEls = [insertedEl, rangeEl, multiSelectEl];
@@ -567,7 +567,7 @@ class BrowserFocusIndexerJsTest {
             var writesBeforeNoOp = mockEls[1].attrWrites;
             var focusBeforeNoOp = mockEls[1].focusCalls.length;
             var scrollBeforeNoOp = mockEls[1].scrolledIntoView;
-            var described = JSON.parse(window.__teleflip.highlight(1, false));
+            var described = window.__teleflip.highlight(1, false);
             var writesAfterNoOp = mockEls[1].attrWrites;
             var focusAfterNoOp = mockEls[1].focusCalls.length;
             var scrollAfterNoOp = mockEls[1].scrolledIntoView;
@@ -604,12 +604,12 @@ class BrowserFocusIndexerJsTest {
             """
             ${formControlHarnessHeader()}
             window.__teleflip.collect();
-            var first = JSON.parse(window.__teleflip.inspect(0));
+            var first = window.__teleflip.inspect(0);
             window.__teleflip.collect();
             var wroteAfterCollect = window.__teleflip.setValue(first.targetToken, '40');
 
-            var active = JSON.parse(window.__teleflip.inspect(0));
-            var stale = JSON.parse(window.__teleflip.inspect(1));
+            var active = window.__teleflip.inspect(0);
+            var stale = window.__teleflip.inspect(1);
             window.__teleflip.pauseObserver(active.targetToken);
             var wrotePreservedOnDialogPause = window.__teleflip.setValue(active.targetToken, '70');
             var wroteStaleOnDialogPause = window.__teleflip.setSelectedOptions(stale.targetToken, [0]);
@@ -634,7 +634,7 @@ class BrowserFocusIndexerJsTest {
     }
 }
 
-private fun runNode(js: String): String {
+internal fun runNode(js: String): String {
     val scriptFile = File.createTempFile("teleflip-js-test-", ".js")
     try {
         scriptFile.writeText(js)
@@ -730,7 +730,7 @@ private fun gridRects(): List<LinkRect> =
         LinkRect(40, 40, 50, 50),
     )
 
-private fun formControlHarnessHeader(): String =
+internal fun formControlHarnessHeader(): String =
     """
     global.window = {};
     global.getComputedStyle = function () { return { visibility: 'visible', display: 'block' }; };

@@ -233,6 +233,26 @@ class SettingsHubNavigationTest {
             shadowOf(Looper.getMainLooper()).idle()
             button.performClick()
 
+            if (buttonId == R.id.btn_night_mode) {
+                // Night mode opens a mode picker instead of cycling in
+                // place; applying a mode is what recreates with the
+                // reopen-settings extras. Pick the first mode (Off)
+                // through the dialog's options, as the login-options
+                // test above does. No looper idle after the action:
+                // the posted recreate would consume the extras before
+                // they can be read back below.
+                val nightModeDialog = ShadowDialog.getLatestDialog() as? OptionsMenuDialog
+                assertNotNull("Night mode button must open OptionsMenuDialog", nightModeDialog)
+                assertTrue(nightModeDialog!!.isShowing)
+                val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
+                optionsField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val options = optionsField.get(nightModeDialog) as List<MenuOption>
+                assertTrue("Night mode dialog must offer modes", options.isNotEmpty())
+                nightModeDialog.dismiss()
+                options.first().action()
+            }
+
             val recreateIntent = Intent(activity.intent)
             assertTrue(recreateIntent.getBooleanExtra(MainActivity.EXTRA_REOPEN_SETTINGS, false))
             assertEquals(

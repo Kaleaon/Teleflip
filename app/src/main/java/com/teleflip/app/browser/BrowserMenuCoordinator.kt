@@ -12,6 +12,7 @@ import com.teleflip.app.ui.StatusMessageDispatcher
 /** Logical groups for browser LSK menu entries and single-level category submenus. */
 enum class BrowserMenuGroup {
     STOP_LOADING,
+    OPEN_EXTERNAL,
     PAGE_AND_SHARE,
     DISPLAY_AND_ZOOM,
     PRIVACY_AND_DATA,
@@ -69,6 +70,7 @@ class BrowserMenuCoordinator(
         // Page 1: core navigation and daily actions.
         modeControllers.addMenuEntries(BrowserMenuGroup.STOP_LOADING, options)
         modeControllers.addNavMenuEntries(options, callbacks.onReload)
+        modeControllers.addMenuEntries(BrowserMenuGroup.OPEN_EXTERNAL, options)
         options.add(MenuOption(options.size + 1, "📑 Bookmarks") { callbacks.onShowBookmarks() })
         options.add(MenuOption(options.size + 1, "🕘 History") { callbacks.onShowHistory() })
         addBookmarkToggleOption(options)
@@ -105,6 +107,7 @@ class BrowserMenuCoordinator(
                 modeControllers.addMenuEntries(group, options)
             }
             BrowserMenuGroup.STOP_LOADING,
+            BrowserMenuGroup.OPEN_EXTERNAL,
             BrowserMenuGroup.PAGE_AND_SHARE,
             BrowserMenuGroup.FONTS_AND_LAYOUT,
             BrowserMenuGroup.SCROLLBARS,
@@ -152,6 +155,7 @@ class BrowserMenuCoordinator(
             BrowserMenuGroup.FONTS_AND_LAYOUT -> activity.getString(R.string.browser_menu_fonts_and_layout)
             BrowserMenuGroup.SCROLLBARS -> activity.getString(R.string.browser_menu_scrollbars)
             BrowserMenuGroup.STOP_LOADING,
+            BrowserMenuGroup.OPEN_EXTERNAL,
             BrowserMenuGroup.PAGE_ERRORS,
             -> activity.getString(R.string.browser_menu_title)
         }

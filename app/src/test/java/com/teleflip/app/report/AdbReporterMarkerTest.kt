@@ -198,6 +198,37 @@ class AdbReporterMarkerTest {
     }
 
     @Test
+    fun testBackgroundAndDestroyedEndingsFileAsErrorNotCrash() {
+        // Dec 29, 2026: background reclaim / normal-exit endings
+        // are expected on Android Go and must not file as CRASH.
+        for (state in listOf(CleanShutdownMarker.STATE_BACKGROUND, CleanShutdownMarker.STATE_ACTIVITY_DESTROYED)) {
+            assertTrue(CleanShutdownMarker.write(filesDir))
+            assertTrue(CleanShutdownMarker.recordState(filesDir, state, "CHAT_LIST"))
+            val finding = CleanShutdownMarker.inspect(filesDir, emptyList())
+            assertTrue(finding != null && finding.reportOwed)
+            assertEquals(state, ReportKind.ERROR, CleanShutdownMarker.reportKindFor(finding!!))
+        }
+        // And the downgraded kind is what actually queues.
+        AdbReporter.enqueueSystemExitReport(CleanShutdownMarker.MARKER_MESSAGE, null, ReportKind.ERROR)
+        val queued = AdbReporter.pendingReports()
+        assertEquals(1, queued.size)
+        assertEquals(ReportKind.ERROR, queued[0].kind)
+        assertEquals("SystemExit", queued[0].component)
+    }
+
+    @Test
+    fun testForegroundStartedAndUnknownEndingsStayCrash() {
+        for (state in listOf(
+            CleanShutdownMarker.STATE_FOREGROUND,
+            CleanShutdownMarker.STATE_STARTED,
+            CleanShutdownMarker.STATE_UNKNOWN,
+        )) {
+            val finding = CleanShutdownMarker.Finding(true, state, 0L, null, 0L)
+            assertEquals(state, ReportKind.CRASH, CleanShutdownMarker.reportKindFor(finding))
+        }
+    }
+
+    @Test
     fun testInspectionDisabledAfterReset() {
         assertFalse(
             "after resetForTest the inspection entry point must stay off even with a queue attached",

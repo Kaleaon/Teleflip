@@ -63,12 +63,28 @@ class MainActivityVisionMenuTest {
         val method = MainActivity::class.java.getDeclaredMethod("showMessageOptionsMenu", MessageModel::class.java)
         method.isAccessible = true
         method.invoke(activity, msg)
+        // A configured-MCP photo menu opens only after the async
+        // hasLocalPhotoFileAsync check (Dispatchers.IO) resolves, so
+        // poll for the dialog instead of casting immediately — the
+        // immediate cast NPE'd on the two photo cases (CI #3188).
+        var dialog: OptionsMenuDialog? = null
+        var attempts = 0
+        while (dialog == null && attempts < 40) {
+            ShadowLooper.idleMainLooper()
+            val latest = ShadowAlertDialog.getLatestDialog() as? OptionsMenuDialog
+            if (latest != null && latest.isShowing) {
+                dialog = latest
+            } else {
+                Thread.sleep(25)
+                attempts++
+            }
+        }
         ShadowLooper.idleMainLooper()
-        val dialog = ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
+        val optionsDialog = dialog ?: ShadowAlertDialog.getLatestDialog() as OptionsMenuDialog
         val optionsField = OptionsMenuDialog::class.java.getDeclaredField("options")
         optionsField.isAccessible = true
         @Suppress("UNCHECKED_CAST")
-        return optionsField.get(dialog) as List<MenuOption>
+        return optionsField.get(optionsDialog) as List<MenuOption>
     }
 
     private fun photoMessage(

@@ -197,15 +197,44 @@
         android:background="?attr/tfBackground"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/tv_search_recent_queries_header"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/layout_dialog_search_recent_searches"
-            android:textColor="?attr/tfTextSecondary"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:paddingBottom="4dp" />
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingBottom="4dp">
+
+            <TextView
+                android:id="@+id/tv_search_recent_queries_header"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/layout_dialog_search_recent_searches"
+                android:textColor="?attr/tfTextSecondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_search_clear_recent_queries"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="24dp"
+                android:minHeight="24dp"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:text="@string/layout_dialog_search_clear_recent_searches"
+                android:textColor="?attr/tfAccent"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:background="@drawable/bg_tab_indicator"
+                android:focusable="true"
+                android:focusableInTouchMode="true"
+                android:clickable="true" />
+
+        </LinearLayout>
 
         <HorizontalScrollView
             android:layout_width="match_parent"
@@ -223,20 +252,51 @@
     </LinearLayout>
 
     <!-- Recent Chats Section Header (visible on blank global Chats tab when recent chats exist) -->
-    <TextView
-        android:id="@+id/tv_search_recent_chats_header"
+    <LinearLayout
+        android:id="@+id/layout_search_recent_chats_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/layout_dialog_search_recent_chats"
-        android:textColor="?attr/tfTextSecondary"
-        android:textSize="12sp"
-        android:textStyle="bold"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:paddingTop="6dp"
         android:paddingBottom="2dp"
         android:background="?attr/tfBackground"
-        android:visibility="gone" />
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_search_recent_chats_header"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/layout_dialog_search_recent_chats"
+            android:textColor="?attr/tfTextSecondary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/btn_search_clear_recent_chats"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="24dp"
+            android:minHeight="24dp"
+            android:gravity="center"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="@string/layout_dialog_search_clear_all_recent_chats"
+            android:textColor="?attr/tfAccent"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_tab_indicator"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:clickable="true" />
+
+    </LinearLayout>
 
     <!-- Partial Search Failure Warning Banner (visible when local matches appear after server error) -->
     <TextView

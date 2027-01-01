@@ -27,7 +27,12 @@ class ChatMediaPlaylistPolicyTest {
             mediaFilePath = mediaFilePath,
             mediaFileId = id.toInt(),
             mediaMimeType = mediaMimeType,
-            mediaAlbumId = mediaAlbumId,
+            secondaryMetadata =
+                if (mediaAlbumId != 0L) {
+                    MessageSecondaryMetadata(mediaAlbumId = mediaAlbumId)
+                } else {
+                    null
+                },
         )
 
     @Test

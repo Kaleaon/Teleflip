@@ -2,11 +2,14 @@ package com.teleflip.app.ui
 
 import android.app.Application
 import android.view.KeyEvent
+import android.view.View
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.teleflip.app.R
+import com.teleflip.app.input.KeypadShortcutPolicy
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -25,6 +28,23 @@ class SymbolsDialogTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         context.setTheme(R.style.Theme_TeleFlip)
+        KeypadShortcutPolicy.setEnabled(context, true)
+    }
+
+    @After
+    fun tearDown() {
+        KeypadShortcutPolicy.setEnabled(context, true)
+    }
+
+    private fun layoutGrid(dialog: SymbolsDialog): RecyclerView {
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_symbols_grid)
+        rv.measure(
+            View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST),
+        )
+        rv.layout(0, 0, rv.measuredWidth, rv.measuredHeight)
+        ShadowLooper.idleMainLooper()
+        return rv
     }
 
     @Test
@@ -364,5 +384,142 @@ class SymbolsDialogTest {
         assertTrue(dialog.onKeyDown(KeyEvent.KEYCODE_SOFT_LEFT, lsk))
         assertTrue(emojiPickerOpened)
         assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun testSymbolsDialog_pageButtonsWrapAround() {
+        val dialog = SymbolsDialog(context = context, onOpenEmojiPicker = {}, onSymbolSelected = {})
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        val btnPrev = dialog.findViewById<TextView>(R.id.btn_symbols_prev_page)
+        val btnNext = dialog.findViewById<TextView>(R.id.btn_symbols_next_page)
+        val tvHeader = dialog.findViewById<TextView>(R.id.tv_symbols_header)
+
+        assertNotNull(btnPrev)
+        assertNotNull(btnNext)
+        assertEquals("Previous page", btnPrev.contentDescription)
+        assertEquals("Next page", btnNext.contentDescription)
+        assertEquals(0, dialog.currentPage)
+
+        // Prev from Page 1 wraps to Page 4
+        btnPrev.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(3, dialog.currentPage)
+        assertEquals("Page 4/4 (1-5)", tvHeader.text.toString())
+
+        // Next from Page 4 wraps to Page 1
+        btnNext.performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals(0, dialog.currentPage)
+        assertEquals("Page 1/4 (1-9)", tvHeader.text.toString())
+    }
+
+    @Test
+    fun testSymbolsDialog_centerKeyOnFocusedPageButtonTurnsPageAndKeepsFocus() {
+        var selectedSymbol: String? = null
+        val dialog = SymbolsDialog(context = context, onOpenEmojiPicker = {}, onSymbolSelected = { selectedSymbol = it })
+        dialog.show()
+        layoutGrid(dialog)
+
+        val btnPrev = dialog.findViewById<TextView>(R.id.btn_symbols_prev_page)
+        val btnNext = dialog.findViewById<TextView>(R.id.btn_symbols_next_page)
+
+        assertTrue(btnNext.requestFocus())
+        val centerEvent = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(dialog.dispatchKeyEvent(centerEvent))
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dialog.isShowing)
+        assertNull(selectedSymbol)
+        assertEquals(1, dialog.currentPage)
+        assertTrue("Focus should stay on Next page button", btnNext.hasFocus())
+
+        assertTrue(btnPrev.requestFocus())
+        assertTrue(dialog.dispatchKeyEvent(centerEvent))
+        ShadowLooper.idleMainLooper()
+
+        assertTrue(dialog.isShowing)
+        assertNull(selectedSymbol)
+        assertEquals(0, dialog.currentPage)
+        assertTrue("Focus should stay on Previous page button", btnPrev.hasFocus())
+    }
+
+    @Test
+    fun testSymbolsDialog_dpadEdgePagingComposerModeFullAndPartialPages() {
+        val dialog = SymbolsDialog(context = context, onOpenEmojiPicker = {}, onSymbolSelected = {})
+        dialog.show()
+        val rv = layoutGrid(dialog)
+
+        // Middle column (pos 1) does not trigger edge paging
+        rv.findViewHolderForAdapterPosition(1)?.itemView?.requestFocus()
+        assertFalse(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertFalse(dialog.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertEquals(0, dialog.currentPage)
+
+        // Column 0 (pos 0) + DPAD_LEFT wraps to partial final page (page 4, 5 items)
+        rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        layoutGrid(dialog)
+        assertEquals(3, dialog.currentPage)
+        assertEquals(5, dialog.visibleSymbols.size)
+        assertTrue("Focus should move to a valid grid cell", rv.findViewHolderForAdapterPosition(0)?.itemView?.hasFocus() == true)
+
+        // Partial final page last item (pos 4) + DPAD_RIGHT wraps to page 1 without moving into an empty cell
+        rv.findViewHolderForAdapterPosition(4)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        layoutGrid(dialog)
+        assertEquals(0, dialog.currentPage)
+        assertEquals(9, dialog.visibleSymbols.size)
+
+        // Full page row end (pos 2) + DPAD_RIGHT advances to page 2
+        rv.findViewHolderForAdapterPosition(2)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        layoutGrid(dialog)
+        assertEquals(1, dialog.currentPage)
+    }
+
+    @Test
+    fun testSymbolsDialog_dpadEdgePagingLegacyPartialFinalPage() {
+        val dialog = SymbolsDialog(context) {}
+        dialog.show()
+        val rv = layoutGrid(dialog)
+
+        // Wrap left from page 1 to page 5 (4 items: indices 0..3)
+        rv.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        layoutGrid(dialog)
+        assertEquals(4, dialog.currentPage)
+        assertEquals(4, dialog.visibleSymbols.size)
+
+        // DPAD_RIGHT on last visible item (pos 3) wraps to page 1
+        rv.findViewHolderForAdapterPosition(3)?.itemView?.requestFocus()
+        assertTrue(dialog.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        layoutGrid(dialog)
+        assertEquals(0, dialog.currentPage)
+    }
+
+    @Test
+    fun testSymbolsDialog_shortcutsOffHidesHeaderHintsAndCellBadges() {
+        KeypadShortcutPolicy.setEnabled(context, false)
+        val dialog = SymbolsDialog(context = context, onOpenEmojiPicker = {}, onSymbolSelected = {})
+        dialog.show()
+        ShadowLooper.idleMainLooper()
+
+        val tvHeader = dialog.findViewById<TextView>(R.id.tv_symbols_header)
+        assertEquals("Page 1/4", tvHeader.text.toString())
+
+        val rv = dialog.findViewById<RecyclerView>(R.id.rv_symbols_grid)
+        val holder = rv.adapter?.createViewHolder(rv, 0) as SymbolsDialog.SymbolAdapter.SymbolViewHolder
+        rv.adapter?.bindViewHolder(holder, 0)
+
+        assertEquals("?", holder.tvSymbol.text.toString())
+        assertEquals(View.GONE, holder.tvShortcut?.visibility)
+        assertEquals("", holder.tvShortcut?.text?.toString())
+        assertEquals("Question mark", holder.itemView.contentDescription)
+
+        dialog.findViewById<TextView>(R.id.btn_symbols_next_page).performClick()
+        ShadowLooper.idleMainLooper()
+        assertEquals("Page 2/4", tvHeader.text.toString())
     }
 }
