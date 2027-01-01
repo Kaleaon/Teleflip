@@ -153,6 +153,7 @@ class TelegramFeatureMenus(
         submitLabel: String = "OK",
         action: (String) -> Unit,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         KeypadTextDialog(
             activity,
             title,

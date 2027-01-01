@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.teleflip.app.ui
 
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -33,7 +34,7 @@ import java.util.WeakHashMap
 class DialogStackGuard {
     private val showing: MutableSet<Any> =
         Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
-    private val byKey: MutableMap<String, Any> = HashMap()
+    private val byKey: MutableMap<String, WeakReference<Any>> = HashMap()
 
     /** Records a dialog as showing; safe to repeat for one dialog. */
     fun register(dialog: Any) {
@@ -46,13 +47,16 @@ class DialogStackGuard {
         dialog: Any,
     ) {
         showing.add(dialog)
-        byKey[key] = dialog
+        byKey[key] = WeakReference(dialog)
     }
 
     /** Drops a dialog on dismiss; safe to repeat. */
     fun unregister(dialog: Any) {
         showing.remove(dialog)
-        byKey.entries.removeAll { it.value === dialog }
+        byKey.entries.removeAll { entry ->
+            val referent = entry.value.get()
+            referent == null || referent === dialog
+        }
     }
 
     /** True while at least one dialog is showing. */
@@ -80,11 +84,20 @@ class DialogStackGuard {
         isStillShowing: (Any) -> Boolean,
     ): Any? {
         prune(isStillShowing)
-        return byKey[key]
+        val referent = byKey[key]?.get()
+        if (referent == null) {
+            byKey.remove(key)
+        }
+        return referent
     }
+
+    internal fun keyedEntryCount(): Int = byKey.size
 
     private fun prune(isStillShowing: (Any) -> Boolean) {
         showing.removeAll { !isStillShowing(it) }
-        byKey.entries.removeAll { !isStillShowing(it.value) }
+        byKey.entries.removeAll { entry ->
+            val referent = entry.value.get()
+            referent == null || !isStillShowing(referent)
+        }
     }
 }
