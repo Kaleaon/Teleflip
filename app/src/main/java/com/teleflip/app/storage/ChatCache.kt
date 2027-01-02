@@ -1844,7 +1844,10 @@ open class ChatCacheStore(
                 rename(backup, target)
                 if (rename(tmp, target)) return true
             }
-            if (!target.exists()) return false
+            // Only a regular file may be swapped aside. A directory
+            // (or anything else) at the target path is not a snapshot
+            // we own: fail and leave it untouched.
+            if (!target.isFile) return false
             backup.delete()
             if (!rename(target, backup)) return false
             if (rename(tmp, target)) {
