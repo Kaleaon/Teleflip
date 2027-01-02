@@ -470,6 +470,60 @@ class ChatCacheTest {
     }
 
     @Test
+    fun replaceSnapshotFileSwapsWhenRenameOverExistingFails() {
+        // SD-card filesystems can refuse renameTo over an existing
+        // file (issues #485/#486/#671): model that and expect the
+        // backup swap to land the new snapshot anyway.
+        val target = File(root, "chats.jsonl")
+        target.writeText("old", Charsets.UTF_8)
+        val tmp = File(root, "chats.jsonl.tmp")
+        tmp.writeText("new", Charsets.UTF_8)
+        val sdRename: (File, File) -> Boolean = { from, to ->
+            if (to.exists()) false else from.renameTo(to)
+        }
+
+        assertTrue(ChatCacheStore.replaceSnapshotFile(tmp, target, sdRename))
+        assertEquals("new", target.readText(Charsets.UTF_8))
+        assertFalse(tmp.exists())
+        assertFalse(File(root, "chats.jsonl.bak").exists())
+    }
+
+    @Test
+    fun replaceSnapshotFileRestoresOldSnapshotWhenSwapFails() {
+        val target = File(root, "chats.jsonl")
+        target.writeText("old", Charsets.UTF_8)
+        val tmp = File(root, "chats.jsonl.tmp")
+        tmp.writeText("new", Charsets.UTF_8)
+        // Only the backup move and its restore succeed; the new
+        // snapshot never moves in.
+        val stuckRename: (File, File) -> Boolean = { from, to ->
+            if (from == tmp) false else from.renameTo(to)
+        }
+
+        assertFalse(ChatCacheStore.replaceSnapshotFile(tmp, target, stuckRename))
+        assertEquals("old", target.readText(Charsets.UTF_8))
+        assertFalse(File(root, "chats.jsonl.bak").exists())
+    }
+
+    @Test
+    fun replaceSnapshotFileRecoversStaleBackupBeforeSwapping() {
+        // Crash mid-swap left only the .bak: the next write must not
+        // lose that last good snapshot if its own swap then fails.
+        val backup = File(root, "chats.jsonl.bak")
+        backup.writeText("old", Charsets.UTF_8)
+        val target = File(root, "chats.jsonl")
+        val tmp = File(root, "chats.jsonl.tmp")
+        tmp.writeText("new", Charsets.UTF_8)
+        val sdRename: (File, File) -> Boolean = { from, to ->
+            if (to.exists()) false else from.renameTo(to)
+        }
+
+        assertTrue(ChatCacheStore.replaceSnapshotFile(tmp, target, sdRename))
+        assertEquals("new", target.readText(Charsets.UTF_8))
+        assertFalse(backup.exists())
+    }
+
+    @Test
     fun enforceLimitProtectsPinnedChatsDespiteCorruptChatsLines() {
         val unpinned = sampleChat(1L).copy(isPinned = false)
         val pinned = sampleChat(2L).copy(isPinned = true)

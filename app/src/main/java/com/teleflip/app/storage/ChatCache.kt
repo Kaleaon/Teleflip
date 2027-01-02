@@ -1800,7 +1800,7 @@ open class ChatCacheStore(
         val tmp = File(target.parentFile, "${target.name}.tmp")
         try {
             tmp.bufferedWriter(Charsets.UTF_8).use(block)
-            if (!tmp.renameTo(target)) {
+            if (!replaceSnapshotFile(tmp, target)) {
                 // Never delete the last good snapshot to force a replacement.
                 // A failed rename must be visible to the caller so it can retry.
                 throw IOException("Unable to replace cache snapshot: ${target.name}")
@@ -1812,6 +1812,50 @@ open class ChatCacheStore(
     }
 
     companion object {
+        /**
+         * Move [tmp] onto [target], tolerating filesystems that refuse
+         * to rename over an existing file. Joe's SD-card cache hit
+         * exactly that ("Unable to replace cache snapshot", issues
+         * #485/#486/#671): the tmp write succeeded, renameTo over the
+         * previous snapshot failed, and every later snapshot failed
+         * the same way, so the cache never updated again.
+         *
+         * Fallback is a backup swap, never a delete: the old snapshot
+         * moves to `<name>.bak`, the new one moves in, then the backup
+         * goes. If the new file cannot move in, the backup moves back
+         * so the last good snapshot survives. A stale `.bak` with no
+         * target (crash mid-swap) is restored before swapping.
+         * [rename] is injectable so tests can model the SD behavior.
+         */
+        internal fun replaceSnapshotFile(
+            tmp: File,
+            target: File,
+            rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
+        ): Boolean {
+            val backup = File(target.parentFile, "${target.name}.bak")
+            if (rename(tmp, target)) {
+                // New snapshot is in place; any stale backup is obsolete.
+                backup.delete()
+                return true
+            }
+            if (!target.exists() && backup.isFile) {
+                // Crash mid-swap last time: put the last good snapshot
+                // back, then retry the plain rename once.
+                rename(backup, target)
+                if (rename(tmp, target)) return true
+            }
+            if (!target.exists()) return false
+            backup.delete()
+            if (!rename(target, backup)) return false
+            if (rename(tmp, target)) {
+                backup.delete()
+                return true
+            }
+            // New snapshot would not move in: restore the old one.
+            rename(backup, target)
+            return false
+        }
+
         internal const val CHATS_FILE = "chats.jsonl"
         internal const val MESSAGES_DIR = "messages"
         private const val MESSAGES_SUFFIX = ".jsonl"
